@@ -1,6 +1,6 @@
 /**
- * Utility functions for resolving Cloud Storage folder paths using Case ID format (caseId_docId).
- * Supports single-initiative paths as well as multi-cause concatenated donation storage folders.
+ * Utility functions for resolving Cloud Storage folder paths and standardized filenames
+ * embedding Case ID + Document ID (`{caseId}_{docId}_...` or `{caseId1}_{caseId2}_{docId}_...`).
  */
 
 export function getStorageFolderName(caseId?: string, docId?: string): string {
@@ -26,9 +26,141 @@ export function getStorageFolderPath(
 }
 
 /**
+ * Sanitizes an arbitrary label (e.g., donor name) into a single underscore-free token using hyphens
+ * so `_` remains a clean delimiter between Case ID, Donation ID, Donor ID, and Donor Name.
+ */
+export function sanitizeStorageToken(val?: string | null, fallback = 'unknown'): string {
+  const cleaned = (val || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  return cleaned || fallback;
+}
+
+/**
+ * Strips any existing leading timestamp (`1700000000_`) or CaseID/DocID/Donor prefix from a filename
+ * so renaming or migrating never stacks duplicate prefixes.
+ */
+export function stripKnownStoragePrefixes(filename: string, knownDocId?: string): string {
+  let clean = (filename || '').trim();
+  if (!clean) return 'document';
+
+  // Strip donation full prefix: {caseTag}_{docId}_{donorId}_{donorName}_{rest}
+  if (knownDocId && knownDocId.trim()) {
+    const escapedDocId = knownDocId.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const fullDonationRegex = new RegExp(
+      `^(?:[A-Za-z0-9_-]+_)?${escapedDocId}_(?:unmapped|nodonor|[A-Za-z0-9]{10,})_[^_]+_`,
+      'i'
+    );
+    if (fullDonationRegex.test(clean)) {
+      clean = clean.replace(fullDonationRegex, '');
+    } else {
+      const docIdPrefixRegex = new RegExp(`^(?:[A-Za-z0-9_-]+_)?${escapedDocId}_`, 'i');
+      clean = clean.replace(docIdPrefixRegex, '');
+    }
+  }
+
+  // Strip generic leading CaseID(s)_docId_ token
+  clean = clean.replace(/^(?:(?:unallocated|\d{8,})_)+[A-Za-z0-9]{10,}_(?:(?:unmapped|nodonor|[A-Za-z0-9]{10,})_[^_]+_)?/i, '');
+
+  // Strip temporary client/public prefixes and leading numeric timestamps
+  clean = clean.replace(/^(?:pending|new|public|pub)_\d+_/i, '');
+  clean = clean.replace(/^\d{10,15}_/, '');
+
+  return clean || filename;
+}
+
+export interface DonationStorageIdentity {
+  caseIds?: (string | undefined)[];
+  donationId?: string;
+  donorId?: string | null;
+  donorName?: string | null;
+}
+
+/**
+ * Builds the canonical donation filename prefix embedding:
+ * Case ID(s) + Donation ID + Donor ID + Donor Name
+ * Example: `1202202601_donABC123_dnr45_Ahmed-Khan` or `unallocated_donABC123_unmapped_Anonymous`
+ */
+export function buildDonationFilePrefixToken({
+  caseIds,
+  donationId,
+  donorId,
+  donorName,
+}: DonationStorageIdentity): string {
+  const validCaseIds = Array.from(
+    new Set((caseIds || []).map((c) => (c || '').trim()).filter((c) => c.length > 0))
+  ).sort();
+  const caseTag = validCaseIds.length > 0 ? validCaseIds.join('_') : 'unallocated';
+  const idTag = (donationId || 'unassigned').trim() || 'unassigned';
+  const donorIdTag = (donorId || '').trim() || 'unmapped';
+  const donorNameTag = sanitizeStorageToken(donorName, 'Anonymous');
+
+  return `${caseTag}_${idTag}_${donorIdTag}_${donorNameTag}`;
+}
+
+/**
+ * Builds the standardized DB `imageUrlFilename` and Cloud Storage object name for an initiative cover image.
+ * Always includes both Case ID (when present) and internal Document ID.
+ */
+export function buildInitiativeBackgroundNames(
+  modulePrefix: 'campaign' | 'lead',
+  caseId?: string,
+  docId?: string,
+  initiativeName?: string,
+  dateStr?: string
+): { storageFileName: string; dbFilename: string } {
+  const prefixToken = getStorageFolderName(caseId, docId);
+  const safeName = (initiativeName || modulePrefix).trim().replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || modulePrefix;
+  const datePart = dateStr || new Date().toISOString().split('T')[0];
+
+  return {
+    storageFileName: `${prefixToken}_background.png`,
+    dbFilename: `${modulePrefix}_${prefixToken}_${safeName}_${datePart}.png`,
+  };
+}
+
+/**
+ * Builds the standardized Cloud Storage filename and DB document display name for initiative/donation attachments.
+ * Embeds Case ID + Document ID into both storage object name and DB `documents[].name`.
+ */
+export function buildScopedDocumentNames(
+  originalName: string,
+  caseId?: string,
+  docId?: string,
+  timestamp?: number
+): { storageFileName: string; dbDocumentName: string; cleanOriginalName: string } {
+  const cleanOriginal = stripKnownStoragePrefixes(originalName, docId);
+  const safeBase = cleanOriginal.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const prefixToken = getStorageFolderName(caseId, docId);
+  const ts = timestamp ?? Date.now();
+
+  return {
+    storageFileName: `${prefixToken}_${ts}_${safeBase}`,
+    dbDocumentName: `${prefixToken}_${cleanOriginal}`,
+    cleanOriginalName: cleanOriginal,
+  };
+}
+
+/**
+ * Builds standardized storage filename for donation receipts, payment proofs, or transaction screenshots
+ * embedding Case ID(s), Donation ID, Donor ID, and Donor Name.
+ */
+export function buildDonationEvidenceFileName(
+  identity: DonationStorageIdentity,
+  suffix: string,
+  ext = 'png'
+): string {
+  const prefixToken = buildDonationFilePrefixToken(identity);
+  const cleanSuffix = (suffix || 'evidence').replace(/[^a-zA-Z0-9._-]/g, '_');
+  return `${prefixToken}_${cleanSuffix}.${ext}`;
+}
+
+/**
  * Resolves a donation storage folder name given single or multiple Case IDs.
  * If multiple Case IDs exist (e.g. donation split across 2 causes), they are sorted alphabetically
- * and joined with an underscore (`caseId1_caseId2_docId`).
+ * and joined with an underscore (`caseId1_caseId2_docId`). When unlinked, uses `unallocated_{docId}`.
  */
 export function getDonationStorageFolderName(caseIds?: (string | undefined)[], docId?: string): string {
   const validCaseIds = Array.from(
@@ -46,7 +178,7 @@ export function getDonationStorageFolderName(caseIds?: (string | undefined)[], d
     return cleanDocId ? `${joinedCaseIds}_${cleanDocId}` : joinedCaseIds;
   }
 
-  return cleanDocId || 'unassigned';
+  return cleanDocId ? `unallocated_${cleanDocId}` : 'unassigned';
 }
 
 /**
@@ -77,4 +209,33 @@ export function extractCaseIdsFromDonation(donationData: any): string[] {
   }
 
   return Array.from(set).sort();
+}
+
+/**
+ * Extracts the Cloud Storage object path from either a `firebasestorage.googleapis.com` download URL
+ * or a `storage.googleapis.com` public URL. Returns null for external/non-storage URLs.
+ */
+export function extractStorageObjectPathFromUrl(url?: string | null): string | null {
+  if (!url || typeof url !== 'string') return null;
+
+  const trimmed = url.trim();
+  const firebaseMatch = trimmed.match(/\/o\/([^?]+)/);
+  if (firebaseMatch && firebaseMatch[1]) {
+    try {
+      return decodeURIComponent(firebaseMatch[1]);
+    } catch {
+      return firebaseMatch[1];
+    }
+  }
+
+  const gcsMatch = trimmed.match(/^https?:\/\/storage\.googleapis\.com\/[^/]+\/([^?]+)/);
+  if (gcsMatch && gcsMatch[1]) {
+    try {
+      return decodeURIComponent(gcsMatch[1]);
+    } catch {
+      return gcsMatch[1];
+    }
+  }
+
+  return null;
 }

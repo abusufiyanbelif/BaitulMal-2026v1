@@ -21,7 +21,7 @@ import {
     Calendar,
     Target
 } from 'lucide-react';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { formatCurrency, formatDate, getAllocatedLinks, getDonationUnallocatedAmount } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import type { Donation } from '@/lib/types';
@@ -115,8 +115,19 @@ export default function DonorPortalPage() {
     // 3. Cause Breakdown
     const causeTotals: Record<string, number> = {};
     verifiedDonations.forEach(d => {
-        const name = d.linkName || 'General Fund';
-        causeTotals[name] = (causeTotals[name] || 0) + (Number(d.amount) || 0);
+        const allocated = getAllocatedLinks(d);
+        const unalloc = getDonationUnallocatedAmount(d);
+        if (allocated.length === 0) {
+            causeTotals['General Fund'] = (causeTotals['General Fund'] || 0) + (Number(d.amount) || 0);
+        } else {
+            allocated.forEach(l => {
+                const name = l.linkName || 'General Fund';
+                causeTotals[name] = (causeTotals[name] || 0) + (Number(l.amount) || 0);
+            });
+            if (unalloc > 0.01) {
+                causeTotals['General Fund'] = (causeTotals['General Fund'] || 0) + unalloc;
+            }
+        }
     });
     const causeData = Object.entries(causeTotals)
         .map(([name, value]) => ({ name, value }))

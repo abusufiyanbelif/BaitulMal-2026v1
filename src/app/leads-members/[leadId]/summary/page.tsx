@@ -111,8 +111,9 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from '@/components/ui/table';
 import type { ChartConfig } from '@/components/ui/chart';
 import { recalculateLeadGoalAction } from '../../actions';
+import { syncInitiativeTotalsByIdAction } from '@/app/donations/actions';
 import { updateSingleUseCaseIdAction } from '@/app/settings/data-health/actions';
-import { getStorageFolderPath } from '@/lib/storage-path';
+import { getStorageFolderPath, buildInitiativeBackgroundNames, buildScopedDocumentNames } from '@/lib/storage-path';
 import { PendingUpdateWarning } from '@/components/pending-update-warning';
 import { VerificationRequestDialog } from '@/components/verification-request-dialog';
 import { checkPendingVerificationAction, cleanupPendingVerificationsAction } from '@/app/verifications/actions';
@@ -330,7 +331,7 @@ export default function LeadSummaryPage() {
         const zakatPending = zakatAllocated - zakatGiven;
         const totalZakatBalance = (amountsByCategory.Zakat || 0) - zakatAllocated;
 
-        const zakatSurplus = Math.max(0, zakatForGoalAmount - zakatAllocated);
+        const zakatSurplus = Math.min(zakatForGoalAmount, Math.max(0, (amountsByCategory.Zakat || 0) - zakatAllocated));
         
         const allowedTypes = lead.allowedDonationTypes && lead.allowedDonationTypes.length > 0
             ? lead.allowedDonationTypes
@@ -339,21 +340,13 @@ export default function LeadSummaryPage() {
         const rawTotalCollected = Object.entries(amountsByCategory)
             .filter(([category]) => allowedTypes.some(t => t.toLowerCase() === category.toLowerCase()))
             .reduce((sum, [category, amount]) => {
-                if (category === 'Zakat') return sum + zakatForGoalAmount;
+                if (category === 'Zakat') return sum + zakatSurplus;
                 return sum + amount;
             }, 0);
 
-        const docCollected = Number(lead.collectedAmount || (lead as any).collected || (lead as any).raisedAmount || 0);
         const targetAmount = Math.max(lead.targetAmount || 0, calculatedRequirementTotal);
-        const isCompleted = lead.status === 'Completed' || lead.status === 'Closed' || lead.status === 'Archived';
-
-        let totalCollectedForGoal = Math.max(rawTotalCollected, docCollected);
-        if (isCompleted && totalCollectedForGoal < targetAmount && targetAmount > 0) {
-            totalCollectedForGoal = targetAmount;
-        }
-
-        const rawProgress = targetAmount > 0 ? (totalCollectedForGoal / targetAmount) * 100 : (isCompleted ? 100 : 0);
-        const fundingProgress = isCompleted ? Math.max(rawProgress, 100) : rawProgress;
+        const totalCollectedForGoal = rawTotalCollected;
+        const fundingProgress = targetAmount > 0 ? (totalCollectedForGoal / targetAmount) * 100 : 0;
 
         return {
             totalCollectedForGoal,
@@ -509,18 +502,19 @@ export default function LeadSummaryPage() {
         let imageUrlFilename = editableLead.imageUrlFilename || '';
 
         // Priority 1: New File Upload
-        const storageFolder = getStorageFolderPath('leads', lead?.caseId, leadId);
+        const effectiveCaseId = editableLead.caseId || lead?.caseId;
+        const storageFolder = getStorageFolderPath('leads', effectiveCaseId, leadId);
         if (imageFile) {
             try {
                 const resizedBlob = await new Promise<Blob>((resolve) => {
                     (Resizer as any).imageFileResizer(imageFile, 1024, 1024, 'PNG', 85, 0, (blob: any) => resolve(blob as Blob), 'blob');
                 });
-                const filePath = `${storageFolder}/background.png`;
+                const filePath = `${storageFolder}/${buildInitiativeBackgroundNames('lead', effectiveCaseId, leadId, editableLead.name || lead?.name).storageFileName}`;
                 const fileRef = storageRef(storage, filePath);
                 await uploadBytes(fileRef, resizedBlob);
                 imageUrl = await getDownloadURL(fileRef);
                 const dateStr = new Date().toISOString().split('T')[0];
-                imageUrlFilename = `lead_${editableLead.name?.replace(/\s+/g, '_')}_${dateStr}.png`;
+                imageUrlFilename = buildInitiativeBackgroundNames('lead', effectiveCaseId, leadId, editableLead.name || lead?.name, dateStr).dbFilename;
             } catch (uploadError) {
                 toast({ title: 'Image Upload Failed', variant: 'destructive'});
                 setIsSubmitting(false);
@@ -538,12 +532,12 @@ export default function LeadSummaryPage() {
             imageUrlFilename = '';
         }
         // Priority 4: Keep Existing (Handled by the initial let assignments)
-        const documentUploadPromises = newDocuments.map(async (file) => {
-            const safeFileName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`;
-            const fileRef = storageRef(storage, `${storageFolder}/documents/${safeFileName}`);
+        const documentUploadPromises = newDocuments.map(async (file, idx) => {
+            const docNames = buildScopedDocumentNames(file.name, effectiveCaseId, leadId, Date.now() + idx);
+            const fileRef = storageRef(storage, `${storageFolder}/documents/${docNames.storageFileName}`);
             await uploadBytes(fileRef, file);
             const url = await getDownloadURL(fileRef);
-            return { name: file.name, url, uploadedAt: new Date().toISOString(), isPublic: false };
+            return { name: docNames.dbDocumentName, url, uploadedAt: new Date().toISOString(), isPublic: false };
         });
         const uploadedDocuments = await Promise.all(documentUploadPromises);
         const finalDocuments = [...existingDocuments, ...uploadedDocuments];
@@ -574,6 +568,7 @@ export default function LeadSummaryPage() {
                 ).map(key => key.charAt(0).toUpperCase() + key.slice(1));
                 
                 await updateDoc(doc(firestore, 'leads', leadId), saveData);
+                await syncInitiativeTotalsByIdAction('lead', leadId);
                 await notifyLeadAction(leadId, 'lead_updated', {
                     actionType: 'Direct Summary Update',
                     summary: changedFields.length > 0 ? `Updated: ${changedFields.join(', ')}` : 'Manual record re-save'
@@ -614,14 +609,14 @@ export default function LeadSummaryPage() {
                     {editMode ? ( <Input id="name" value={editableLead.name || ''} onChange={(e) => handleFieldChange('name', e.target.value)} className="text-3xl font-bold h-auto p-0 border-0 shadow-none focus-visible:ring-0 text-primary" /> ) : ( <h1 className="text-3xl font-bold text-primary tracking-tight">{lead?.name}</h1> )}
                     <div className="flex items-center gap-2 flex-wrap">
                         <div className="flex items-center gap-1.5 bg-primary/5 px-2.5 py-0.5 rounded-full border border-primary/10">
-                            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">ID:</span>
-                            <span className="text-xs font-mono font-bold text-primary">{lead?.caseId || lead?.id}</span>
+                            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Case ID:</span>
+                            <span className="text-xs font-mono font-bold text-primary">{lead?.caseId || 'Unassigned'}</span>
                             {canUpdateSummary && (
                                 <button
                                     type="button"
                                     onClick={handleOpenEditCaseId}
                                     className="ml-1 text-primary/60 hover:text-primary transition-colors p-0.5"
-                                    title="Edit Lead / Case ID"
+                                    title="Edit Lead Case ID"
                                 >
                                     <Edit className="h-3 w-3" />
                                 </button>
@@ -1428,6 +1423,7 @@ export default function LeadSummaryPage() {
                                 updatedByName: userProfile.name,
                                 updatedAt: serverTimestamp()
                             });
+                            await syncInitiativeTotalsByIdAction('lead', leadId);
                             
                             // Log direct update
                             await recordAuditLogAction({

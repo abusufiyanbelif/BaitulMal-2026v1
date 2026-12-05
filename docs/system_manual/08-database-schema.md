@@ -41,11 +41,12 @@ Financial records for every contribution.
     - `category`: (string) Type of fund.
     - `amount`: (number) Value for this category.
     - `forFundraising`: (boolean) Does this count toward project goals?
-  - `linkSplit`: (array) Allocation to specific initiatives.
-    - `linkId`: (string) ID of Campaign or Lead.
-    - `linkType`: (string) 'campaign' or 'lead'.
+  - `linkSplit`: (array) Allocation to specific initiatives (or `unallocated` pool when deallocated).
+    - `linkId`: (string) Document ID of Campaign or Lead (or `'unallocated'`).
+    - `caseId` / `linkCaseId`: (string, optional) Denormalized `Case ID` (`DDMMYYYYXX`) synced when links or Case IDs change.
+    - `linkType`: (string) `'campaign'`, `'lead'`, or `'general'` (auto-inferred from `campaign_` / `lead_` prefixes on legacy rows).
     - `amount`: (number) Value allocated.
-  - `status`: (string) 'Verified', 'Pending', or 'Canceled'.
+  - `status`: (string) `'Verified'`, `'Pending'`, or `'Canceled'`.
   - `transactions`: (array) Individual payment events with proof.
 
 ### `beneficiaries` (Master Registry)
@@ -62,14 +63,18 @@ The definitive list of verified aid recipients.
 ### `campaigns` & `leads`
 Shared structure for community projects and individual cases.
 - **Key Fields**:
+  - `caseId`: (string) Globally unique 10-digit identifier in `DDMMYYYYXX` format (auto-sequenced across both `campaigns` and `leads`; editable with cascading updates).
   - `name`: (string) Project title.
-  - `targetAmount`: (number) Financial goal.
-  - `status`: (string) 'Active', 'Upcoming', 'Completed'.
-  - `priority`: (string) 'Urgent', 'High', 'Medium', 'Low'.
-  - `publicVisibility`: (string) 'Published', 'Hold', 'Ready'.
+  - `targetAmount`: (number) Ration Kit / direct initiative financial goal.
+  - `collectedAmount`: (number) Reconciled goal-eligible collected total synced via `syncInitiativeCollectedTotals`.
+  - `zakatAllocatedAmount`: (number) Sum of separate cash Zakat allocated across eligible beneficiaries in the initiative's sub-collection.
+  - `allowedDonationTypes`: (array) Donation categories allowed to contribute toward the fundraising goal progress bar.
+  - `status`: (string) `'Active'`, `'Upcoming'`, `'Completed'`.
+  - `priority`: (string) `'Urgent'`, `'High'`, `'Medium'`, `'Low'`.
+  - `publicVisibility`: (string) `'Published'`, `'Hold'`, `'Ready'`.
   - `itemCategories`: (array) Breakdown of required items and costs.
 - **Sub-collections**:
-  - `beneficiaries`: Specific list of recipients for this project. Includes `kitAmount` and `disbursementStatus`.
+  - `beneficiaries`: Specific list of recipients for this project. Includes `kitAmount`, `isEligibleForZakat`, `zakatAllocation` (separate cash Zakat), and `status` (`Given` / `Pending`).
 
 ## 3. Configuration & Metadata
 

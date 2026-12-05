@@ -459,9 +459,13 @@ export async function bulkUpdateInitiativeBeneficiaryStatusAction(
         }
 
         revalidatePath(`/${collectionName}-members/${initiativeId}/beneficiaries`);
+        revalidatePath(`/${collectionName}-members/${initiativeId}/summary`);
+        revalidatePath(`/${collectionName}-public/${initiativeId}/summary`);
         if (initiativeType === 'lead') {
             const { recalculateLeadGoalAction } = await import('@/app/leads-members/actions');
             await recalculateLeadGoalAction(initiativeId);
+        } else {
+            await syncInitiativeCollectedTotals(adminDb, [{ linkId: initiativeId, linkType: 'campaign', linkName: '', amount: 0 }]);
         }
         return { success: true, message: `Successfully Updated ${ids.length} Recipients.` };
     } catch (error: any) {
@@ -566,6 +570,24 @@ export async function updateInitiativeBeneficiaryDetailsAction(
         const docRef = adminDb.doc(`${collectionName}/${initiativeId}/beneficiaries/${beneficiaryId}`);
         await docRef.set(data, { merge: true });
 
+        if (
+            data.kitAmount !== undefined ||
+            data.zakatAllocation !== undefined ||
+            data.isEligibleForZakat !== undefined ||
+            data.status !== undefined
+        ) {
+            await syncInitiativeCollectedTotals(adminDb, [
+                { linkId: initiativeId, linkName: '', linkType: initiativeType, amount: 0 }
+            ]);
+            const memberBase = initiativeType === 'campaign' ? `/campaign-members/${initiativeId}` : `/leads-members/${initiativeId}`;
+            const publicBase = initiativeType === 'campaign' ? `/campaign-public/${initiativeId}` : `/leads-public/${initiativeId}`;
+            revalidatePath(initiativeType === 'campaign' ? '/campaign-members' : '/leads-members');
+            revalidatePath(`${memberBase}/summary`);
+            revalidatePath(`${publicBase}/summary`);
+            revalidatePath('/dashboard');
+            revalidatePath('/donations/summary');
+        }
+
         revalidatePath(`/beneficiaries/${beneficiaryId}`);
         revalidatePath(`/${collectionName}/${initiativeId}/beneficiaries`);
 
@@ -594,7 +616,15 @@ export async function updateBeneficiaryStatusInInitiativeAction(
         const docRef = adminDb.doc(docPath);
         await docRef.set({ status: newStatus || 'Pending' }, { merge: true });
 
+        if (initiativeType === 'lead') {
+            const { recalculateLeadGoalAction } = await import('@/app/leads-members/actions');
+            await recalculateLeadGoalAction(initiativeId);
+        } else {
+            await syncInitiativeCollectedTotals(adminDb, [{ linkId: initiativeId, linkType: 'campaign', linkName: '', amount: 0 }]);
+        }
+
         revalidatePath(`/beneficiaries/${beneficiaryId}`);
+        revalidatePath(`/${collectionName === 'campaigns' ? 'campaign-members' : 'leads-members'}/${initiativeId}/summary`);
         return { success: true, message: 'Disbursement Status Updated Successfully.' };
     } catch (error: any) {
         console.error("Error Updating Disbursement Status:", error);

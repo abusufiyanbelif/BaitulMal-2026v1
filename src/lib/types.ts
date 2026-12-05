@@ -440,6 +440,8 @@ export interface Campaign extends DocumentData {
   category: 'Ration' | 'Relief' | 'General';
   description?: string;
   targetAmount?: number;
+  collectedAmount?: number;
+  zakatAllocatedAmount?: number;
   startDate: string;
   endDate: string;
   status: 'Upcoming' | 'Active' | 'Completed' | 'Closed' | 'Archived';
@@ -477,6 +479,8 @@ export interface Lead extends DocumentData {
   notes?: string;
   targetAmount?: number;
   requiredAmount?: number;
+  collectedAmount?: number;
+  zakatAllocatedAmount?: number;
   startDate: string;
   endDate: string;
   status: 'Upcoming' | 'Active' | 'Completed' | 'Closed' | 'Archived';

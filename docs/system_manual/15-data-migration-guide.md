@@ -65,6 +65,9 @@ npm run db:migrate-donations
 *   Moves logo and QR code files to their permanent paths in Storage.
 *   Updates the corresponding Firestore URLs.
 
+### `npm run db:migrate-storage`
+**Purpose**: Runs `scripts/migrate-case-ids-and-storage.ts` to unify existing Cloud Storage folders and filenames with `Case ID + Document ID` (campaigns/leads) and `Case ID(s) + Donation ID + Donor ID + Donor Name` (donations), and reconciles all Firestore URLs.
+
 ---
 
 ## 5. System Health & Structure Checks

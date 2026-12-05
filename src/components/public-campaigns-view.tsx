@@ -99,7 +99,7 @@ const CampaignGrid = ({ campaigns }: { campaigns: (Campaign & { collected: numbe
                                 </CardHeader>
                                 <CardContent className="flex-grow space-y-3 p-4 pt-0">
                                     <div className="flex flex-wrap gap-2 items-center text-xs">
-                                        <Badge variant="outline" className="text-[10px] border-primary/20 text-primary font-bold">ID: {campaign.caseId || campaign.id}</Badge>
+                                        {campaign.caseId && <Badge variant="outline" className="text-[10px] border-primary/20 text-primary font-bold">Case ID: {campaign.caseId}</Badge>}
                                         <Badge variant="outline" className="text-[10px] border-primary/20 text-primary font-bold capitalize">{campaign.category}</Badge>
                                         <Badge 
                                           variant={campaign.status === 'Active' ? 'success' : 'outline'}

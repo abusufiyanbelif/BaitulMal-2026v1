@@ -3,13 +3,15 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import Link from 'next/link';
 import { useSession } from '@/hooks/use-session';
 import { Users, FolderKanban, ScanSearch, Settings, MessageSquare, Lightbulb, Database, FlaskConical, IndianRupee, Eye, BarChart, BookOpen, HeartHandshake, ShieldCheck, Activity, ChevronRight, Smartphone, Navigation2, RotateCw } from 'lucide-react';
-import { getNestedValue } from '@/lib/utils';
+import { getNestedValue, getDonationUnallocatedAmount } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NotificationManager } from '@/components/notification-manager';
 import { useResourceConfig } from '@/hooks/use-resource-config';
-import React from 'react';
+import { useFirestore, useCollection, useMemoFirebase, collection } from '@/firebase';
+import type { Campaign, Lead, Donation, PendingVerification } from '@/lib/types';
+import React, { useMemo } from 'react';
 
 function HomeDashboardCard({ title, description, href, icon: Icon, delay, badge }: { title: string, description: string, href: string, icon: React.ComponentType<{ className?: string }>, delay: string, badge?: string }) {
   return (
@@ -40,6 +42,34 @@ function HomeDashboardCard({ title, description, href, icon: Icon, delay, badge 
 export default function Home() {
     const { userProfile, isLoading, isContributor } = useSession();
     const { resourceSettings } = useResourceConfig();
+    const firestore = useFirestore();
+
+    const campaignsRef = useMemoFirebase(() => firestore ? collection(firestore, 'campaigns') : null, [firestore]);
+    const leadsRef = useMemoFirebase(() => firestore ? collection(firestore, 'leads') : null, [firestore]);
+    const donationsRef = useMemoFirebase(() => firestore ? collection(firestore, 'donations') : null, [firestore]);
+    const verificationsRef = useMemoFirebase(() => firestore ? collection(firestore, 'pending_verifications') : null, [firestore]);
+
+    const { data: campaigns } = useCollection<Campaign>(campaignsRef);
+    const { data: leads } = useCollection<Lead>(leadsRef);
+    const { data: donations } = useCollection<Donation>(donationsRef);
+    const { data: pendingVerifications } = useCollection<PendingVerification>(verificationsRef);
+
+    const liveMetrics = useMemo(() => {
+        const activeCampaigns = (campaigns || []).filter(c => c.status === 'Active' || c.status === 'Upcoming').length;
+        const activeLeads = (leads || []).filter(l => l.status === 'Active' || l.status === 'Upcoming').length;
+        const activeCases = activeCampaigns + activeLeads;
+        const totalCases = (campaigns || []).length + (leads || []).length;
+
+        const pendingApprovals = (pendingVerifications || []).filter(
+            v => v.status === 'Pending' || v.status === 'Partially Approved'
+        ).length;
+
+        const verifiedDonations = (donations || []).filter(d => d.status === 'Verified');
+        const verifiedTotal = verifiedDonations.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+        const unallocatedPool = verifiedDonations.reduce((sum, d) => sum + getDonationUnallocatedAmount(d), 0);
+
+        return { activeCases, totalCases, pendingApprovals, verifiedTotal, unallocatedPool };
+    }, [campaigns, leads, donations, pendingVerifications]);
 
     const allCards = [
         {
@@ -193,18 +223,23 @@ export default function Home() {
                         </div>
                     </div>
                     
-                    <div className="flex items-center gap-3 bg-white/50 backdrop-blur-md p-2 rounded-2xl border border-primary/5 shadow-sm overflow-hidden animate-fade-in-up" style={{ animationDelay: '200ms' }}>
-                        <div className="px-4 py-2 text-center border-r border-primary/10">
-                            <p className="text-[10px] font-bold opacity-40 tracking-widest">Active Tasks</p>
-                            <p className="text-xl font-bold text-primary">08</p>
-                        </div>
-                        <div className="px-4 py-2 text-center">
-                            <p className="text-[10px] font-bold opacity-40 tracking-widest">Team Live</p>
-                            <div className="flex items-center justify-center gap-1">
-                                <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
-                                <p className="text-xl font-bold text-primary">24</p>
-                            </div>
-                        </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 bg-white/60 backdrop-blur-md p-2 rounded-2xl border border-primary/10 shadow-sm overflow-hidden animate-fade-in-up" style={{ animationDelay: '200ms' }}>
+                        <Link href="/campaign-members" className="px-3 py-2 text-center sm:border-r border-primary/10 hover:bg-primary/5 rounded-xl transition-colors">
+                            <p className="text-[10px] font-bold opacity-50 tracking-wider uppercase">Active Cases</p>
+                            <p className="text-lg sm:text-xl font-bold text-primary font-mono">{liveMetrics.activeCases} <span className="text-[10px] opacity-40">/ {liveMetrics.totalCases}</span></p>
+                        </Link>
+                        <Link href="/verifications" className="px-3 py-2 text-center sm:border-r border-primary/10 hover:bg-primary/5 rounded-xl transition-colors">
+                            <p className="text-[10px] font-bold opacity-50 tracking-wider uppercase">Pending Checks</p>
+                            <p className="text-lg sm:text-xl font-bold text-amber-600 font-mono">{liveMetrics.pendingApprovals}</p>
+                        </Link>
+                        <Link href="/donations" className="px-3 py-2 text-center sm:border-r border-primary/10 hover:bg-primary/5 rounded-xl transition-colors">
+                            <p className="text-[10px] font-bold opacity-50 tracking-wider uppercase">Verified Pool</p>
+                            <p className="text-lg sm:text-xl font-bold text-emerald-700 font-mono">₹{liveMetrics.verifiedTotal.toLocaleString('en-IN')}</p>
+                        </Link>
+                        <Link href="/donations?tab=unlinked" className="px-3 py-2 text-center hover:bg-primary/5 rounded-xl transition-colors">
+                            <p className="text-[10px] font-bold opacity-50 tracking-wider uppercase">Unlinked Funds</p>
+                            <p className="text-lg sm:text-xl font-bold text-primary font-mono">₹{liveMetrics.unallocatedPool.toLocaleString('en-IN')}</p>
+                        </Link>
                     </div>
                 </div>
                 

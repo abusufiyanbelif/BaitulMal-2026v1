@@ -93,6 +93,8 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { cn, getNestedValue } from '@/lib/utils';
 import { updateMasterBeneficiaryAction, bulkImportBeneficiariesAction, bulkUpdateInitiativeBeneficiaryStatusAction, bulkUpdateBeneficiaryVettingAction, bulkUpdateMasterZakatAction, upsertInitiativeBeneficiaryAction } from '@/app/beneficiaries/actions';
+import { syncInitiativeTotalsByIdAction } from '@/app/donations/actions';
+import { recalculateLeadGoalAction } from '@/app/leads-members/actions';
 import { BrandedLoader } from '@/components/branded-loader';
 import { SectionLoader } from '@/components/section-loader';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -312,7 +314,9 @@ function LeadBeneficiaryListContent() {
   const handleStatusChange = (beneficiary: Beneficiary, newStatus: any) => {
     if (!firestore || !leadId || !canUpdate) return;
     const ref = doc(firestore, 'leads', leadId, 'beneficiaries', beneficiary.id);
-    updateDoc(ref, { status: newStatus }).catch((err: any) => errorEmitter.emit('permission-error', new FirestorePermissionError({ path: ref.path, operation: 'update', requestResourceData: { status: newStatus } })));
+    updateDoc(ref, { status: newStatus }).then(() => {
+        recalculateLeadGoalAction(leadId);
+    }).catch((err: any) => errorEmitter.emit('permission-error', new FirestorePermissionError({ path: ref.path, operation: 'update', requestResourceData: { status: newStatus } })));
   };
 
   const handleVerificationChange = (beneficiary: Beneficiary, newStatus: any) => {
@@ -322,20 +326,27 @@ function LeadBeneficiaryListContent() {
     updateDoc(ref, { verificationStatus: newStatus }).catch((err: any) => errorEmitter.emit('permission-error', new FirestorePermissionError({ path: ref.path, operation: 'update', requestResourceData: { verificationStatus: newStatus } })));
   };
 
-  const handleZakatToggle = (beneficiary: Beneficiary) => {
+  const handleZakatToggle = async (beneficiary: Beneficiary) => {
     if (!canUpdate || !userProfile || !firestore || !leadId) return;
     const newZakatStatus = !beneficiary.isEligibleForZakat;
     const ref = doc(firestore, 'leads', leadId, 'beneficiaries', beneficiary.id);
-    updateDoc(ref, { isEligibleForZakat: newZakatStatus }).catch((err: any) => errorEmitter.emit('permission-error', new FirestorePermissionError({ path: ref.path, operation: 'update', requestResourceData: { isEligibleForZakat: newZakatStatus } })));
-    updateMasterBeneficiaryAction(beneficiary.id, { isEligibleForZakat: newZakatStatus }, { id: userProfile.id, name: userProfile.name });
-    toast({ title: newZakatStatus ? 'Marked Zakat Eligible' : 'Marked Not Eligible', variant: 'success' });
+    try {
+        await updateDoc(ref, { isEligibleForZakat: newZakatStatus });
+        await updateMasterBeneficiaryAction(beneficiary.id, { isEligibleForZakat: newZakatStatus }, { id: userProfile.id, name: userProfile.name });
+        await recalculateLeadGoalAction(leadId);
+        toast({ title: newZakatStatus ? 'Marked Zakat Eligible' : 'Marked Not Eligible', variant: 'success' });
+    } catch (err: any) {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: ref.path, operation: 'update', requestResourceData: { isEligibleForZakat: newZakatStatus } }));
+    }
   };
 
   const handleRemoveFromInitiative = (beneficiaryId: string) => {
     if (!firestore || !leadId || !canUpdate) return;
     if (!confirm('Are You Certain?')) return;
     const ref = doc(firestore, 'leads', leadId, 'beneficiaries', beneficiaryId);
-    deleteDoc(ref).then(() => {
+    deleteDoc(ref).then(async () => {
+        await recalculateLeadGoalAction(leadId);
+        await syncInitiativeTotalsByIdAction('lead', leadId);
         toast({ title: 'Removed From Lead', variant: 'success' });
     }).catch((err: any) => errorEmitter.emit('permission-error', new FirestorePermissionError({ path: ref.path, operation: 'delete' })));
   };

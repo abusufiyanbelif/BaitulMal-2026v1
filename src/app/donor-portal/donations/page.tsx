@@ -19,7 +19,7 @@ import {
     ArrowLeft,
     Search
 } from 'lucide-react';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { formatCurrency, formatDate, getAllocatedLinks, getDonationUnallocatedAmount } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import type { Donation } from '@/lib/types';
@@ -244,6 +244,8 @@ export default function DonorDonationsPage() {
                                         </TableRow>
                                     ) : (
                                         filteredAndSortedDonations.map((donation) => {
+                                            const allocatedLinks = getAllocatedLinks(donation);
+                                            const unallocAmt = getDonationUnallocatedAmount(donation);
                                             return (
                                                 <TableRow key={donation.id} className="border-slate-50 hover:bg-slate-50/50 transition-colors">
                                                     <TableCell className="pl-8 py-6">
@@ -255,25 +257,30 @@ export default function DonorDonationsPage() {
                                                         </div>
                                                     </TableCell>
                                                     <TableCell>
-                                                        <div className="font-bold text-slate-700 text-xs truncate max-w-[180px]">
-                                                            {donation.linkName || donation.campaignName || 'General Organization Fund'}
-                                                        </div>
-                                                        <div className="text-[10px] font-black text-primary uppercase tracking-widest mt-0.5 flex items-center gap-1.5 flex-wrap">
-                                                            <span>{donation.linkSplit?.[0]?.linkType || (donation.campaignId ? 'campaign' : (donation.leadId ? 'lead' : 'unallocated'))}</span>
-                                                            {donation.linkSplit && donation.linkSplit.length > 0 ? (
-                                                                donation.linkSplit.map((ls, lIdx) => (
-                                                                    <Badge key={lIdx} variant="outline" className="text-[8px] font-mono font-bold py-0 px-1 text-slate-700 bg-slate-100 border-slate-200">
-                                                                        ID: {ls.caseId || ls.linkId}
-                                                                    </Badge>
-                                                                ))
-                                                            ) : (
-                                                                (donation as any).caseId && (
-                                                                    <Badge variant="outline" className="text-[8px] font-mono font-bold py-0 px-1 text-slate-700 bg-slate-100 border-slate-200">
-                                                                        ID: {(donation as any).caseId}
-                                                                    </Badge>
-                                                                )
-                                                            )}
-                                                        </div>
+                                                        {allocatedLinks.length > 0 ? (
+                                                            <div className="space-y-1">
+                                                                {allocatedLinks.map((ls, lIdx) => (
+                                                                    <div key={lIdx} className="flex items-center gap-1.5 flex-wrap">
+                                                                        <span className="font-bold text-slate-700 text-xs truncate max-w-[180px]">{ls.linkName}</span>
+                                                                        <Badge variant="outline" className="text-[8px] font-mono font-bold py-0 px-1 text-slate-700 bg-slate-100 border-slate-200">
+                                                                            {ls.linkType}{ls.caseId ? ` • Case ID: ${ls.caseId}` : ''}
+                                                                        </Badge>
+                                                                    </div>
+                                                                ))}
+                                                                {unallocAmt > 0.01 && (
+                                                                    <span className="text-[10px] font-bold text-amber-700">+ ₹{unallocAmt.toLocaleString('en-IN')} General Fund</span>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <>
+                                                                <div className="font-bold text-slate-700 text-xs truncate max-w-[180px]">
+                                                                    General Organization Fund
+                                                                </div>
+                                                                <div className="text-[10px] font-black text-amber-700 uppercase tracking-widest mt-0.5">
+                                                                    Unallocated Pool
+                                                                </div>
+                                                            </>
+                                                        )}
                                                     </TableCell>
                                                     <TableCell>
                                                         <div className="flex flex-wrap gap-1">

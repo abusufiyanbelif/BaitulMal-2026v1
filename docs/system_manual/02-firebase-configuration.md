@@ -63,6 +63,14 @@ This is how administrative scripts (like `npm run db:*`) and Server Actions conn
 -   **"Missing or insufficient permissions" (Firestore)**: Your Firestore Security Rules are blocking an action.
 -   **"Storage: User does not have permission to access..."**: Your Cloud Storage Security Rules are blocking an action.
 
+## App Hosting & Custom Domain Configuration
+
+The production Next.js application is deployed on **Firebase App Hosting** (`studio` backend, region `us-central1` in project `docuextract-q8vaa`, default URL `https://studio--docuextract-q8vaa.us-central1.hosted.app`).
+
+-   **Canonical Public Origin (`src/lib/app-url.ts`)**: Server Actions, WhatsApp/notification links, and OpenGraph metadata resolve the public URL via `resolveServerBaseUrl()` (checking Settings -> Resources `baseUrl`, `NEXT_PUBLIC_BASE_URL`, live `x-forwarded-host` / `host` headers, and falling back to `https://baitulmalsamajiksanstha-solapur.org`). Legacy placeholder hostnames (`baitulamalsolapur.com`) are ignored.
+-   **Server Actions Origins (`next.config.js`)**: `experimental.serverActions.allowedOrigins` explicitly permits `baitulmalsamajiksanstha-solapur.org`, `www.baitulmalsamajiksanstha-solapur.org`, `*.hosted.app`, and `localhost:3000`.
+-   **DNS & Custom Domain Binding**: Custom domains (`baitulmalsamajiksanstha-solapur.org` and `www.baitulmalsamajiksanstha-solapur.org`) must be connected under **Firebase Console -> Build -> App Hosting -> `studio` -> Settings -> Domains** (not classic Firebase Hosting), with matching `A` (`35.219.200.2`) and `TXT` (`fah-claim=...`) records in Cloud DNS.
+
 ---
 
 [**◄ Back to Index**](../README.md) | [**Next: Database & CLI Commands ►**](./03-database-and-cli.md)

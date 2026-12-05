@@ -230,6 +230,104 @@ export function getDonationShareText(donation: any, extraContext?: { leadName?: 
 }
 
 /**
+ * Returns true if a linkSplit entry represents unallocated / general organization pool funds
+ * rather than a specific campaign or lead initiative.
+ */
+export function isUnallocatedLink(link: any): boolean {
+    if (!link) return true;
+    const lId = String(link.linkId || '').trim().toLowerCase();
+    return link.linkType === 'general' || lId === 'unallocated' || lId === 'unlinked' || lId === '';
+}
+
+/**
+ * Returns only real initiative allocations (campaign / lead) for a donation,
+ * falling back to legacy campaignId / leadId fields when linkSplit is empty.
+ */
+export function getAllocatedLinks(d: any): any[] {
+    if (!d) return [];
+    if (Array.isArray(d.linkSplit) && d.linkSplit.length > 0) {
+        return d.linkSplit
+            .filter((l: any) => !isUnallocatedLink(l) && Number(l.amount || 0) > 0)
+            .map((l: any) => {
+                if (l.linkType) return l;
+                const rawId = String(l.linkId || '').trim();
+                const inferredType = rawId.startsWith('campaign_')
+                    ? 'campaign'
+                    : rawId.startsWith('lead_')
+                        ? 'lead'
+                        : undefined;
+                return inferredType ? { ...l, linkType: inferredType } : l;
+            });
+    }
+    if (d.campaignId) {
+        return [{
+            linkId: d.campaignId,
+            caseId: d.caseId,
+            linkName: d.campaignName || 'Campaign',
+            linkType: 'campaign',
+            amount: Number(d.amount) || 0,
+        }];
+    }
+    if (d.leadId) {
+        return [{
+            linkId: d.leadId,
+            caseId: d.caseId,
+            linkName: d.linkName || 'Lead',
+            linkType: 'lead',
+            amount: Number(d.amount) || 0,
+        }];
+    }
+    return [];
+}
+
+/**
+ * Total amount of this donation currently allocated to specific campaigns or leads.
+ */
+export function getDonationAllocatedAmount(d: any): number {
+    return getAllocatedLinks(d).reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+}
+
+/**
+ * Remaining unallocated balance of this donation available for linking.
+ */
+export function getDonationUnallocatedAmount(d: any): number {
+    const total = Number(d?.amount) || 0;
+    return Math.max(0, total - getDonationAllocatedAmount(d));
+}
+
+/**
+ * Returns true if the donation has no allocations to any specific campaign or lead.
+ */
+export function isDonationFullyUnallocated(d: any): boolean {
+    return getAllocatedLinks(d).length === 0;
+}
+
+function doesLinkEntryMatchInitiative(
+    l: any,
+    cleanId: string,
+    cleanCaseId: string,
+    targetType?: 'campaign' | 'lead'
+): boolean {
+    if (!l || isUnallocatedLink(l)) return false;
+    const lId = String(l.linkId || '').trim();
+    const strippedLId = lId.replace(/^(campaign|lead)_/, '');
+    const lCaseId = String(l.caseId || '').trim();
+    const lType = l.linkType;
+
+    if (targetType && lType && lType !== 'general' && lType !== targetType) return false;
+
+    if (cleanId && (lId === cleanId || strippedLId === cleanId)) return true;
+    if (cleanCaseId && (lId === cleanCaseId || strippedLId === cleanCaseId)) return true;
+
+    // Only allow cached caseId fallback if linkId doesn't explicitly reference another document ID
+    const canUseCaseFallback = !strippedLId || strippedLId === cleanId || (!!cleanCaseId && strippedLId === cleanCaseId);
+    if (canUseCaseFallback && cleanCaseId && lCaseId && lCaseId === cleanCaseId) return true;
+    if (canUseCaseFallback && cleanId && lCaseId && lCaseId === cleanId) return true;
+
+    return false;
+}
+
+/**
  * Checks if a donation record is linked to a specific campaign/lead initiative.
  * Supports matching against initiative document ID, Case ID, prefixed IDs (campaign_*, lead_*),
  * linkSplit entries, and direct caseId/campaignId/leadId fields.
@@ -246,29 +344,19 @@ export function isDonationLinkedToInitiative(
 
     if (!cleanId && !cleanCaseId) return false;
 
-    // Direct field matches
-    if (cleanCaseId && d.caseId && String(d.caseId).trim() === cleanCaseId) return true;
+    // Check linkSplit array first when present
+    if (Array.isArray(d.linkSplit) && d.linkSplit.length > 0) {
+        const hasRealLinks = d.linkSplit.some((l: any) => !isUnallocatedLink(l));
+        const matchesLinkSplit = d.linkSplit.some((l: any) => doesLinkEntryMatchInitiative(l, cleanId, cleanCaseId, targetType));
+        if (matchesLinkSplit) return true;
+        // If linkSplit explicitly exists (even if only 'unallocated'), don't falsely match stale legacy fields unless linkSplit has no real links AND legacy IDs weren't cleaned
+        if (hasRealLinks) return false;
+    }
+
+    // Direct legacy field matches (only when linkSplit is empty/absent)
     if (cleanId && (d.campaignId === cleanId || d.leadId === cleanId)) return true;
     if (cleanCaseId && (d.campaignId === cleanCaseId || d.leadId === cleanCaseId)) return true;
-
-    // Check linkSplit array
-    if (Array.isArray(d.linkSplit) && d.linkSplit.length > 0) {
-        return d.linkSplit.some((l: any) => {
-            if (!l) return false;
-            const lId = String(l.linkId || '').trim();
-            const lCaseId = String(l.caseId || '').trim();
-            const lType = l.linkType;
-
-            if (targetType && lType && lType !== 'general' && lType !== targetType) return false;
-
-            if (cleanId && (lId === cleanId || lId === `campaign_${cleanId}` || lId === `lead_${cleanId}`)) return true;
-            if (cleanCaseId && (lId === cleanCaseId || lId === `campaign_${cleanCaseId}` || lId === `lead_${cleanCaseId}`)) return true;
-            if (cleanCaseId && lCaseId && lCaseId === cleanCaseId) return true;
-            if (cleanId && lCaseId && lCaseId === cleanId) return true;
-
-            return false;
-        });
-    }
+    if (cleanCaseId && d.caseId && String(d.caseId).trim() === cleanCaseId && (!Array.isArray(d.linkSplit) || d.linkSplit.length === 0)) return true;
 
     return false;
 }
@@ -287,22 +375,11 @@ export function getDonationLinkForInitiative(
     const cleanCaseId = String(targetCaseId || '').trim();
 
     if (Array.isArray(d.linkSplit) && d.linkSplit.length > 0) {
-        const found = d.linkSplit.find((l: any) => {
-            if (!l) return false;
-            const lId = String(l.linkId || '').trim();
-            const lCaseId = String(l.caseId || '').trim();
-            const lType = l.linkType;
-
-            if (targetType && lType && lType !== 'general' && lType !== targetType) return false;
-
-            if (cleanId && (lId === cleanId || lId === `campaign_${cleanId}` || lId === `lead_${cleanId}`)) return true;
-            if (cleanCaseId && (lId === cleanCaseId || lId === `campaign_${cleanCaseId}` || lId === `lead_${cleanCaseId}`)) return true;
-            if (cleanCaseId && lCaseId && lCaseId === cleanCaseId) return true;
-            if (cleanId && lCaseId && lCaseId === cleanId) return true;
-
-            return false;
-        });
-        if (found) return found;
+        const matches = d.linkSplit.filter((l: any) => doesLinkEntryMatchInitiative(l, cleanId, cleanCaseId, targetType));
+        if (matches.length > 0) {
+            const totalMatchedAmount = matches.reduce((sum: number, m: any) => sum + (Number(m.amount) || 0), 0);
+            return { ...matches[0], amount: totalMatchedAmount };
+        }
     }
 
     if (isDonationLinkedToInitiative(d, targetId, targetCaseId, targetType)) {
@@ -315,4 +392,126 @@ export function getDonationLinkForInitiative(
     }
 
     return null;
+}
+
+/**
+ * Computes live fundraising goal figures for an initiative from a list of donations.
+ * Matches server-side syncInitiativeCollectedTotals logic, including allowed types and Zakat surplus.
+ */
+export function computeInitiativeCollectedBreakdown(
+    donations: any[],
+    initiative: { id: string; caseId?: string; allowedDonationTypes?: string[] },
+    type: 'campaign' | 'lead',
+    allCategories: readonly string[],
+    zakatAllocatedSum?: number
+) {
+    const allowedTypes = initiative.allowedDonationTypes && initiative.allowedDonationTypes.length > 0
+        ? initiative.allowedDonationTypes
+        : allCategories;
+
+    let zakatForGoal = 0;
+    let totalZakatReceived = 0;
+    let zakatGoalFlaggedTotal = 0;
+    let otherEligible = 0;
+    let totalVerifiedLinked = 0;
+    let linkedVerifiedCount = 0;
+    let pendingGoalCollected = 0;
+
+    (donations || []).forEach((d) => {
+        if (!d) return;
+        if (d.status !== 'Verified' && d.status !== 'Pending') return;
+        if (!isDonationLinkedToInitiative(d, initiative.id, initiative.caseId, type)) return;
+
+        const split = getDonationLinkForInitiative(d, initiative.id, initiative.caseId, type);
+        const amountForThis = Number(split?.amount) || 0;
+        if (amountForThis <= 0) return;
+
+        const totalDonationAmount = Number(d.amount) > 0 ? Number(d.amount) : 1;
+        const proportion = amountForThis / totalDonationAmount;
+        const typeSplits = (d.typeSplit && d.typeSplit.length > 0)
+            ? d.typeSplit
+            : (d.type ? [{ category: d.type, amount: d.amount, forFundraising: true }] : [{ category: 'Sadaqah', amount: d.amount, forFundraising: true }]);
+
+        if (d.status === 'Verified') {
+            linkedVerifiedCount += 1;
+            totalVerifiedLinked += amountForThis;
+        }
+
+        typeSplits.forEach((ts: any) => {
+            const rawCat = String(ts.category || '').trim();
+            const cat = rawCat === 'General' || rawCat === 'Sadqa' ? 'Sadaqah' : rawCat;
+            const isZakat = cat.toLowerCase() === 'zakat';
+            const isAllowed = allowedTypes.some(t => t.toLowerCase() === cat.toLowerCase());
+            const isForGoal = !isZakat || ts.forFundraising !== false;
+            const amt = (Number(ts.amount) || 0) * proportion;
+
+            if (d.status === 'Verified' && isZakat) {
+                totalZakatReceived += amt;
+                if (ts.forFundraising !== false) zakatGoalFlaggedTotal += amt;
+            }
+
+            if (isAllowed && isForGoal) {
+                if (d.status === 'Verified') {
+                    if (isZakat) zakatForGoal += amt;
+                    else otherEligible += amt;
+                } else if (d.status === 'Pending') {
+                    pendingGoalCollected += amt;
+                }
+            }
+        });
+    });
+
+    // Family Zakat disbursements are paid from total Zakat first (non-goal Zakat covers cash disbursements before dipping into goal-flagged Zakat)
+    const remainingZakatAfterAllocations = zakatAllocatedSum !== undefined
+        ? Math.max(0, totalZakatReceived - zakatAllocatedSum)
+        : totalZakatReceived;
+    const zakatSurplus = zakatAllocatedSum !== undefined
+        ? Math.min(zakatForGoal, remainingZakatAfterAllocations)
+        : zakatForGoal;
+
+    return {
+        zakatForGoal,
+        totalZakatReceived,
+        zakatGoalFlaggedTotal,
+        otherEligible,
+        zakatSurplus,
+        grossGoalCollected: otherEligible + zakatForGoal,
+        netGoalCollected: otherEligible + zakatSurplus,
+        totalVerifiedLinked,
+        linkedVerifiedCount,
+        pendingGoalCollected,
+    };
+}
+
+/**
+ * Resolves the authoritative goal collected amount for an initiative without sticking to stale higher docCollected.
+ */
+export function resolveInitiativeDisplayCollected(
+    initiative: any,
+    breakdown: ReturnType<typeof computeInitiativeCollectedBreakdown>,
+    hasKnownZakatAllocation: boolean
+): number {
+    const rawDocCollected = initiative?.collectedAmount ?? initiative?.collected ?? initiative?.raisedAmount;
+    const hasDocCollected = rawDocCollected !== undefined && rawDocCollected !== null && !isNaN(Number(rawDocCollected));
+    const docCollected = hasDocCollected ? Number(rawDocCollected) : 0;
+
+    if (breakdown.linkedVerifiedCount === 0) {
+        return 0;
+    }
+
+    if (hasKnownZakatAllocation) {
+        return breakdown.netGoalCollected;
+    }
+
+    // When beneficiary zakat allocations aren't loaded (e.g. list cards),
+    // trust docCollected only if it lies within the mathematically valid range [otherEligible, grossGoalCollected].
+    if (
+        hasDocCollected &&
+        docCollected >= breakdown.otherEligible - 0.01 &&
+        docCollected <= breakdown.grossGoalCollected + 0.01
+    ) {
+        return docCollected;
+    }
+
+    return breakdown.grossGoalCollected;
 }

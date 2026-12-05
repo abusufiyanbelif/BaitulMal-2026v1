@@ -6,7 +6,7 @@ import { useFirestore, useStorage, useAuth, useMemoFirebase, useCollection, useD
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { collection, doc, serverTimestamp, setDoc, updateDoc, type DocumentReference, deleteField } from 'firebase/firestore';
-import type { Donation, Lead, Campaign } from '@/lib/types';
+import type { Donation, Lead, Campaign, Beneficiary } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { useSession } from '@/hooks/use-session';
 import Resizer from 'react-image-file-resizer';
@@ -92,6 +92,7 @@ import {
 } from "@/components/ui/dialog";
 import { DonationForm, type DonationFormData } from '@/components/donation-form';
 import { DonationSearchDialog } from '@/components/donation-search-dialog';
+import { CauseProgressBar } from '@/components/cause-progress-bar';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import {
@@ -101,8 +102,9 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { cn, getNestedValue, getImageSrc } from '@/lib/utils';
-import { bulkUpdateDonationStatusAction, bulkImportDonationsAction, upsertDonationWithDonorAction, bulkMapDonorsAction, bulkUnmapDonorsAction, bulkManualMapDonorsAction } from '@/app/donations/actions';
+import { cn, getNestedValue, getImageSrc, isDonationLinkedToInitiative, getDonationLinkForInitiative, computeInitiativeCollectedBreakdown } from '@/lib/utils';
+import { prepareDonationSubmissionWithUploads } from '@/lib/donation-client-utils';
+import { bulkUpdateDonationStatusAction, bulkImportDonationsAction, upsertDonationWithDonorAction, bulkMapDonorsAction, bulkUnmapDonorsAction, bulkManualMapDonorsAction, deallocateDonationFromInitiativeAction, bulkDeallocateFromInitiativeAction } from '@/app/donations/actions';
 import { donationCategories } from '@/lib/modules';
 import { BrandedLoader } from '@/components/branded-loader';
 import { DonationImportDialog } from '@/components/donation-import-dialog';
@@ -262,6 +264,18 @@ function LeadDonationListContent() {
   }, [firestore]);
   const { data: allDonations, isLoading: areDonationsLoading } = useCollection<Donation>(allDonationsCollectionRef);
 
+  const beneficiariesCollectionRef = useMemoFirebase(() => {
+    if (!firestore || !leadId) return null;
+    return collection(firestore, `leads/${leadId}/beneficiaries`);
+  }, [firestore, leadId]);
+  const { data: beneficiaries } = useCollection<Beneficiary>(beneficiariesCollectionRef);
+
+  const zakatAllocatedSum = useMemo(() => {
+    return (beneficiaries || []).reduce((sum, b) => {
+      return sum + (b.isEligibleForZakat ? (Number(b.zakatAllocation) || 0) : 0);
+    }, 0);
+  }, [beneficiaries]);
+
   const allCampaignsCollectionRef = useMemoFirebase(() => firestore ? collection(firestore, 'campaigns') : null, [firestore]);
   const { data: allCampaigns } = useCollection<Campaign>(allCampaignsCollectionRef);
 
@@ -338,21 +352,50 @@ function LeadDonationListContent() {
   };
 
   const handleUnlinkConfirm = async () => {
-    if (!donationToUnlink || !firestore || !canUpdate || !donations || !leadId) return;
-    const donationData = donations.find(d => d.id === donationToUnlink);
-    if (!donationData) return;
+    if (!donationToUnlink || !canUpdate || !leadId) return;
     setIsUnlinkDialogOpen(false);
     setIsSubmitting(true);
-    const docRef = doc(firestore, 'donations', donationToUnlink);
-    const newLinkSplit = (donationData.linkSplit || []).filter(link => link.linkId !== leadId || link.linkType !== 'lead');
-    const updateData = { linkSplit: newLinkSplit };
     try {
-        await updateDoc(docRef, updateData);
-        toast({ title: 'Success', description: 'Donation Unlinked Successfully.', variant: 'success' });
-        setDonationToUnlink(null);
-    } catch (serverError: any) {
-        console.error(serverError);
+        const res = await deallocateDonationFromInitiativeAction(
+            donationToUnlink,
+            leadId,
+            'lead',
+            userProfile ? { id: userProfile.id, name: userProfile.name } : undefined
+        );
+        if (res.success) {
+            toast({ title: 'Deallocated', description: res.message, variant: 'success' });
+            setDonationToUnlink(null);
+        } else {
+            toast({ title: 'Deallocation Failed', description: res.message, variant: 'destructive' });
+        }
+    } catch (error: any) {
+        toast({ title: 'Deallocation Failed', description: error.message || 'Operation failed.', variant: 'destructive' });
     } finally {
+        setIsSubmitting(false);
+    }
+  };
+
+  const handleBulkDeallocate = async () => {
+    if (selectedIds.length === 0 || !canUpdate || !leadId) return;
+    setIsBulkUpdating(true);
+    setIsSubmitting(true);
+    try {
+        const res = await bulkDeallocateFromInitiativeAction(
+            selectedIds,
+            leadId,
+            'lead',
+            userProfile ? { id: userProfile.id, name: userProfile.name } : undefined
+        );
+        if (res.success) {
+            toast({ title: 'Batch Deallocation Complete', description: res.message, variant: 'success' });
+            setSelectedIds([]);
+        } else {
+            toast({ title: 'Batch Deallocation Failed', description: res.message, variant: 'destructive' });
+        }
+    } catch (error: any) {
+        toast({ title: 'Batch Deallocation Failed', description: error.message || 'Operation failed.', variant: 'destructive' });
+    } finally {
+        setIsBulkUpdating(false);
         setIsSubmitting(false);
     }
   };
@@ -360,9 +403,9 @@ function LeadDonationListContent() {
   const donations = useMemo(() => {
     if (!allDonations || !leadId) return [];
     return allDonations
-      .filter(d => d.linkSplit?.some(link => link.linkId === leadId && link.linkType === 'lead'))
+      .filter(d => isDonationLinkedToInitiative(d, leadId, lead?.caseId, 'lead'))
       .map(d => {
-        const leadLink = d.linkSplit?.find(l => l.linkId === leadId && l.linkType === 'lead');
+        const leadLink = getDonationLinkForInitiative(d, leadId, lead?.caseId, 'lead');
         const amountForThisLead = leadLink?.amount || 0;
         const isVerified = d.status === 'Verified';
 
@@ -474,29 +517,13 @@ function LeadDonationListContent() {
   const stats = useMemo(() => {
       const allData = donations || [];
       const verified = allData.filter(d => d.status === 'Verified');
-      
-      let includedInGoal = 0;
-      let zakatIncluded = 0;
-      
-      verified.forEach(d => {
-          if ((d as any).isIncludedInFundraising) {
-              includedInGoal += (d as any).amountIncludedInGoal;
-              
-              const splits = d.typeSplit && d.typeSplit.length > 0 ? d.typeSplit : (d.type ? [{ category: d.type, amount: d.amount }] : []);
-              const totalDonationAmount = d.amount || 1;
-              const ratio = (d as any).amountForThisLead / totalDonationAmount;
-
-              splits.forEach(s => {
-                  const normalized = s.category?.toLowerCase() === 'sadqa' || s.category?.toLowerCase() === 'general' ? 'sadaqah' : s.category?.toLowerCase();
-                  const isAllowed = !lead?.allowedDonationTypes || lead.allowedDonationTypes.some(t => t.toLowerCase() === normalized);
-                  const isForFundraising = normalized !== 'zakat' || (s as any).forFundraising !== false;
-
-                  if (normalized === 'zakat' && isAllowed && isForFundraising) {
-                      zakatIncluded += s.amount * ratio;
-                  }
-              });
-          }
-      });
+      const breakdown = computeInitiativeCollectedBreakdown(
+          allData,
+          { id: leadId, caseId: lead?.caseId, allowedDonationTypes: lead?.allowedDonationTypes },
+          'lead',
+          donationCategories,
+          zakatAllocatedSum
+      );
 
       return {
           total: allData.length,
@@ -505,13 +532,14 @@ function LeadDonationListContent() {
           unlinked: allData.filter(d => !d.donorId).length,
           online: allData.filter(d => d.donationType === 'Online Payment').length,
           cash: allData.filter(d => d.donationType === 'Cash').length,
-          includedInGoal,
-          zakatIncluded,
-          otherIncluded: includedInGoal - zakatIncluded,
-          totalAmount: verified.reduce((sum, d) => sum + (d as any).amountForThisLead, 0),
-          pendingAmount: allData.filter(d => d.status === 'Pending').reduce((sum, d) => sum + (d as any).amountForThisLead, 0),
+          includedInGoal: breakdown.netGoalCollected,
+          zakatIncluded: breakdown.zakatSurplus,
+          otherIncluded: breakdown.otherEligible,
+          zakatAllocatedToBeneficiaries: zakatAllocatedSum,
+          totalAmount: breakdown.totalVerifiedLinked,
+          pendingAmount: breakdown.pendingGoalCollected,
       };
-  }, [donations]);
+  }, [donations, lead, leadId, zakatAllocatedSum]);
 
   const handleEdit = (donation: Donation) => {
     if (!canUpdate) return;
@@ -533,50 +561,13 @@ function LeadDonationListContent() {
     setIsSubmitting(true);
 
     try {
-        const transactionPromises = data.transactions.map(async (transaction) => {
-            let screenshotUrl = transaction.screenshotUrl || '';
-            const fileList = transaction.screenshotFile as FileList | undefined;
-            if (fileList && fileList.length > 0) {
-                const file = fileList[0];
-                const resizedBlob = await new Promise<Blob>((resolve) => { (Resizer as any).imageFileResizer(file, 1024, 1024, 'PNG', 100, 0, (blob: any) => resolve(blob as Blob), 'blob'); });
-                const tempId = editingDonation?.id || `new_${Date.now()}`;
-                const filePath = `donations/${tempId}/${data.donationDate}_${transaction.id}.png`;
-                const fileRef = storageRef(storage, filePath);
-                await uploadBytes(fileRef, resizedBlob);
-                screenshotUrl = await getDownloadURL(fileRef);
-            }
-            return {
-                id: transaction.id,
-                amount: transaction.amount,
-                transactionId: transaction.transactionId || '',
-                date: transaction.date || '',
-                upiId: transaction.upiId || '',
-                screenshotUrl: screenshotUrl,
-                screenshotIsPublic: transaction.screenshotIsPublic || false,
-            };
+        const processedDonationData = await prepareDonationSubmissionWithUploads({
+            data,
+            existingDonationId: editingDonation?.id || null,
+            storage,
+            allCampaigns,
+            allLeads,
         });
-
-        const finalTransactions = await Promise.all(transactionPromises);
-
-        const finalLinkSplit = data.linkSplit?.map(split => {
-            if (!split.linkId || split.linkId === 'unlinked') {
-                return split.amount > 0 ? { linkId: 'unallocated', linkName: 'Unallocated', linkType: 'general' as const, amount: split.amount } : null;
-            }
-            const [type, id] = split.linkId.split('_');
-            const linkType = type as 'campaign' | 'lead';
-            const source = linkType === 'campaign' ? allCampaigns : allLeads;
-            const linkedItem = source?.find(item => item.id === id);
-            return { linkId: id, linkName: linkedItem?.name || 'Unknown', linkType, amount: split.amount };
-        }).filter((item): item is NonNullable<typeof item> => item !== null && item.amount > 0);
-
-        const { transactions, ...donationCoreData } = data;
-        
-        const processedDonationData = {
-            ...donationCoreData,
-            transactions: finalTransactions,
-            amount: finalTransactions.reduce((sum, t) => sum + t.amount, 0),
-            linkSplit: finalLinkSplit,
-        };
 
         const result = await upsertDonationWithDonorAction(
             editingDonation?.id || null,
@@ -733,7 +724,12 @@ function LeadDonationListContent() {
     <main className="container mx-auto p-4 md:p-8 space-y-6 text-primary font-normal relative overflow-hidden">
         {isSubmitting && <BrandedLoader message="Processing Appeal Action..." />}
         <div className="mb-4"><Button variant="outline" asChild className="font-bold border-primary/10 text-primary transition-transform active:scale-95 text-primary"><Link href="/leads-members"><ArrowLeft className="mr-2 h-4 w-4" /> Back To Leads</Link></Button></div>
-        <div className="flex justify-between items-center mb-4"><h1 className="text-3xl font-bold tracking-tight text-primary">{lead.name}</h1></div>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <h1 className="text-3xl font-bold tracking-tight text-primary">{lead.name}</h1>
+            <div className="flex items-center gap-2 flex-wrap">
+                {lead.caseId && <Badge variant="secondary" className="text-[10px] font-mono font-bold bg-primary/10 text-primary border-primary/20">Case ID: {lead.caseId}</Badge>}
+            </div>
+        </div>
         
         <div className="border-b border-primary/10 mb-4">
             <ScrollArea className="w-full whitespace-nowrap">
@@ -770,13 +766,27 @@ function LeadDonationListContent() {
             />
             <StatCard 
                 title="Achievement" 
-                count={`${((stats.totalAmount / (lead?.targetAmount || 1)) * 100).toFixed(1)}%`} 
-                description="Progress to Target" 
+                count={`${(lead?.targetAmount && lead.targetAmount > 0) ? ((stats.includedInGoal / lead.targetAmount) * 100).toFixed(1) : '0.0'}%`} 
+                description="Goal Fundraising Progress" 
                 icon={TrendingUp} 
                 delay="100ms" 
                 colorClass="bg-indigo-50 border-indigo-200"
             />
         </div>
+
+        {(lead?.targetAmount || 0) > 0 && (
+            <Card className="border-primary/10 bg-white shadow-sm mb-4">
+                <CardContent className="p-4 sm:p-5">
+                    <CauseProgressBar
+                        targetAmount={lead?.targetAmount || 0}
+                        collectedAmount={stats.includedInGoal}
+                        pendingAmount={stats.pendingAmount}
+                        size="lg"
+                        showDetails={true}
+                    />
+                </CardContent>
+            </Card>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
             <StatCard 
@@ -891,6 +901,11 @@ function LeadDonationListContent() {
                                 <DropdownMenuItem onClick={handleBulkUnmapDonors} className="font-bold text-destructive">
                                     <XCircle className="mr-2 h-4 w-4" /> Unmap from Donor
                                 </DropdownMenuItem>
+                                {canUpdate && (
+                                    <DropdownMenuItem onClick={handleBulkDeallocate} className="font-bold text-amber-700">
+                                        <XCircle className="mr-2 h-4 w-4" /> Deallocate from Lead
+                                    </DropdownMenuItem>
+                                )}
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </div>

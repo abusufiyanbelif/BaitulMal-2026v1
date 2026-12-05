@@ -46,13 +46,14 @@ import {
 } from '@/components/ui/chart';
 import type { ChartConfig } from '@/components/ui/chart';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
+import { CauseProgressBar } from '@/components/cause-progress-bar';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Separator } from '@/components/ui/separator';
-import { cn } from '@/lib/utils';
+import { cn, getAllocatedLinks, getDonationUnallocatedAmount, isDonationFullyUnallocated, computeInitiativeCollectedBreakdown, resolveInitiativeDisplayCollected } from '@/lib/utils';
 
 const donationCategoryChartConfig = {
     Fitra: { label: "Fitra", color: "hsl(var(--chart-7))" },
@@ -143,17 +144,20 @@ export default function DonationsSummaryPage() {
     const summaryData = useMemo(() => {
         if (!filteredDonations || !campaigns || !leads) return null;
         
-        const allocatedCount = filteredDonations.filter(d => d.linkSplit && d.linkSplit.length > 0 && d.linkSplit.some(l => l.linkType !== 'general')).length;
-        const unallocatedCount = filteredDonations.length - allocatedCount;
+        const verifiedDonations = filteredDonations.filter(d => d.status === 'Verified');
+        const allocatedCount = verifiedDonations.filter(d => !isDonationFullyUnallocated(d)).length;
+        const unallocatedCount = verifiedDonations.length - allocatedCount;
 
         const amountsByCategory: Record<DonationCategory, number> = donationCategories.reduce((acc, cat) => ({...acc, [cat]: 0}), {} as Record<DonationCategory, number>);
         const amountsByStatus: Record<string, number> = { Verified: 0, Pending: 0, Canceled: 0 };
         const countsByStatus: Record<string, number> = { Verified: 0, Pending: 0, Canceled: 0 };
         
         filteredDonations.forEach(d => {
-            amountsByStatus[d.status] = (amountsByStatus[d.status] || 0) + d.amount;
+            amountsByStatus[d.status] = (amountsByStatus[d.status] || 0) + (d.amount || 0);
             countsByStatus[d.status] = (countsByStatus[d.status] || 0) + 1;
+        });
 
+        verifiedDonations.forEach(d => {
             const splits = d.typeSplit && d.typeSplit.length > 0
                 ? d.typeSplit
                 : (d.type ? [{ category: d.type as DonationCategory, amount: d.amount }] : []);
@@ -166,7 +170,7 @@ export default function DonationsSummaryPage() {
             });
         });
 
-        const paymentTypeData = filteredDonations.reduce((acc, d) => {
+        const paymentTypeData = verifiedDonations.reduce((acc, d) => {
             const key = d.donationType || 'Other';
             acc[key] = (acc[key] || 0) + 1;
             return acc;
@@ -194,32 +198,30 @@ export default function DonationsSummaryPage() {
 
         const donationsPerInitiative: Record<string, Set<string>> = {};
 
-        filteredDonations.forEach(donation => {
-            const links = donation.linkSplit && donation.linkSplit.length > 0 ? donation.linkSplit : [];
+        verifiedDonations.forEach(donation => {
+            const realLinks = getAllocatedLinks(donation);
+            const unallocAmt = getDonationUnallocatedAmount(donation);
 
-            if (links.length === 0 || links.every(l => l.linkType === 'general')) {
-                const legacyCampaignId = (donation as any).campaignId;
-                if (legacyCampaignId) {
-                    const key = `campaign_${legacyCampaignId}`;
-                    if (initiativeTotals[key]) {
-                        initiativeTotals[key].amount += donation.amount;
-                        if (!donationsPerInitiative[key]) donationsPerInitiative[key] = new Set();
-                        donationsPerInitiative[key].add(donation.id);
-                    }
-                } else {
-                    initiativeTotals.unallocated.amount += donation.amount;
-                    if (!donationsPerInitiative.unallocated) donationsPerInitiative.unallocated = new Set();
-                    donationsPerInitiative.unallocated.add(donation.id);
+            realLinks.forEach(link => {
+                const cleanId = String(link.linkId || '').replace(/^(campaign|lead)_/, '');
+                let key = `${link.linkType}_${cleanId}`;
+                if (!initiativeTotals[key]) {
+                    const foundCamp = campaigns?.find(c => c.id === cleanId || c.caseId === cleanId);
+                    const foundLead = leads?.find(l => l.id === cleanId || l.caseId === cleanId);
+                    if (foundCamp) key = `campaign_${foundCamp.id}`;
+                    else if (foundLead) key = `lead_${foundLead.id}`;
                 }
-            } else {
-                links.forEach(link => {
-                    const key = link.linkType === 'general' ? 'unallocated' : `${link.linkType}_${link.linkId}`;
-                    if (initiativeTotals[key]) {
-                        initiativeTotals[key].amount += link.amount;
-                        if (!donationsPerInitiative[key]) donationsPerInitiative[key] = new Set();
-                        donationsPerInitiative[key].add(donation.id);
-                    }
-                });
+                if (initiativeTotals[key]) {
+                    initiativeTotals[key].amount += (Number(link.amount) || 0);
+                    if (!donationsPerInitiative[key]) donationsPerInitiative[key] = new Set();
+                    donationsPerInitiative[key].add(donation.id);
+                }
+            });
+
+            if (unallocAmt > 0.01) {
+                initiativeTotals.unallocated.amount += unallocAmt;
+                if (!donationsPerInitiative.unallocated) donationsPerInitiative.unallocated = new Set();
+                donationsPerInitiative.unallocated.add(donation.id);
             }
         });
 
@@ -235,16 +237,38 @@ export default function DonationsSummaryPage() {
 
 
         const totalOrganizationTarget = (campaigns?.reduce((sum, c) => sum + (c.targetAmount || 0), 0) || 0) + (leads?.reduce((sum, l) => sum + (l.targetAmount || 0), 0) || 0);
-        const totalRaisedForGoals = sortedInitiatives.reduce((sum, i) => sum + i.amount, 0);
+        const totalLinkedAmount = sortedInitiatives.filter(i => i.type !== 'general').reduce((sum, i) => sum + i.amount, 0);
+        const totalRaisedForGoals =
+            (campaigns?.reduce((sum, c) => {
+                const breakdown = computeInitiativeCollectedBreakdown(
+                    verifiedDonations,
+                    { id: c.id, caseId: c.caseId, allowedDonationTypes: c.allowedDonationTypes },
+                    'campaign',
+                    donationCategories
+                );
+                return sum + resolveInitiativeDisplayCollected(c, breakdown, false);
+            }, 0) || 0) +
+            (leads?.reduce((sum, l) => {
+                const breakdown = computeInitiativeCollectedBreakdown(
+                    verifiedDonations,
+                    { id: l.id, caseId: l.caseId, allowedDonationTypes: l.allowedDonationTypes },
+                    'lead',
+                    donationCategories
+                );
+                return sum + resolveInitiativeDisplayCollected(l, breakdown, false);
+            }, 0) || 0);
+        const unallocatedAmount = initiativeTotals.unallocated.amount;
         const organizationProgress = totalOrganizationTarget > 0 ? (totalRaisedForGoals / totalOrganizationTarget) * 100 : 0;
 
         return {
             totalOrganizationTarget,
             totalRaisedForGoals,
+            totalLinkedAmount,
+            unallocatedAmount,
             organizationProgress,
             allocatedCount,
             unallocatedCount,
-            totalCount: filteredDonations.length,
+            totalCount: verifiedDonations.length,
             amountsByCategory,
             amountsByStatus,
             countsByStatus,
@@ -267,7 +291,7 @@ export default function DonationsSummaryPage() {
     
     const monthlyContributionData = useMemo(() => {
         if (!filteredDonations) return null;
-        const monthlyTotals = filteredDonations.reduce((acc, d) => {
+        const monthlyTotals = filteredDonations.filter(d => d.status === 'Verified').reduce((acc, d) => {
             const typeSplit = d.typeSplit || [];
             const contribution = typeSplit.find(s => s.category === 'Monthly Contribution');
             if (contribution && contribution.amount > 0 && d.donationDate) {
@@ -470,6 +494,61 @@ export default function DonationsSummaryPage() {
                         </Card>
                     </div>
                 </div>
+
+                {/* Linked & Unlinked Donations Board */}
+                <Card className="border-primary/10 shadow-sm overflow-hidden bg-white">
+                    <CardHeader className="bg-primary/5 border-b flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div>
+                            <CardTitle className="flex items-center gap-2 font-bold text-primary">
+                                <FolderKanban className="h-5 w-5 text-primary" />
+                                Linked & Unlinked Donations Board
+                            </CardTitle>
+                            <CardDescription className="font-normal text-primary/70">
+                                Verified funds allocated directly to causes vs. remaining unallocated general pool.
+                            </CardDescription>
+                        </div>
+                        <Button variant="outline" size="sm" asChild className="font-bold border-primary/20 text-primary w-fit">
+                            <Link href="/donations">Manage Allocations</Link>
+                        </Button>
+                    </CardHeader>
+                    <CardContent className="pt-6 space-y-5">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 flex items-center justify-between gap-4">
+                                <div>
+                                    <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-widest">Linked To Causes</p>
+                                    <p className="text-2xl font-black font-mono text-emerald-900 mt-1">₹{(summaryData?.totalLinkedAmount || 0).toLocaleString('en-IN')}</p>
+                                    <p className="text-xs font-bold text-emerald-700/80 mt-0.5">{summaryData?.allocatedCount || 0} Verified Linked Donations</p>
+                                </div>
+                                <Badge variant="eligible" className="font-bold">Allocated</Badge>
+                            </div>
+                            <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 flex items-center justify-between gap-4">
+                                <div>
+                                    <p className="text-[10px] font-bold text-amber-800 uppercase tracking-widest">Unlinked General Pool</p>
+                                    <p className="text-2xl font-black font-mono text-amber-900 mt-1">₹{(summaryData?.unallocatedAmount || 0).toLocaleString('en-IN')}</p>
+                                    <p className="text-xs font-bold text-amber-800/80 mt-0.5">{summaryData?.unallocatedCount || 0} Verified Unlinked Donations</p>
+                                </div>
+                                <Badge variant="secondary" className="bg-amber-100 text-amber-900 border border-amber-300 font-bold">Pool Balance</Badge>
+                            </div>
+                        </div>
+                        <div className="space-y-1.5 pt-2 border-t border-primary/5">
+                            <div className="flex justify-between text-xs font-bold text-primary">
+                                <span>Allocation Coverage Across Verified Funds</span>
+                                <span>
+                                    {((summaryData?.totalLinkedAmount || 0) + (summaryData?.unallocatedAmount || 0)) > 0
+                                        ? Math.round(((summaryData?.totalLinkedAmount || 0) / ((summaryData?.totalLinkedAmount || 0) + (summaryData?.unallocatedAmount || 0))) * 100)
+                                        : 0}% Allocated
+                                </span>
+                            </div>
+                            <CauseProgressBar
+                                targetAmount={(summaryData?.totalLinkedAmount || 0) + (summaryData?.unallocatedAmount || 0)}
+                                collectedAmount={summaryData?.totalLinkedAmount || 0}
+                                pendingAmount={summaryData?.amountsByStatus?.Pending || 0}
+                                size="md"
+                                showDetails={false}
+                            />
+                        </div>
+                    </CardContent>
+                </Card>
 
                 <Card className="border-primary/10 shadow-sm overflow-hidden bg-white">
                     <CardHeader className="bg-primary/5 border-b">

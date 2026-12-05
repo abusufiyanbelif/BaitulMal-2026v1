@@ -1,7 +1,7 @@
 # 📘 User Guide: /campaign-members/[campaignId]/donations
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 10/10/2026, 3:35:54 am
+**Last Updated:** 6/12/2026, 5:14:13 am
 **Internal Route:** `/campaign-members/[campaignId]/donations`
 
 ---
@@ -42,6 +42,7 @@ The following fields are mapped within this interface:
 - **handleBulkUnmapDonors**: Internal logic handler for BulkUnmapDonors workflow.
 - **handleBulkManualMap**: Internal logic handler for BulkManualMap workflow.
 - **handleUnlinkConfirm**: Internal logic handler for UnlinkConfirm workflow.
+- **handleBulkDeallocate**: Internal logic handler for BulkDeallocate workflow.
 - **handleFormSubmit**: Internal logic handler for FormSubmit workflow.
 - **handleImport**: Internal logic handler for Import workflow.
 

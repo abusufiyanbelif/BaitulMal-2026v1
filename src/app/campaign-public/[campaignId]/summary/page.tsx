@@ -132,9 +132,14 @@ export default function PublicCampaignSummaryPage() {
     const beneficiaryGroups = useMemo(() => {
         if (!campaign || !beneficiaries) return [];
         const categories = (campaign.itemCategories || []).filter(c => c.name !== 'Item Price List');
-        return categories.map(cat => {
-            const count = beneficiaries.filter(b => b.itemCategoryId === cat.id).length;
+        const groups = categories.map(cat => {
+            const groupBeneficiaries = beneficiaries.filter(b => b.itemCategoryId === cat.id);
+            const count = groupBeneficiaries.length;
             const kitAmount = cat.items.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
+            const totalAmount = groupBeneficiaries.some(b => (b.kitAmount || 0) > 0)
+                ? groupBeneficiaries.reduce((sum, b) => sum + (b.kitAmount || 0), 0)
+                : count * kitAmount;
+            const zakatAmount = groupBeneficiaries.reduce((sum, b) => sum + (b.isEligibleForZakat ? (b.zakatAllocation || 0) : 0), 0);
             
             let displayName = cat.name;
             if (isRationInitiative) {
@@ -142,8 +147,26 @@ export default function PublicCampaignSummaryPage() {
                 else if (cat.minMembers !== undefined && cat.maxMembers !== undefined) displayName = `Members (${cat.minMembers}-${cat.maxMembers})`;
             }
 
-            return { id: cat.id, name: displayName, count, kitAmount, totalAmount: count * kitAmount };
+            return { id: cat.id, name: displayName, count, kitAmount, totalAmount, zakatAmount, combinedAmount: totalAmount + zakatAmount };
         });
+
+        const categorizedIds = new Set(categories.map(c => c.id));
+        const uncategorized = beneficiaries.filter(b => !b.itemCategoryId || !categorizedIds.has(b.itemCategoryId));
+        if (uncategorized.length > 0) {
+            const totalAmount = uncategorized.reduce((sum, b) => sum + (b.kitAmount || 0), 0);
+            const zakatAmount = uncategorized.reduce((sum, b) => sum + (b.isEligibleForZakat ? (b.zakatAllocation || 0) : 0), 0);
+            groups.push({
+                id: 'uncategorized',
+                name: 'Other / Legacy',
+                count: uncategorized.length,
+                kitAmount: totalAmount / uncategorized.length || 0,
+                totalAmount,
+                zakatAmount,
+                combinedAmount: totalAmount + zakatAmount
+            });
+        }
+
+        return groups;
     }, [campaign, beneficiaries, isRationInitiative]);
 
     const calculatedRequirementTotal = useMemo(() => {
@@ -209,13 +232,17 @@ export default function PublicCampaignSummaryPage() {
         const zakatAllocated = beneficiaries.filter(b => b.isEligibleForZakat && b.zakatAllocation).reduce((sum, b) => sum + (b.zakatAllocation || 0), 0);
         const zakatGiven = beneficiaries.filter(b => b.isEligibleForZakat && b.zakatAllocation && b.status === 'Given').reduce((sum, b) => sum + (b.zakatAllocation || 0), 0);
         const zakatPending = zakatAllocated - zakatGiven;
-        const totalZakatBalance = (amountsByCategory.Zakat || 0) - zakatAllocated;
-
-        const zakatSurplus = Math.max(0, zakatForGoalAmount - zakatAllocated);
+        const totalZakatReceived = amountsByCategory.Zakat || 0;
+        const totalZakatBalance = totalZakatReceived - zakatAllocated;
 
         const allowedTypes = campaign.allowedDonationTypes && campaign.allowedDonationTypes.length > 0
             ? campaign.allowedDonationTypes
             : [...donationCategories];
+        const isZakatAllowedInGoal = allowedTypes.some(t => t.toLowerCase() === 'zakat');
+
+        const zakatSurplus = isZakatAllowedInGoal
+            ? Math.min(zakatForGoalAmount, Math.max(0, totalZakatReceived - zakatAllocated))
+            : 0;
 
         const rawTotalCollected = Object.entries(amountsByCategory)
             .filter(([category]) => {
@@ -223,21 +250,14 @@ export default function PublicCampaignSummaryPage() {
                 return allowedTypes.some(t => t.toLowerCase() === cat.toLowerCase());
             })
             .reduce((sum, [category, amount]) => {
-                if (category === 'Zakat') return sum + zakatForGoalAmount;
+                if (category === 'Zakat') return sum + zakatSurplus;
                 return sum + amount;
             }, 0);
 
         const docCollected = Number(campaign.collectedAmount || (campaign as any).collected || (campaign as any).raisedAmount || 0);
         const targetAmount = Math.max(campaign.targetAmount || 0, calculatedRequirementTotal);
-        const isCompleted = campaign.status === 'Completed' || campaign.status === 'Closed' || campaign.status === 'Archived';
-
-        let totalCollectedForGoal = Math.max(rawTotalCollected, docCollected);
-        if (isCompleted && totalCollectedForGoal < targetAmount && targetAmount > 0) {
-            totalCollectedForGoal = targetAmount;
-        }
-
-        const rawProgress = targetAmount > 0 ? (totalCollectedForGoal / targetAmount) * 100 : (isCompleted ? 100 : 0);
-        const fundingProgress = isCompleted ? Math.max(rawProgress, 100) : rawProgress;
+        const totalCollectedForGoal = allDonations ? rawTotalCollected : docCollected;
+        const fundingProgress = targetAmount > 0 ? (totalCollectedForGoal / targetAmount) * 100 : 0;
 
         return { 
             totalCollectedForGoal, 
@@ -331,7 +351,14 @@ export default function PublicCampaignSummaryPage() {
                     ) : (
                         <>
                             <h1 className="text-3xl lg:text-4xl font-bold text-white shadow-lg">{campaign?.name}</h1>
-                            <p className="text-sm text-white/90 shadow-md font-bold tracking-tight capitalize">{campaign?.status}</p>
+                            <div className="flex flex-wrap items-center gap-2 mt-1">
+                                <p className="text-sm text-white/90 shadow-md font-bold tracking-tight capitalize">{campaign?.status}</p>
+                                {campaign?.caseId && (
+                                    <span className="text-[10px] font-mono font-bold bg-primary/80 text-white px-2 py-0.5 rounded border border-white/20">
+                                        Case ID: {campaign.caseId}
+                                    </span>
+                                )}
+                            </div>
                         </>
                     )}
                 </div>
@@ -466,7 +493,9 @@ export default function PublicCampaignSummaryPage() {
                                                             <TableHead className="font-bold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight capitalize">Category Name</TableHead>
                                                             <TableHead className="text-right font-bold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight capitalize">Beneficiaries</TableHead>
                                                             <TableHead className="text-right font-bold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight capitalize">Kit Amount</TableHead>
-                                                            <TableHead className="text-right font-bold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight capitalize">Total Amount</TableHead>
+                                                            <TableHead className="text-right font-bold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight capitalize">Kit Total</TableHead>
+                                                            <TableHead className="text-right font-bold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight capitalize">Zakat Cash</TableHead>
+                                                            <TableHead className="text-right font-bold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight capitalize">Combined Aid</TableHead>
                                                         </TableRow>
                                                     </TableHeader>
                                                     <TableBody>
@@ -476,12 +505,19 @@ export default function PublicCampaignSummaryPage() {
                                                                 <TableCell className="text-right font-normal text-xs">{group.count}</TableCell>
                                                                 <TableCell className="text-right font-mono font-bold text-xs">₹{group.kitAmount.toLocaleString('en-IN')}</TableCell>
                                                                 <TableCell className="text-right font-mono font-bold text-xs">₹{group.totalAmount.toLocaleString('en-IN')}</TableCell>
+                                                                <TableCell className="text-right font-mono font-bold text-xs text-emerald-700">₹{group.zakatAmount.toLocaleString('en-IN')}</TableCell>
+                                                                <TableCell className="text-right font-mono font-bold text-xs text-primary">₹{group.combinedAmount.toLocaleString('en-IN')}</TableCell>
                                                             </TableRow>
                                                         ))}
                                                     </TableBody>
                                                     {beneficiaryGroups.length > 0 && (
                                                         <TableFooter className="bg-primary/5 border-t">
-                                                            <TableRow><TableCell colSpan={3} className="text-right font-bold text-primary text-[10px] tracking-tight capitalize">Total Requirement</TableCell><TableCell className="text-right font-mono font-bold text-primary text-lg">₹{calculatedRequirementTotal.toLocaleString('en-IN')}</TableCell></TableRow>
+                                                            <TableRow>
+                                                                <TableCell colSpan={3} className="text-right font-bold text-primary text-[10px] tracking-tight capitalize">Totals</TableCell>
+                                                                <TableCell className="text-right font-mono font-bold text-primary text-sm">₹{calculatedRequirementTotal.toLocaleString('en-IN')}</TableCell>
+                                                                <TableCell className="text-right font-mono font-bold text-emerald-700 text-sm">₹{(fundingData?.zakatAllocated || 0).toLocaleString('en-IN')}</TableCell>
+                                                                <TableCell className="text-right font-mono font-bold text-primary text-lg">₹{(calculatedRequirementTotal + (fundingData?.zakatAllocated || 0)).toLocaleString('en-IN')}</TableCell>
+                                                            </TableRow>
                                                         </TableFooter>
                                                     )}
                                                 </Table>

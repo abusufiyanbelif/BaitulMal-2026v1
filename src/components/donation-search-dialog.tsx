@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect, useMemo } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useFirestore, useMemoFirebase, useCollection, collection, query, where, doc, updateDoc, type QueryDocumentSnapshot } from '@/firebase';
+import { useFirestore, useMemoFirebase, useCollection, collection } from '@/firebase';
 import type { Donation, Campaign, Lead, DonationCategory, DonationLink } from '@/lib/types';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,7 +12,8 @@ import { Loader2, Search, IndianRupee, Filter, X, Link as LinkIcon, AlertCircle,
 import { Badge } from './ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { useSession } from '@/hooks/use-session';
-import { cn } from '@/lib/utils';
+import { cn, getDonationUnallocatedAmount, isDonationLinkedToInitiative } from '@/lib/utils';
+import { linkDonationToInitiativeAction } from '@/app/donations/actions';
 import { Separator } from './ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 
@@ -27,7 +28,7 @@ interface DonationSearchDialogProps {
 
 export function DonationSearchDialog({ open, onOpenChange, targetId, targetName, targetType, allowedTypes }: DonationSearchDialogProps) {
   const firestore = useFirestore();
-  const { user, isStaff } = useSession();
+  const { user, userProfile, isStaff } = useSession();
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [isLinking, setIsLinking] = useState<string | null>(null);
@@ -46,12 +47,10 @@ export function DonationSearchDialog({ open, onOpenChange, targetId, targetName,
         if (d.status !== 'Verified') return;
 
         // 1. Exclude if already linked to THIS specific target
-        const isAlreadyLinked = d.linkSplit?.some(l => l.linkId === targetId);
-        if (isAlreadyLinked) return;
+        if (isDonationLinkedToInitiative(d, targetId, undefined, targetType)) return;
 
-        // 2. Calculate Unallocated Balance
-        const totalAllocated = d.linkSplit?.reduce((sum, l) => sum + l.amount, 0) || 0;
-        const unallocatedBalance = d.amount - totalAllocated;
+        // 2. Calculate true Unallocated Balance (treating 'general'/'unallocated' links as unallocated pool)
+        const unallocatedBalance = getDonationUnallocatedAmount(d);
         if (unallocatedBalance <= 0.01) return; // Basically zero
 
         // 3. Search Filter
@@ -66,14 +65,18 @@ export function DonationSearchDialog({ open, onOpenChange, targetId, targetName,
             if (!matchesSearch) return;
         }
 
-        // 4. Check if any Designation (typeSplit) matches target's allowed types
-        const allowedDesignationSum = d.typeSplit?.reduce((sum, split) => {
-            const category = (split.category as any) === 'General' || (split.category as any) === 'Sadqa' ? 'Sadaqah' : split.category;
-            if (allowedTypes.includes(category as DonationCategory)) {
-                return sum + split.amount;
+        // 4. Check if any Designation (typeSplit or legacy type) matches target's allowed types
+        const effectiveTypeSplits = (d.typeSplit && d.typeSplit.length > 0)
+            ? d.typeSplit
+            : (d.type ? [{ category: d.type, amount: d.amount }] : []);
+        const allowedDesignationSum = effectiveTypeSplits.reduce((sum, split) => {
+            const rawCat = String(split.category || '');
+            const category = rawCat === 'General' || rawCat === 'Sadqa' ? 'Sadaqah' : rawCat;
+            if (allowedTypes.some(t => t.toLowerCase() === category.toLowerCase())) {
+                return sum + (Number(split.amount) || 0);
             }
             return sum;
-        }, 0) || 0;
+        }, 0);
 
         const donationCategories = (d.typeSplit && d.typeSplit.length > 0) 
             ? d.typeSplit.map(s => s.category) 
@@ -96,7 +99,7 @@ export function DonationSearchDialog({ open, onOpenChange, targetId, targetName,
     });
 
     return { eligible, ineligible };
-  }, [allDonations, searchTerm, targetId, allowedTypes]);
+  }, [allDonations, searchTerm, targetId, targetType, allowedTypes]);
 
   // Auto-switch to ineligible tab if 0 eligible funds exist but ineligible ones exist
   useEffect(() => {
@@ -112,29 +115,28 @@ export function DonationSearchDialog({ open, onOpenChange, targetId, targetName,
   const [confirmDonationToLink, setConfirmDonationToLink] = useState<any | null>(null);
 
   const executeLink = async (donation: any) => {
-    if (!firestore || isLinking) return;
+    if (isLinking) return;
     
     setIsLinking(donation.id);
-    const docRef = doc(firestore, 'donations', donation.id);
-    
-    const newLink: DonationLink = {
-        linkId: targetId,
-        linkName: targetName,
-        linkType: targetType,
-        amount: donation.maxPossibleLink
-    };
-
-    const currentLinks = donation.linkSplit || [];
-    const updatedLinks = [...currentLinks, newLink];
-
     try {
-        await updateDoc(docRef, { linkSplit: updatedLinks });
-        toast({ title: 'Donation Linked', description: `₹${donation.maxPossibleLink.toLocaleString()} Allocated To ${targetName}.`, variant: 'success' });
-        setConfirmDonationToLink(null);
-        onOpenChange(false);
+        const res = await linkDonationToInitiativeAction(
+            donation.id,
+            targetId,
+            targetType,
+            targetName,
+            donation.maxPossibleLink,
+            userProfile ? { id: userProfile.id, name: userProfile.name } : undefined
+        );
+        if (res.success) {
+            toast({ title: 'Donation Linked', description: res.message, variant: 'success' });
+            setConfirmDonationToLink(null);
+            onOpenChange(false);
+        } else {
+            toast({ title: 'Linking Failed', description: res.message, variant: 'destructive' });
+        }
     } catch (e: any) {
         console.error("Linking Failed:", e);
-        toast({ title: 'Linking Failed', description: 'Database Permission Denied.', variant: 'destructive' });
+        toast({ title: 'Linking Failed', description: e.message || 'Operation Failed.', variant: 'destructive' });
     } finally {
         setIsLinking(null);
     }

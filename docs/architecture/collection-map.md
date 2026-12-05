@@ -1,7 +1,7 @@
 # 🏗️ Organization Data Architecture
 
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 10/10/2026, 3:35:54 am
+**Last Updated:** 6/12/2026, 5:14:13 am
 
 Mapping between Application Modules and Firestore Collections.
 
@@ -53,6 +53,7 @@ Mapping between Application Modules and Firestore Collections.
 | `app\portal-login\actions.ts` | `settings` | Read/Write |
 | `app\portal-login\actions.ts` | `portal_otps` | Read/Write |
 | `app\portal-register\actions.ts` | `user_lookups` | Read/Write |
+| `app\portal-register\actions.ts` | `settings` | Read/Write |
 | `app\portal-register\actions.ts` | `users` | Read/Write |
 | `app\settings\auth-actions.ts` | `users` | Read/Write |
 | `app\settings\auth-actions.ts` | `settings` | Read/Write |
@@ -72,15 +73,17 @@ Mapping between Application Modules and Firestore Collections.
 | `app\users\actions.ts` | `donors` | Read/Write |
 | `app\users\actions.ts` | `beneficiaries` | Read/Write |
 | `app\users\actions.ts` | `donations` | Read/Write |
+| `app\verifications\actions.ts` | `settings` | Read/Write |
 | `app\verifications\actions.ts` | `pending_verifications` | Read/Write |
 | `app\verifications\actions.ts` | `users` | Read/Write |
-| `app\verifications\actions.ts` | `settings` | Read/Write |
 | `app\verifications\actions.ts` | `donors` | Read/Write |
 | `app\verifications\actions.ts` | `beneficiaries` | Read/Write |
 | `app\verifications\actions.ts` | `user_lookups` | Read/Write |
 | `lib\auth-server.ts` | `users` | Read-Only |
 | `lib\auth-server.ts` | `donors` | Read-Only |
 | `lib\auth-server.ts` | `beneficiaries` | Read-Only |
+| `lib\use-case-id.ts` | `campaigns` | Read/Write |
+| `lib\use-case-id.ts` | `leads` | Read/Write |
 | `lib\use-case-id.ts` | `donations` | Read/Write |
 | `lib\use-case-id.ts` | `pending_verifications` | Read/Write |
 | `lib\use-case-id.ts` | `audit_logs` | Read/Write |

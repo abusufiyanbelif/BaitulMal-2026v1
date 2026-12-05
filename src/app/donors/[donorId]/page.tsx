@@ -57,7 +57,7 @@ import { ResetPasswordDialog } from '@/components/reset-password-dialog';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { cn, getNestedValue } from '@/lib/utils';
+import { cn, getNestedValue, getAllocatedLinks, getDonationUnallocatedAmount } from '@/lib/utils';
 import { 
     Bar, 
     BarChart, 
@@ -954,38 +954,43 @@ export default function DonorProfilePage() {
                                         </TableHeader>
                                         <TableBody>
                                             {donorDonations.map((donation) => {
-                                                const links = donation.linkSplit && donation.linkSplit.length > 0 
-                                                    ? donation.linkSplit 
-                                                    : ( (donation as any).campaignId 
-                                                        ? [{ linkName: (donation as any).campaignName || 'Campaign', linkId: (donation as any).campaignId, linkType: 'campaign', amount: donation.amount }] 
-                                                        : [] 
-                                                    );
+                                                const links = getAllocatedLinks(donation);
+                                                const unallocAmt = getDonationUnallocatedAmount(donation);
+                                                const firstCleanId = links[0]?.linkId ? String(links[0].linkId).replace(/^(campaign|lead)_/, '') : '';
                                                 return (
                                                     <TableRow key={donation.id} className="hover:bg-primary/[0.02] transition-colors border-b border-primary/5 last:border-0 bg-white group">
                                                         <TableCell className="pl-6 py-4">
                                                             {links.length > 0 ? (
                                                                 <div className="space-y-1.5">
-                                                                    {links.map((ln, lIdx) => (
-                                                                        <div key={lIdx} className="flex items-center gap-2 flex-wrap">
-                                                                            <div className="p-1 rounded-md bg-primary/5 text-primary shrink-0">
-                                                                                {ln.linkType === 'campaign' ? <FolderKanban className="h-3 w-3"/> : <Lightbulb className="h-3 w-3"/>}
+                                                                    {links.map((ln, lIdx) => {
+                                                                        const cleanId = String(ln.linkId || '').replace(/^(campaign|lead)_/, '');
+                                                                        return (
+                                                                            <div key={lIdx} className="flex items-center gap-2 flex-wrap">
+                                                                                <div className="p-1 rounded-md bg-primary/5 text-primary shrink-0">
+                                                                                    {ln.linkType === 'campaign' ? <FolderKanban className="h-3 w-3"/> : <Lightbulb className="h-3 w-3"/>}
+                                                                                </div>
+                                                                                {cleanId && (ln.linkType === 'campaign' || ln.linkType === 'lead') ? (
+                                                                                    <Link 
+                                                                                        href={ln.linkType === 'campaign' ? `/campaign-members/${cleanId}/donations/${donation.id}` : `/leads-members/${cleanId}/donations/${donation.id}`}
+                                                                                        className="font-bold text-xs text-primary hover:underline hover:text-primary/80 truncate max-w-[200px]"
+                                                                                    >
+                                                                                        {ln.linkName}
+                                                                                    </Link>
+                                                                                ) : (
+                                                                                    <span className="font-bold text-xs text-primary truncate max-w-[200px]">{ln.linkName}</span>
+                                                                                )}
+                                                                                {(ln as any).caseId && (
+                                                                                    <Badge variant="outline" className="font-mono text-[9px] py-0 px-1 text-primary/70 bg-primary/[0.02] border-primary/10">
+                                                                                        Case ID: {(ln as any).caseId}
+                                                                                    </Badge>
+                                                                                )}
+                                                                                {(links.length > 1 || unallocAmt > 0.01) && <span className="text-[10px] font-mono text-muted-foreground font-bold">(₹{ln.amount.toLocaleString('en-IN')})</span>}
                                                                             </div>
-                                                                            {ln.linkId ? (
-                                                                                <Link 
-                                                                                    href={ln.linkType === 'campaign' ? `/campaign-members/${ln.linkId}/donations/${donation.id}` : `/leads-members/${ln.linkId}/donations/${donation.id}`}
-                                                                                    className="font-bold text-xs text-primary hover:underline hover:text-primary/80 truncate max-w-[200px]"
-                                                                                >
-                                                                                    {ln.linkName}
-                                                                                </Link>
-                                                                            ) : (
-                                                                                <span className="font-bold text-xs text-primary truncate max-w-[200px]">{ln.linkName}</span>
-                                                                            )}
-                                                                            <Badge variant="outline" className="font-mono text-[9px] py-0 px-1 text-primary/70 bg-primary/[0.02] border-primary/10">
-                                                                                ID: {(ln as any).caseId || ln.linkId}
-                                                                            </Badge>
-                                                                            {links.length > 1 && <span className="text-[10px] font-mono text-muted-foreground font-bold">(₹{ln.amount.toLocaleString('en-IN')})</span>}
-                                                                        </div>
-                                                                    ))}
+                                                                        );
+                                                                    })}
+                                                                    {unallocAmt > 0.01 && (
+                                                                        <p className="font-bold text-[10px] text-amber-700 italic">+ ₹{unallocAmt.toLocaleString('en-IN')} General Support Fund</p>
+                                                                    )}
                                                                 </div>
                                                             ) : (
                                                                 <div className="flex items-center gap-2">
@@ -1014,14 +1019,18 @@ export default function DonorProfilePage() {
                                                             </Badge>
                                                         </TableCell>
                                                         <TableCell className="text-right pr-6">
-                                                            {links[0]?.linkId ? (
+                                                            {firstCleanId && (links[0].linkType === 'campaign' || links[0].linkType === 'lead') ? (
                                                                 <Button variant="ghost" size="sm" asChild className="h-8 font-bold text-[10px] active:scale-95 transition-transform text-primary hover:bg-primary/10">
-                                                                    <Link href={links[0].linkType === 'campaign' ? `/campaign-members/${links[0].linkId}/donations/${donation.id}` : `/leads-members/${links[0].linkId}/donations/${donation.id}`}>
+                                                                    <Link href={links[0].linkType === 'campaign' ? `/campaign-members/${firstCleanId}/donations/${donation.id}` : `/leads-members/${firstCleanId}/donations/${donation.id}`}>
                                                                         <ExternalLink className="mr-1.5 h-3 w-3"/> View Receipt
                                                                     </Link>
                                                                 </Button>
                                                             ) : (
-                                                                <span className="text-[10px] text-muted-foreground italic">Offline/General</span>
+                                                                <Button variant="ghost" size="sm" asChild className="h-8 font-bold text-[10px] active:scale-95 transition-transform text-primary hover:bg-primary/10">
+                                                                    <Link href={`/donations/${donation.id}`}>
+                                                                        <ExternalLink className="mr-1.5 h-3 w-3"/> View Receipt
+                                                                    </Link>
+                                                                </Button>
                                                             )}
                                                         </TableCell>
                                                     </TableRow>

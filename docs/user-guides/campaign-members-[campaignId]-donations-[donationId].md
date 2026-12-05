@@ -1,7 +1,7 @@
 # 📘 User Guide: /campaign-members/[campaignId]/donations/[donationId]
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 10/10/2026, 3:35:54 am
+**Last Updated:** 6/12/2026, 5:14:13 am
 **Internal Route:** `/campaign-members/[campaignId]/donations/[donationId]`
 
 ---
@@ -34,6 +34,7 @@ Application Module
 - **handleShare**: Internal logic handler for Share workflow.
 - **handleDownload**: Internal logic handler for Download workflow.
 - **handleViewImage**: Internal logic handler for ViewImage workflow.
+- **handleDeallocateLink**: Internal logic handler for DeallocateLink workflow.
 
 ## 🛡️ Security & Access
 Access to this module is restricted based on organization roles (Admin, Staff, or Portal User). Ensure you have the necessary clearance before attempting modifications.

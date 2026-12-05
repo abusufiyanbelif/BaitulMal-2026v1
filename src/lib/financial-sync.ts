@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import type { Donation, Campaign, Lead, DonationLink, DonationCategory } from './types';
 import { donationCategories } from './modules';
+import { getDonationLinkForInitiative, isUnallocatedLink } from './utils';
 
 /**
  * Systemic Financial Reconciliation Utility.
@@ -22,14 +23,27 @@ import { donationCategories } from './modules';
 export async function syncInitiativeCollectedTotals(db: any, links: DonationLink[]) {
     if (!db) return;
 
-    // 1. Identify unique targets affected by these links
-    const targets = Array.from(new Set(links.map(l => {
-        const rawId = String(l.linkId);
-        const cleanId = (rawId.startsWith('campaign_') || rawId.startsWith('lead_')) 
-            ? rawId.split('_')[1] 
-            : rawId;
-        return `${l.linkType}_${cleanId}`;
-    })));
+    // 1. Identify unique targets affected by these links (excluding general/unallocated)
+    const targets = Array.from(new Set(
+        (links || [])
+            .filter(l => l && !isUnallocatedLink(l))
+            .map(l => {
+                const rawId = String(l.linkId || '').trim();
+                const inferredType = (l.linkType === 'campaign' || l.linkType === 'lead')
+                    ? l.linkType
+                    : rawId.startsWith('campaign_')
+                        ? 'campaign'
+                        : rawId.startsWith('lead_')
+                            ? 'lead'
+                            : '';
+                if (!inferredType) return '';
+                const cleanId = rawId.replace(/^(campaign|lead)_/, '');
+                return cleanId ? `${inferredType}_${cleanId}` : '';
+            })
+            .filter(Boolean)
+    ));
+
+    if (targets.length === 0) return;
 
     // 2. Fetch all verified donations once for a global audit sweep
     const donationsSnap = await getDocs(query(collection(db, 'donations'), where('status', '==', 'Verified')));
@@ -58,27 +72,27 @@ export async function syncInitiativeCollectedTotals(db: any, links: DonationLink
 
         // 4. Calculate total collected sum based on allowed types and Zakat surplus
         let zakatSumForGoal = 0;
+        let totalZakatReceived = 0;
         let otherEligibleSum = 0;
 
         allVerifiedDonations.forEach(d => {
-            // Support both prefixed, raw IDs, and caseId for robustness
-            const split = d.linkSplit?.find(l => 
-                l.linkId === id || 
-                l.linkId === `${type}_${id}` || 
-                ((l as any).caseId && (l as any).caseId === (initiativeData as any).caseId)
-            );
+            const split = getDonationLinkForInitiative(d, id, (initiativeData as any)?.caseId, type as 'campaign' | 'lead');
             if (split) {
                 const totalDonation = d.amount || 1;
                 const proportion = split.amount / totalDonation;
-                const typeSplits = d.typeSplit || [];
+                const typeSplits = (d.typeSplit && d.typeSplit.length > 0)
+                    ? d.typeSplit
+                    : (d.type ? [{ category: d.type as DonationCategory, amount: d.amount, forFundraising: true }] : []);
 
                 typeSplits.forEach(ts => {
                     const cat = (ts.category as any) === 'General' || (ts.category as any) === 'Sadqa' ? 'Sadaqah' : ts.category;
-                    if (allowedTypes.includes(cat as DonationCategory)) {
-                        const isForGoal = cat !== 'Zakat' || ts.forFundraising !== false;
+                    const isZakat = String(cat).toLowerCase() === 'zakat';
+                    const amount = ts.amount * proportion;
+                    if (isZakat) totalZakatReceived += amount;
+                    if (allowedTypes.some(t => t.toLowerCase() === String(cat).toLowerCase())) {
+                        const isForGoal = !isZakat || ts.forFundraising !== false;
                         if (isForGoal) {
-                            const amount = ts.amount * proportion;
-                            if (cat === 'Zakat') zakatSumForGoal += amount;
+                            if (isZakat) zakatSumForGoal += amount;
                             else otherEligibleSum += amount;
                         }
                     }
@@ -86,13 +100,14 @@ export async function syncInitiativeCollectedTotals(db: any, links: DonationLink
             }
         });
 
-        // The key reconciliation rule: Only Zakat received BEYOND current family allocations counts toward the goal progress bar.
-        const zakatSurplus = Math.max(0, zakatSumForGoal - zakatAllocatedSum);
+        // Family Zakat disbursements draw from total Zakat first; goal-flagged surplus preserves up to zakatSumForGoal
+        const zakatSurplus = Math.min(zakatSumForGoal, Math.max(0, totalZakatReceived - zakatAllocatedSum));
         const finalCollected = otherEligibleSum + zakatSurplus;
 
         // 5. Secure the reconciliation result
         await updateDoc(initiativeRef, { 
             collectedAmount: finalCollected, 
+            zakatAllocatedAmount: zakatAllocatedSum,
             updatedAt: serverTimestamp() 
         });
     }

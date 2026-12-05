@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { CauseProgressBar } from '@/components/cause-progress-bar';
+import { InitiativeGoalMeta } from '@/components/initiative-goal-meta';
 import { Progress } from '@/components/ui/progress';
 import {
   DropdownMenu,
@@ -42,7 +43,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Badge } from '@/components/ui/badge';
 import { CopyCampaignDialog } from '@/components/copy-campaign-dialog';
 import { copyCampaignAction, deleteCampaignAction } from './actions';
-import { cn, getNestedValue, getImageSrc, isDonationLinkedToInitiative, getDonationLinkForInitiative } from '@/lib/utils';
+import { cn, getNestedValue, getImageSrc, computeInitiativeCollectedBreakdown, resolveInitiativeDisplayCollected } from '@/lib/utils';
 import { getDefaultImage } from '@/lib/default-images';
 import { PurposePlaceholder } from '@/components/purpose-placeholder';
 import { priorityLevels, donationCategories } from '@/lib/modules';
@@ -86,7 +87,15 @@ const priorityWeight: Record<string, number> = {
 };
 
 interface CampaignCardProps {
-    campaign: Campaign & { collected: number; progress: number; };
+    campaign: Campaign & {
+        collected: number;
+        progress: number;
+        pendingAmount?: number;
+        otherEligible?: number;
+        totalVerifiedLinked?: number;
+        totalZakatReceived?: number;
+        zakatGoalFlaggedTotal?: number;
+    };
     index: number;
     router: ReturnType<typeof useRouter>;
     canUpdate: boolean;
@@ -221,9 +230,6 @@ function CampaignCard({ campaign, index, router, canUpdate, canCreate, canDelete
                 <div className="flex justify-between items-center gap-2 flex-wrap">
                     <div className="flex items-center gap-1.5 flex-wrap">
                         <Badge variant="secondary" className="text-xs font-bold tracking-tight py-0.5 px-2.5">{campaign.category}</Badge>
-                        <Badge variant="outline" className="text-xs font-bold tracking-tight border-primary/20 text-primary bg-primary/5 py-0.5 px-2.5">
-                            ID: {campaign.id}
-                        </Badge>
                         {campaign.caseId && (
                             <Badge variant="outline" className="text-xs font-bold tracking-tight border-emerald-500/30 text-emerald-800 bg-emerald-50 py-0.5 px-2.5">
                                 Case ID: {campaign.caseId}
@@ -258,13 +264,23 @@ function CampaignCard({ campaign, index, router, canUpdate, canCreate, canDelete
             <CardDescription className="text-xs font-bold tracking-tight text-muted-foreground pt-1">{campaign.startDate} To {campaign.endDate}</CardDescription>
           </CardHeader>
           <CardContent className="flex-grow space-y-3 p-4 pt-0 font-normal text-primary">
-            <div className="border-t border-primary/5 pt-3">
+            <div className="border-t border-primary/5 pt-3 space-y-2.5">
                 <CauseProgressBar 
                     targetAmount={campaign.targetAmount || 0}
                     collectedAmount={campaign.collected || 0}
-                    pendingAmount={(campaign as any).pendingAmount || 0}
+                    pendingAmount={campaign.pendingAmount || 0}
                     size="md"
                     showDetails={true}
+                />
+                <InitiativeGoalMeta
+                    allowedDonationTypes={campaign.allowedDonationTypes}
+                    targetAmount={campaign.targetAmount || 0}
+                    collectedForGoal={campaign.collected || 0}
+                    otherEligible={campaign.otherEligible || 0}
+                    totalVerifiedLinked={campaign.totalVerifiedLinked || 0}
+                    totalZakatReceived={campaign.totalZakatReceived || 0}
+                    zakatGoalFlaggedTotal={campaign.zakatGoalFlaggedTotal || 0}
+                    zakatAllocatedAmount={campaign.zakatAllocatedAmount || 0}
                 />
             </div>
           </CardContent>
@@ -409,98 +425,26 @@ export default function CampaignPage() {
     if (!rawCampaigns || !donations) return [];
     
     return rawCampaigns.map(campaign => {
-        const campaignDonations = donations.filter(d => 
-            d.status === 'Verified' && 
-            isDonationLinkedToInitiative(d, campaign.id, campaign.caseId, 'campaign')
+        const breakdown = computeInitiativeCollectedBreakdown(
+            donations,
+            { id: campaign.id, caseId: campaign.caseId, allowedDonationTypes: campaign.allowedDonationTypes },
+            'campaign',
+            donationCategories
         );
 
-        let collected = 0;
-        const allowedTypes = campaign.allowedDonationTypes && campaign.allowedDonationTypes.length > 0
-            ? campaign.allowedDonationTypes
-            : [...donationCategories];
-
-        campaignDonations.forEach(d => {
-            let amountForThis = 0;
-            const link = getDonationLinkForInitiative(d, campaign.id, campaign.caseId, 'campaign');
-
-            if (link) {
-                amountForThis = link.amount;
-            } else if ((!d.linkSplit || d.linkSplit.length === 0) && ((d as any).campaignId === campaign.id || d.caseId === campaign.caseId)) {
-                amountForThis = d.amount;
-            }
-
-            if (amountForThis <= 0) return;
-
-            const totalDonationAmount = d.amount > 0 ? d.amount : 1;
-            const proportion = amountForThis / totalDonationAmount;
-
-            const splits = d.typeSplit && d.typeSplit.length > 0 ? d.typeSplit : (d.type ? [{ category: d.type as any, amount: d.amount, forFundraising: true }] : [{ category: 'Sadaqah', amount: d.amount, forFundraising: true }]);
-            
-            splits.forEach((split: any) => {
-                const rawCategory = (split.category as string || '').trim();
-                const normalizedCategory = rawCategory === 'General' || rawCategory === 'Sadqa' ? 'Sadaqah' : rawCategory;
-                
-                const isAllowed = allowedTypes.some(t => t.toLowerCase() === normalizedCategory.toLowerCase());
-                
-                if (isAllowed) {
-                    const isForFundraising = normalizedCategory.toLowerCase() !== 'zakat' || split.forFundraising !== false;
-                    if (isForFundraising) {
-                        collected += split.amount * proportion;
-                    }
-                }
-            });
-        });
-
-        const docCollected = Number(campaign.collectedAmount || (campaign as any).collected || (campaign as any).raisedAmount || 0);
         const target = Number(campaign.targetAmount) || 0;
-        const isCompleted = campaign.status === 'Completed' || campaign.status === 'Closed' || campaign.status === 'Archived';
-
-        let finalCollected = Math.max(collected, docCollected);
-        if (isCompleted && finalCollected < target && target > 0) {
-            finalCollected = target;
-        }
-
-        const pendingDonations = donations.filter(d => 
-            d.status === 'Pending' && 
-            isDonationLinkedToInitiative(d, campaign.id, campaign.caseId, 'campaign')
-        );
-
-        let pendingAmount = 0;
-        pendingDonations.forEach(d => {
-            let amountForThis = 0;
-            const link = getDonationLinkForInitiative(d, campaign.id, campaign.caseId, 'campaign');
-
-            if (link) {
-                amountForThis = link.amount;
-            } else if ((!d.linkSplit || d.linkSplit.length === 0) && ((d as any).campaignId === campaign.id || d.caseId === campaign.caseId)) {
-                amountForThis = d.amount;
-            }
-
-            if (amountForThis <= 0) return;
-
-            const totalDonationAmount = d.amount > 0 ? d.amount : 1;
-            const proportion = amountForThis / totalDonationAmount;
-
-            const splits = d.typeSplit && d.typeSplit.length > 0 ? d.typeSplit : (d.type ? [{ category: d.type as any, amount: d.amount, forFundraising: true }] : [{ category: 'Sadaqah', amount: d.amount, forFundraising: true }]);
-            
-            splits.forEach((split: any) => {
-                const rawCategory = (split.category as string || '').trim();
-                const normalizedCategory = rawCategory === 'General' || rawCategory === 'Sadqa' ? 'Sadaqah' : rawCategory;
-                
-                const isAllowed = allowedTypes.some(t => t.toLowerCase() === normalizedCategory.toLowerCase());
-                
-                if (isAllowed) {
-                    const isForFundraising = normalizedCategory.toLowerCase() !== 'zakat' || split.forFundraising !== false;
-                    if (isForFundraising) {
-                        pendingAmount += split.amount * proportion;
-                    }
-                }
-            });
-        });
-
-        const rawProgress = target > 0 ? (finalCollected / target) * 100 : (isCompleted ? 100 : 0);
-        const progress = isCompleted ? Math.max(rawProgress, 100) : rawProgress;
-        return { ...campaign, collected: finalCollected, pendingAmount, progress: Math.min(progress, 100) };
+        const finalCollected = resolveInitiativeDisplayCollected(campaign, breakdown, false);
+        const progress = target > 0 ? (finalCollected / target) * 100 : 0;
+        return {
+            ...campaign,
+            collected: finalCollected,
+            pendingAmount: breakdown.pendingGoalCollected,
+            otherEligible: breakdown.otherEligible,
+            totalVerifiedLinked: breakdown.totalVerifiedLinked,
+            totalZakatReceived: breakdown.totalZakatReceived,
+            zakatGoalFlaggedTotal: breakdown.zakatGoalFlaggedTotal,
+            progress: Math.min(progress, 100)
+        };
     });
   }, [rawCampaigns, donations]);
 

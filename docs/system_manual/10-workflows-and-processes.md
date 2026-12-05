@@ -22,10 +22,14 @@ The Organization operates through several critical standard operating procedures
 3.  **Vouching**: A list is exported for field volunteers.
 4.  **Completion**: After the event, the status is bulk-updated to `Given` in the project sub-collection.
 
-## 4. Donor Resolution Hub
+## 4. Donor Resolution & Deallocation Sync
 1.  **Scanning**: The system identifies contributions from unrecognized phone numbers.
 2.  **Matching**: Staff search the existing registry for matches.
-3.  **Consolidation**: The donation is linked to a `donorId`, merging history into a single profile.
+3.  **Consolidation & Relinking**: Linking to a `donorId` or linking/deallocating (`unallocated`) an initiative automatically renames Donation Storage paths/files (`Case ID + Donation ID + Donor ID + Donor Name`), updates Firestore references, and runs `syncInitiativeCollectedTotals` so progress bars, summary totals, and dashboards stay synchronized.
+
+## 5. Global Case ID Sequence & Cascade Workflow
+1.  **Generation**: New Campaigns and Leads generate a globally unique `DDMMYYYYXX` Case ID checked across both `campaigns` and `leads` collections (`01`, `02`, etc. per date).
+2.  **Cascade Rename**: Updating a `Case ID` cascades to linked donations, verification requests, audit logs, and Cloud Storage folders/filenames (`{caseId}_{docId}`).
 
 ---
 [**◄ Back to Index**](./README.md)

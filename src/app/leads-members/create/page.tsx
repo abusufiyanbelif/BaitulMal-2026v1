@@ -24,8 +24,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import type { Lead, DonationCategory } from '@/lib/types';
 import { donationCategories, leadPurposesConfig, leadSeriousnessLevels, educationDegrees, educationYears, educationSemesters, priorityLevels } from '@/lib/modules';
-import { generateNextUseCaseIdClient } from '@/lib/use-case-id';
-import { getStorageFolderPath } from '@/lib/storage-path';
+import { generateNextUseCaseIdClient, checkCaseIdConflictClient } from '@/lib/use-case-id';
+import { getStorageFolderPath, buildInitiativeBackgroundNames, buildScopedDocumentNames } from '@/lib/storage-path';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { FileUploader } from '@/components/file-uploader';
@@ -97,6 +97,7 @@ export default function CreateLeadPage() {
   const [leadDataToCreate, setLeadDataToCreate] = useState<LeadFormValues | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [documentsToUpload, setDocumentsToUpload] = useState<File[]>([]);
+  const [isCaseIdManuallyEdited, setIsCaseIdManuallyEdited] = useState(false);
 
   const leadsCollectionRef = useMemoFirebase(() => {
     if (!firestore) return null;
@@ -128,14 +129,16 @@ export default function CreateLeadPage() {
 
   const startDate = form.watch('startDate');
   useEffect(() => {
-    if (firestore && startDate) {
+    let active = true;
+    if (firestore && startDate && !isCaseIdManuallyEdited) {
       generateNextUseCaseIdClient(firestore, startDate, 'leads').then((nextId: string) => {
-        if (!form.getValues('caseId')) {
+        if (active && !isCaseIdManuallyEdited) {
           form.setValue('caseId', nextId);
         }
       });
     }
-  }, [firestore, startDate, form]);
+    return () => { active = false; };
+  }, [firestore, startDate, isCaseIdManuallyEdited, form]);
   
   const [selectedDefaultImageUrl, setSelectedDefaultImageUrl] = useState<string | null>(null);
 
@@ -196,7 +199,27 @@ export default function CreateLeadPage() {
     setProgress(5);
     setLoadingMessage('Initializing Lead Creation...');
 
-    const { imageFile, ...leadCoreData } = data;
+    const { imageFile, ...rawLeadCoreData } = data;
+    let resolvedCaseId = (rawLeadCoreData.caseId || '').trim();
+    if (!resolvedCaseId) {
+        resolvedCaseId = await generateNextUseCaseIdClient(firestore, data.startDate, 'leads');
+    } else {
+        const conflict = await checkCaseIdConflictClient(firestore, resolvedCaseId);
+        if (conflict.exists) {
+            if (!isCaseIdManuallyEdited) {
+                resolvedCaseId = await generateNextUseCaseIdClient(firestore, data.startDate, 'leads');
+            } else {
+                toast({
+                    title: 'Duplicate Case ID',
+                    description: `Case ID "${resolvedCaseId}" is already assigned to ${conflict.conflictType === 'campaign' ? 'Campaign' : 'Lead'} "${conflict.conflictName}".`,
+                    variant: 'destructive',
+                });
+                setIsLoading(false);
+                return;
+            }
+        }
+    }
+    const leadCoreData = { ...rawLeadCoreData, caseId: resolvedCaseId };
     
     const hasImageToUpload = imageFile && imageFile.length > 0;
     if ((hasImageToUpload || documentsToUpload.length > 0) && !auth?.currentUser) {
@@ -208,6 +231,7 @@ export default function CreateLeadPage() {
     const newLeadRef = doc(collection(firestore, 'leads'));
     const newLeadId = newLeadRef.id;
 
+    const storageFolder = getStorageFolderPath('leads', resolvedCaseId, newLeadId);
     let imageUrl = '';
     let imageUrlFilename = '';
     
@@ -222,13 +246,13 @@ export default function CreateLeadPage() {
             
             setProgress(35);
             setLoadingMessage('Uploading Background Evidence...');
-            const storageFolder = getStorageFolderPath('leads', data.caseId, newLeadId);
-            const filePath = `${storageFolder}/background.png`;
+            const dateStr = new Date().toISOString().split('T')[0];
+            const bgNames = buildInitiativeBackgroundNames('lead', resolvedCaseId, newLeadId, data.name, dateStr);
+            const filePath = `${storageFolder}/${bgNames.storageFileName}`;
             const fileRef = storageRef(storage, filePath);
             await uploadBytes(fileRef, resizedBlob);
             imageUrl = await getDownloadURL(fileRef);
-            const dateStr = new Date().toISOString().split('T')[0];
-            imageUrlFilename = `lead_${data.name.replace(/\s+/g, '_')}_${dateStr}.png`;
+            imageUrlFilename = bgNames.dbFilename;
         } catch (uploadError: any) {
             console.error("Image Upload Failed:", uploadError);
             toast({ title: 'Image Upload Failed', description: 'Lead was not created.', variant: 'destructive'});
@@ -239,15 +263,14 @@ export default function CreateLeadPage() {
     
     setProgress(55);
     setLoadingMessage('Synchronizing Lead Documents...');
-    const storageFolder = getStorageFolderPath('leads', data.caseId, newLeadId);
     const documentUploadPromises = documentsToUpload.map(async (file, idx) => {
-        const safeFileName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`;
-        const fileRef = storageRef(storage, `${storageFolder}/documents/${safeFileName}`);
+        const docNames = buildScopedDocumentNames(file.name, resolvedCaseId, newLeadId, Date.now() + idx);
+        const fileRef = storageRef(storage, `${storageFolder}/documents/${docNames.storageFileName}`);
         await uploadBytes(fileRef, file);
         const url = await getDownloadURL(fileRef);
         const perDocProgress = 25 / Math.max(1, documentsToUpload.length);
         setProgress(prev => Math.min(prev + perDocProgress, 80));
-        return { name: file.name, url: url, uploadedAt: new Date().toISOString(), isPublic: false };
+        return { name: docNames.dbDocumentName, url: url, uploadedAt: new Date().toISOString(), isPublic: false };
     });
     const documents = await Promise.all(documentUploadPromises);
 
@@ -374,10 +397,21 @@ export default function CreateLeadPage() {
                 <div className="sm:col-span-1">
                   <FormField control={form.control} name="caseId" render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="font-bold text-primary">Lead / Case ID (DDMMYYYYXX)</FormLabel>
+                      <FormLabel className="font-bold text-primary">Case ID (DDMMYYYYXX)</FormLabel>
                       <FormControl>
-                        <Input placeholder="e.g. 0109202601" {...field} className="font-mono font-bold text-primary" />
+                        <Input
+                          placeholder="e.g. 1202202601"
+                          {...field}
+                          onChange={(e) => {
+                            setIsCaseIdManuallyEdited(true);
+                            field.onChange(e);
+                          }}
+                          className="font-mono font-bold text-primary"
+                        />
                       </FormControl>
+                      <FormDescription className="text-[10px] font-normal text-primary/60">
+                        Auto-sequential by Start Date (global across Campaigns & Leads). DB ID stays auto-generated.
+                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}/>

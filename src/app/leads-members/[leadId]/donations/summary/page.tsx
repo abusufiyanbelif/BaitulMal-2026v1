@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import Link from 'next/link';
 import { ArrowLeft, Loader2, DollarSign, CheckCircle2, Hourglass, XCircle } from 'lucide-react';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
-import { cn, getNestedValue } from '@/lib/utils';
+import { cn, getNestedValue, isDonationLinkedToInitiative, getDonationLinkForInitiative } from '@/lib/utils';
 
 export default function DonationsSummaryPage() {
   const params = useParams();
@@ -34,8 +34,8 @@ export default function DonationsSummaryPage() {
 
   const donations = useMemo(() => {
     if (!allDonations) return [];
-    return allDonations.filter(d => d.linkSplit?.some(link => link.linkId === leadId && link.linkType === 'lead'));
-  }, [allDonations, leadId]);
+    return allDonations.filter(d => isDonationLinkedToInitiative(d, leadId, lead?.caseId, 'lead'));
+  }, [allDonations, leadId, lead]);
   
   const canReadSummary = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.summary.read', false);
   const canReadBeneficiaries = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.beneficiaries.read', false);
@@ -56,7 +56,8 @@ export default function DonationsSummaryPage() {
     let monthlyContribution = 0;
 
     for (const d of donations) {
-        const leadLink = d.linkSplit?.find(l => l.linkId === leadId && l.linkType === 'lead');
+        if (d.status !== 'Verified') continue;
+        const leadLink = getDonationLinkForInitiative(d, leadId, lead?.caseId, 'lead');
         if (!leadLink) continue;
         
         const amountForThisLead = leadLink.amount;
@@ -114,7 +115,7 @@ export default function DonationsSummaryPage() {
         monthlyContributionTotal: monthlyContribution,
         grandTotal: grandTotal,
     };
-  }, [donations, leadId]);
+  }, [donations, leadId, lead]);
 
   const statusStats = useMemo(() => {
     if (!donations) {
@@ -126,7 +127,7 @@ export default function DonationsSummaryPage() {
     }
     return donations.reduce((acc, donation) => {
       const status = donation.status || 'Pending';
-      const leadLink = donation.linkSplit?.find(l => l.linkId === leadId && l.linkType === 'lead');
+      const leadLink = getDonationLinkForInitiative(donation, leadId, lead?.caseId, 'lead');
       const amountForThisLead = leadLink?.amount || 0;
 
       if (status === 'Verified') {
@@ -145,7 +146,7 @@ export default function DonationsSummaryPage() {
       pending: { count: 0, amount: 0 },
       canceled: { count: 0, amount: 0 },
     });
-  }, [donations, leadId]);
+  }, [donations, leadId, lead]);
 
   const isLoading = isLeadLoading || areDonationsLoading || isProfileLoading;
 

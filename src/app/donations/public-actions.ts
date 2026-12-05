@@ -3,6 +3,8 @@ import { getAdminServices } from '@/lib/firebase-admin-sdk';
 import { FieldValue } from 'firebase-admin/firestore';
 import { revalidatePath } from 'next/cache';
 import type { Donation, Donor, DonationLink, TransactionDetail } from '@/lib/types';
+import { syncInitiativeCollectedTotals } from './actions';
+import { isUnallocatedLink } from '@/lib/utils';
 
 const ADMIN_SDK_ERROR_MESSAGE = "Admin SDK Initialization Failed. Public Gateway Encountered An Internal Error.";
 
@@ -161,7 +163,10 @@ export async function processPublicDonationAction(
             }
         }
 
-        // --- 2. Prepare Transaction Detail ---
+        // --- 2. Prepare Transaction Detail & Donation Record ---
+        const initialStatus = isOnlineGateway ? 'Verified' : 'Pending';
+        const donationRef = adminDb.collection('donations').doc();
+
         const transaction: TransactionDetail = {
             id: gatewayPaymentId || `tx_${Date.now()}`,
             amount: amount,
@@ -182,11 +187,13 @@ export async function processPublicDonationAction(
                 if (linkType === 'campaign' || linkType === 'lead') {
                     const snap = await adminDb.collection(linkType === 'campaign' ? 'campaigns' : 'leads').doc(linkId).get();
                     if (snap.exists) {
+                        const iData = snap.data() as any;
                         finalLinkSplit.push({
                             linkId,
-                            linkName: snap.data()?.name || 'Linked Initiative',
+                            linkName: iData?.name || 'Linked Initiative',
                             linkType,
-                            amount: link.amount
+                            amount: link.amount,
+                            ...(iData?.caseId ? { caseId: String(iData.caseId).trim() } : {}),
                         });
                     }
                 } else {
@@ -206,11 +213,13 @@ export async function processPublicDonationAction(
 
             if (linkType === 'campaign' || linkType === 'lead') {
                 const snap = await adminDb.collection(linkType === 'campaign' ? 'campaigns' : 'leads').doc(linkId).get();
+                const iData = snap.exists ? (snap.data() as any) : null;
                 finalLinkSplit.push({
                     linkId,
-                    linkName: snap.data()?.name || 'Linked Initiative',
+                    linkName: iData?.name || 'Linked Initiative',
                     linkType,
-                    amount: amount
+                    amount: amount,
+                    ...(iData?.caseId ? { caseId: String(iData.caseId).trim() } : {}),
                 });
             } else {
                 finalLinkSplit.push({
@@ -231,8 +240,16 @@ export async function processPublicDonationAction(
 
         // --- 4. Create Donation Record ---
         // Online gateway payments are automatically Verified upon gateway success confirmation!
-        const initialStatus = isOnlineGateway ? 'Verified' : 'Pending';
-        const donationRef = adminDb.collection('donations').doc();
+        const firstRealLink = finalLinkSplit.find(l => !isUnallocatedLink(l));
+        const { buildDonationEvidenceFileName, extractCaseIdsFromDonation } = await import('@/lib/storage-path');
+        const publicCaseIds = extractCaseIdsFromDonation({ linkSplit: finalLinkSplit, caseId: firstRealLink?.caseId });
+        if (screenshotUrl) {
+            transaction.screenshotFilename = buildDonationEvidenceFileName(
+                { caseIds: publicCaseIds, donationId: donationRef.id, donorId, donorName },
+                `${transaction.date || 'tx'}_${transaction.id}`,
+                'png'
+            );
+        }
         const donationRecord: Partial<Donation> = {
             id: donationRef.id,
             donorName,
@@ -244,6 +261,7 @@ export async function processPublicDonationAction(
             status: initialStatus,
             transactions: [transaction],
             linkSplit: finalLinkSplit,
+            ...(firstRealLink?.caseId ? { caseId: firstRealLink.caseId } : {}),
             typeSplit: (isTypeSplit && typeSplit) ? typeSplit.map(s => ({ ...s, category: s.category as any })) : (typeSplit?.[0] ? [{ category: typeSplit[0].category as any, amount: amount, forFundraising: typeSplit[0].forFundraising }] : []),
             comments: notes,
             suggestions: suggestions || '',
@@ -260,10 +278,43 @@ export async function processPublicDonationAction(
 
         await donationRef.set(donationRecord);
 
+        if (screenshotUrl) {
+            try {
+                const { extractCaseIdsFromDonation } = await import('@/lib/storage-path');
+                const { renameDonationStorageFolderAction } = await import('@/app/settings/data-health/actions');
+                await renameDonationStorageFolderAction(donationRef.id, undefined, extractCaseIdsFromDonation(donationRecord));
+            } catch (e) {
+                console.error('Non-fatal public screenshot storage sync error:', e);
+            }
+        }
+
+        if (initialStatus === 'Verified') {
+            const realLinks = finalLinkSplit.filter(l => !isUnallocatedLink(l));
+            if (realLinks.length > 0) {
+                await syncInitiativeCollectedTotals(adminDb, realLinks);
+            }
+        }
+
         // --- 5. Clean up & Revalidate ---
         revalidatePath('/donations');
+        revalidatePath('/donations/summary');
+        revalidatePath('/campaign-members');
+        revalidatePath('/leads-members');
+        revalidatePath('/campaign-public');
+        revalidatePath('/leads-public');
+        revalidatePath('/dashboard');
+        revalidatePath('/analytics');
         revalidatePath('/donors');
         if (donorId) revalidatePath(`/donors/${donorId}`);
+        finalLinkSplit.forEach(l => {
+            if (!isUnallocatedLink(l) && (l.linkType === 'campaign' || l.linkType === 'lead')) {
+                const baseMember = l.linkType === 'campaign' ? `/campaign-members/${l.linkId}` : `/leads-members/${l.linkId}`;
+                const basePublic = l.linkType === 'campaign' ? `/campaign-public/${l.linkId}` : `/leads-public/${l.linkId}`;
+                revalidatePath(`${baseMember}/summary`);
+                revalidatePath(`${baseMember}/donations`);
+                revalidatePath(`${basePublic}/summary`);
+            }
+        });
         revalidatePath('/', 'layout');
 
         return { 

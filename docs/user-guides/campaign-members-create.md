@@ -1,7 +1,7 @@
 # 📘 User Guide: /campaign-members/create
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 10/10/2026, 3:35:54 am
+**Last Updated:** 6/12/2026, 5:14:13 am
 **Internal Route:** `/campaign-members/create`
 
 ---
@@ -25,7 +25,7 @@ The following fields are mapped within this interface:
 - Suggested Registry Backgrounds
 - Any
 - {type}
-- Input: e.g. 0109202601
+- Input: e.g. 1202202601
 - Input: e.g. Ration Kit Distribution Ramzan 2027
 - Input: Objectives And Target Impact...
 - Input: Select Category

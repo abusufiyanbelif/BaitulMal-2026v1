@@ -154,7 +154,7 @@ export default function MessageTemplatesPage() {
             else if (v === 'beneficiaryName') variables[v] = selectedTestUser.name;
             else if (v === 'causeName') variables[v] = 'Emergency Medical Fund';
             else if (v === 'percent') variables[v] = '75';
-            else if (v === 'url') variables[v] = 'https://baitulamalsolapur.com';
+            else if (v === 'url') variables[v] = typeof window !== 'undefined' ? window.location.origin : 'https://baitulmalsamajiksanstha-solapur.org';
             else variables[v] = `[${v}]`;
         });
 

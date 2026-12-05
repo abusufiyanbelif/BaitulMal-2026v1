@@ -133,7 +133,7 @@ export const DonationReceipt = React.forwardRef<HTMLDivElement, DonationReceiptP
                                                         {link.linkType === 'campaign' ? <FolderKanban className="h-3 w-3 text-muted-foreground shrink-0" /> : <Lightbulb className="h-3 w-3 text-muted-foreground shrink-0" />}
                                                         <div className="flex flex-col min-w-0 leading-normal">
                                                             <p className="font-semibold text-[11px] text-foreground break-words">{link.linkName}</p>
-                                                            <p className="text-[9px] text-muted-foreground font-mono uppercase font-medium">ID: {link.caseId || link.linkId}</p>
+                                                            {link.caseId && <p className="text-[9px] text-muted-foreground font-mono uppercase font-medium">Case ID: {link.caseId}</p>}
                                                         </div>
                                                     </TableCell>
                                                     <TableCell className="py-1.5 text-right font-mono text-[11px] font-bold text-foreground leading-normal">₹{Number(link.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</TableCell>

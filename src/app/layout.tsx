@@ -3,6 +3,7 @@ import './globals.css';
 import * as React from 'react';
 import { Providers } from './providers';
 import { Inter, Space_Grotesk } from 'next/font/google';
+import { DEFAULT_PUBLIC_ORIGIN } from '@/lib/app-url';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -19,6 +20,7 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || DEFAULT_PUBLIC_ORIGIN),
   title: {
     template: '%s | Baitulmal Samajik Sanstha Solapur',
     default: 'Baitulmal Samajik Sanstha Solapur',

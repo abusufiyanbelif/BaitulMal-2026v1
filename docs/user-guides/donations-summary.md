@@ -1,7 +1,7 @@
 # 📘 User Guide: /donations/summary
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 10/10/2026, 3:35:54 am
+**Last Updated:** 6/12/2026, 5:14:13 am
 **Internal Route:** `/donations/summary`
 
 ---
@@ -26,6 +26,7 @@ The following fields are mapped within this interface:
 
 ## ⚡ Interactive Action Items
 - **Back To Dashboard**: Interactive button to initiate back to dashboard operation.
+- **Manage Allocations**: Interactive button to initiate manage allocations operation.
 
 ## 🛡️ Security & Access
 Access to this module is restricted based on organization roles (Admin, Staff, or Portal User). Ensure you have the necessary clearance before attempting modifications.

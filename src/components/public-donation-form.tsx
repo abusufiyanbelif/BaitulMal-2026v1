@@ -81,6 +81,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { storageRef, uploadBytes, getDownloadURL, useStorage } from '@/firebase';
 import { useSession } from '@/hooks/use-session';
 import type { Donor } from '@/lib/types';
+import { buildDonationFilePrefixToken } from '@/lib/storage-path';
 
 const donationSchema = z.object({
   donorName: z.string().min(2, "Name must be at least 2 characters."),
@@ -431,7 +432,22 @@ export function PublicDonationForm({
             
             if (fileList && fileList.length > 0 && storage) {
                 const file = fileList[0];
-                const sRef = storageRef(storage, `evidence/public_${Date.now()}_${file.name}`);
+                const selectedCaseIds = (values.linkSplit || [])
+                    .map(ls => {
+                        const [lType, lId] = String(ls.linkId || '').split('_');
+                        if (lType === 'campaign') return campaigns.find(c => c.id === lId)?.caseId;
+                        if (lType === 'lead') return leads.find(l => l.id === lId)?.caseId;
+                        return undefined;
+                    })
+                    .filter((c): c is string => Boolean(c));
+                const tempPrefix = buildDonationFilePrefixToken({
+                    caseIds: selectedCaseIds,
+                    donationId: `pub_${Date.now()}`,
+                    donorId: userProfile?.linkedDonorId || userProfile?.id,
+                    donorName: values.donorName,
+                });
+                const cleanFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+                const sRef = storageRef(storage, `evidence/${tempPrefix}_${cleanFileName}`);
                 const uploadResult = await uploadBytes(sRef, file);
                 screenshotUrl = await getDownloadURL(uploadResult.ref);
             }

@@ -1,7 +1,7 @@
 # 📘 User Guide: /leads-members/[leadId]/donations
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 10/10/2026, 3:35:54 am
+**Last Updated:** 6/12/2026, 5:14:13 am
 **Internal Route:** `/leads-members/[leadId]/donations`
 
 ---
@@ -40,6 +40,7 @@ The following fields are mapped within this interface:
 - **handleSort**: Internal logic handler for Sort workflow.
 - **handleUnlinkClick**: Internal logic handler for UnlinkClick workflow.
 - **handleUnlinkConfirm**: Internal logic handler for UnlinkConfirm workflow.
+- **handleBulkDeallocate**: Internal logic handler for BulkDeallocate workflow.
 - **handleEdit**: Internal logic handler for Edit workflow.
 - **handleViewImage**: Internal logic handler for ViewImage workflow.
 - **handleFormSubmit**: Internal logic handler for FormSubmit workflow.

@@ -1,7 +1,7 @@
 # 📘 User Guide: /settings/resources
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 10/10/2026, 3:35:54 am
+**Last Updated:** 6/12/2026, 5:14:13 am
 **Internal Route:** `/settings/resources`
 
 ---
@@ -12,7 +12,6 @@ Application Module
 ## 📋 Primary Use Cases
 - Configure administrative parameters, API keys, and resource limits.
 - Generate and download data reports for external audit.
-- Perform administrative verification of submitted data.
 
 ## 🧪 Reproducible Steps
 - Navigate to `/settings/resources` through the organization dashboard.
@@ -81,8 +80,8 @@ The following fields are mapped within this interface:
 
 ## ⚡ Interactive Action Items
 - **Raise Internal Fund**: Interactive button to initiate raise internal fund operation.
-- **See Payment History**: Interactive button to initiate see payment history operation.
 - **Send Test**: Interactive button to initiate send test operation (Triggers handleSendTest).
+- **Raise Internal Fund**: Interactive button to initiate raise internal fund operation.
 - **handleSendTest**: Internal logic handler for SendTest workflow.
 - **handleTestTelegram**: Internal logic handler for TestTelegram workflow.
 - **handleTestEmail**: Internal logic handler for TestEmail workflow.

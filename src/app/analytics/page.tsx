@@ -46,7 +46,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select as UiSelect, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { format, startOfMonth, endOfMonth, startOfQuarter, endOfYear, subMonths, startOfYear, endOfQuarter, parseISO, isValid, startOfDay, endOfDay, startOfWeek, formatISO, getYear, getQuarter } from 'date-fns';
-import { cn } from '@/lib/utils';
+import { cn, getAllocatedLinks } from '@/lib/utils';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { StorageAnalytics } from '@/components/storage-analytics';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -126,13 +126,17 @@ export default function AnalyticsPage() {
     const [granularity, setGranularity] = useState<'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly'>('monthly');
     const [selectedMetric, setSelectedMetric] = useState<'donations' | 'users' | 'beneficiaries'>('donations');
 
-    const totalDonationAmount = useMemo(() => {
-        return donations?.reduce((sum, d) => sum + d.amount, 0) || 0;
+    const verifiedDonations = useMemo(() => {
+        return donations?.filter(d => d.status === 'Verified') || [];
     }, [donations]);
+
+    const totalDonationAmount = useMemo(() => {
+        return verifiedDonations.reduce((sum, d) => sum + d.amount, 0);
+    }, [verifiedDonations]);
     
     const donationCategoryData = useMemo(() => {
-        if (!donations) return [];
-        const categoryTotals = donations.reduce((acc, donation) => {
+        if (!verifiedDonations.length) return [];
+        const categoryTotals = verifiedDonations.reduce((acc, donation) => {
             const splits = (donation.typeSplit && donation.typeSplit.length > 0) 
                 ? donation.typeSplit 
                 : (donation.type ? [{category: donation.type, amount: donation.amount}] : []);
@@ -147,7 +151,7 @@ export default function AnalyticsPage() {
         }, {} as Record<string, number>);
 
         return Object.entries(categoryTotals).map(([name, value]) => ({name, value}));
-    }, [donations]);
+    }, [verifiedDonations]);
 
     const chartDataWithColors = useMemo(() => {
         return donationCategoryData.map(item => ({
@@ -157,21 +161,22 @@ export default function AnalyticsPage() {
     }, [donationCategoryData]);
     
     const topCampaigns = useMemo(() => {
-        if(!campaigns || !donations) return [];
+        if(!campaigns || !verifiedDonations.length) return [];
         
         const campaignTotals = new Map<string, number>();
 
-        donations.forEach(donation => {
-            const links = (donation.linkSplit && donation.linkSplit.length > 0)
-                ? donation.linkSplit
-                : (donation as any).campaignId ? [{ linkId: (donation as any).campaignId, amount: donation.amount, linkType: 'campaign' }] : [];
+        verifiedDonations.forEach(donation => {
+            const links = getAllocatedLinks(donation);
 
             links.forEach((link: any) => {
                 if (link.linkType === 'campaign') {
-                    const currentTotal = campaignTotals.get(link.linkId) || 0;
-                    campaignTotals.set(link.linkId, currentTotal + link.amount);
+                    const cleanId = String(link.linkId || '').replace(/^campaign_/, '');
+                    const matched = campaigns.find(c => c.id === cleanId || c.caseId === cleanId || c.caseId === link.caseId);
+                    const targetKey = matched?.id || cleanId;
+                    const currentTotal = campaignTotals.get(targetKey) || 0;
+                    campaignTotals.set(targetKey, currentTotal + (Number(link.amount) || 0));
                 }
-            })
+            });
         });
         
         const campaignData = Array.from(campaignTotals.entries()).map(([id, collected]) => {
@@ -184,7 +189,7 @@ export default function AnalyticsPage() {
 
         return campaignData.sort((a,b) => b.collected - a.collected).slice(0, 5);
 
-    }, [campaigns, donations]);
+    }, [campaigns, verifiedDonations]);
 
     const timeSeriesData = useMemo(() => {
         let sourceData: any[] | null = [];
@@ -202,7 +207,7 @@ export default function AnalyticsPage() {
             break;
           case 'donations':
           default:
-            sourceData = donations;
+            sourceData = verifiedDonations;
             dateField = 'donationDate'; // String YYYY-MM-DD
             amountField = 'amount';
             break;

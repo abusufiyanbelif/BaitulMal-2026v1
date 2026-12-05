@@ -108,8 +108,9 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from '@/components/ui/table';
 import type { ChartConfig } from '@/components/ui/chart';
 import { recalculateCampaignGoalAction } from '../../actions';
+import { syncInitiativeTotalsByIdAction } from '@/app/donations/actions';
 import { updateSingleUseCaseIdAction } from '@/app/settings/data-health/actions';
-import { getStorageFolderPath } from '@/lib/storage-path';
+import { getStorageFolderPath, buildInitiativeBackgroundNames, buildScopedDocumentNames } from '@/lib/storage-path';
 import { PendingUpdateWarning } from '@/components/pending-update-warning';
 import { VerificationRequestDialog } from '@/components/verification-request-dialog';
 import { checkPendingVerificationAction, cleanupPendingVerificationsAction } from '@/app/verifications/actions';
@@ -282,6 +283,7 @@ export default function CampaignSummaryPage() {
             const groupBeneficiaries = beneficiaries.filter(b => b.itemCategoryId === cat.id);
             const count = groupBeneficiaries.length;
             const totalAmount = groupBeneficiaries.reduce((sum, b) => sum + (b.kitAmount || 0), 0);
+            const zakatAmount = groupBeneficiaries.reduce((sum, b) => sum + (b.isEligibleForZakat ? (b.zakatAllocation || 0) : 0), 0);
             const kitAmount = cat.items.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
             
             let displayName = cat.name;
@@ -290,7 +292,7 @@ export default function CampaignSummaryPage() {
                 else if (cat.minMembers !== undefined && cat.maxMembers !== undefined) displayName = `Members (${cat.minMembers}-${cat.maxMembers})`;
             }
 
-            return { id: cat.id, name: displayName, count, kitAmount, totalAmount };
+            return { id: cat.id, name: displayName, count, kitAmount, totalAmount, zakatAmount, combinedAmount: totalAmount + zakatAmount };
         });
 
         const categorizedIds = new Set(categories.map(c => c.id));
@@ -298,6 +300,7 @@ export default function CampaignSummaryPage() {
         
         if (uncategorized.length > 0) {
             const totalAmount = uncategorized.reduce((sum, b) => sum + (b.kitAmount || 0), 0);
+            const zakatAmount = uncategorized.reduce((sum, b) => sum + (b.isEligibleForZakat ? (b.zakatAllocation || 0) : 0), 0);
             const avgKitAmount = totalAmount / uncategorized.length;
             
             groups.push({
@@ -305,7 +308,9 @@ export default function CampaignSummaryPage() {
                 name: 'Uncategorized / Legacy',
                 count: uncategorized.length,
                 kitAmount: avgKitAmount || 0,
-                totalAmount: totalAmount
+                totalAmount: totalAmount,
+                zakatAmount,
+                combinedAmount: totalAmount + zakatAmount
             });
         }
 
@@ -370,13 +375,18 @@ export default function CampaignSummaryPage() {
         const zakatAllocated = beneficiaries.filter(b => b.isEligibleForZakat && b.zakatAllocation).reduce((sum, b) => sum + (b.zakatAllocation || 0), 0);
         const zakatGiven = beneficiaries.filter(b => b.isEligibleForZakat && b.zakatAllocation && b.status === 'Given').reduce((sum, b) => sum + (b.zakatAllocation || 0), 0);
         const zakatPending = zakatAllocated - zakatGiven;
-        const totalZakatBalance = (amountsByCategory.Zakat || 0) - zakatAllocated;
+        const totalZakatReceived = amountsByCategory.Zakat || 0;
+        const totalZakatBalance = totalZakatReceived - zakatAllocated;
 
         const allowedTypes = campaign.allowedDonationTypes && campaign.allowedDonationTypes.length > 0
             ? campaign.allowedDonationTypes
             : [...donationCategories];
+        const isZakatAllowedInGoal = allowedTypes.some(t => t.toLowerCase() === 'zakat');
 
-        const zakatSurplus = Math.max(0, zakatForGoalAmount - zakatAllocated);
+        // Family Zakat disbursements are covered by total Zakat first (non-goal Zakat before goal-flagged Zakat)
+        const zakatSurplus = isZakatAllowedInGoal
+            ? Math.min(zakatForGoalAmount, Math.max(0, totalZakatReceived - zakatAllocated))
+            : 0;
 
         const rawTotalCollected = Object.entries(amountsByCategory)
             .filter(([category]) => {
@@ -384,26 +394,33 @@ export default function CampaignSummaryPage() {
                 return allowedTypes.some(t => t.toLowerCase() === cat.toLowerCase());
             })
             .reduce((sum, [category, amount]) => {
-                if (category === 'Zakat') return sum + zakatForGoalAmount;
+                if (category === 'Zakat') return sum + zakatSurplus;
                 return sum + amount;
             }, 0);
 
-        const docCollected = Number(campaign.collectedAmount || (campaign as any).collected || (campaign as any).raisedAmount || 0);
+        const excludedNonZakatTotal = Object.entries(amountsByCategory)
+            .filter(([category]) => {
+                const cat = category as DonationCategory;
+                return cat !== 'Zakat' && !allowedTypes.some(t => t.toLowerCase() === cat.toLowerCase());
+            })
+            .reduce((sum, [, amount]) => sum + amount, 0);
+
         const targetAmount = Math.max(campaign.targetAmount || 0, calculatedRequirementTotal);
-        const isCompleted = campaign.status === 'Completed' || campaign.status === 'Closed' || campaign.status === 'Archived';
-
-        let totalCollectedForGoal = Math.max(rawTotalCollected, docCollected);
-        if (isCompleted && totalCollectedForGoal < targetAmount && targetAmount > 0) {
-            totalCollectedForGoal = targetAmount;
-        }
-
-        const rawProgress = targetAmount > 0 ? (totalCollectedForGoal / targetAmount) * 100 : (isCompleted ? 100 : 0);
-        const fundingProgress = isCompleted ? Math.max(rawProgress, 100) : rawProgress;
+        const totalCollectedForGoal = rawTotalCollected;
+        const fundingProgress = targetAmount > 0 ? (totalCollectedForGoal / targetAmount) * 100 : 0;
+        const goalShortfall = Math.max(0, targetAmount - totalCollectedForGoal);
+        const totalCombinedAidCost = calculatedRequirementTotal + zakatAllocated;
 
         return { 
             totalCollectedForGoal, 
             fundingProgress, 
             targetAmount, 
+            goalShortfall,
+            totalCombinedAidCost,
+            allowedTypes,
+            isZakatAllowedInGoal,
+            zakatForGoalAmount,
+            excludedNonZakatTotal,
             totalBeneficiaries: beneficiaries.length, 
             beneficiariesGiven: beneficiaries.filter(b => b.status === 'Given').length, 
             beneficiariesPending: beneficiaries.length - beneficiaries.filter(b => b.status === 'Given').length, 
@@ -543,18 +560,20 @@ export default function CampaignSummaryPage() {
         let imageUrlFilename = editableCampaign.imageUrlFilename || '';
 
         // Priority 1: New File Upload
-        const storageFolder = getStorageFolderPath('campaigns', campaign?.caseId, campaignId);
+        const effectiveCaseId = editableCampaign.caseId || campaign?.caseId;
+        const storageFolder = getStorageFolderPath('campaigns', effectiveCaseId, campaignId);
         if (imageFile) {
             try {
                 const resizedBlob = await new Promise<Blob>((resolve) => {
                     (Resizer as any).imageFileResizer(imageFile, 1024, 1024, 'PNG', 85, 0, (blob: any) => resolve(blob as Blob), 'blob');
                 });
                 const dateStr = new Date().toISOString().split('T')[0];
-                const filePath = `${storageFolder}/background.png`;
+                const bgNames = buildInitiativeBackgroundNames('campaign', effectiveCaseId, campaignId, editableCampaign.name || campaign?.name, dateStr);
+                const filePath = `${storageFolder}/${bgNames.storageFileName}`;
                 const fileRef = storageRef(storage, filePath);
                 await uploadBytes(fileRef, resizedBlob);
                 imageUrl = await getDownloadURL(fileRef);
-                imageUrlFilename = `campaign_${editableCampaign.name?.replace(/\s+/g, '_')}_${dateStr}.png`;
+                imageUrlFilename = bgNames.dbFilename;
             } catch (uploadError) {
                 toast({ title: 'Image Upload Failed', variant: 'destructive'});
                 setIsSubmitting(false);
@@ -572,12 +591,12 @@ export default function CampaignSummaryPage() {
             imageUrlFilename = '';
         }
         // Priority 4: Keep Existing (Handled by the initial let assignments)
-        const documentUploadPromises = newDocuments.map(async (file) => {
-            const safeFileName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`;
-            const fileRef = storageRef(storage, `${storageFolder}/documents/${safeFileName}`);
+        const documentUploadPromises = newDocuments.map(async (file, idx) => {
+            const docNames = buildScopedDocumentNames(file.name, effectiveCaseId, campaignId, Date.now() + idx);
+            const fileRef = storageRef(storage, `${storageFolder}/documents/${docNames.storageFileName}`);
             await uploadBytes(fileRef, file);
             const url = await getDownloadURL(fileRef);
-            return { name: file.name, url, uploadedAt: new Date().toISOString(), isPublic: false };
+            return { name: docNames.dbDocumentName, url, uploadedAt: new Date().toISOString(), isPublic: false };
         });
         const uploadedDocuments = await Promise.all(documentUploadPromises);
         const finalDocuments = [...existingDocuments, ...uploadedDocuments];
@@ -607,6 +626,7 @@ export default function CampaignSummaryPage() {
                 ).map(key => key.charAt(0).toUpperCase() + key.slice(1));
 
                 await updateDoc(doc(firestore, 'campaigns', campaignId), saveData);
+                await syncInitiativeTotalsByIdAction('campaign', campaignId);
                 await notifyCampaignAction(campaignId, 'campaign_milestone', {
                     actionType: 'Direct Summary Update',
                     summary: changedFields.length > 0 ? `Updated: ${changedFields.join(', ')}` : 'Manual record re-save'
@@ -644,14 +664,14 @@ export default function CampaignSummaryPage() {
                     {editMode ? ( <Input id="name" value={editableCampaign.name || ''} onChange={(e) => handleFieldChange('name', e.target.value)} className="text-3xl font-bold h-auto p-0 border-0 shadow-none focus-visible:ring-0 text-primary" /> ) : ( <h1 className="text-3xl font-bold text-primary tracking-tight">{campaign?.name}</h1> )}
                     <div className="flex items-center gap-2 flex-wrap">
                         <div className="flex items-center gap-1.5 bg-primary/5 px-2.5 py-0.5 rounded-full border border-primary/10">
-                            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">ID:</span>
-                            <span className="text-xs font-mono font-bold text-primary">{campaign?.caseId || campaign?.id}</span>
+                            <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Case ID:</span>
+                            <span className="text-xs font-mono font-bold text-primary">{campaign?.caseId || 'Unassigned'}</span>
                             {canUpdateSummary && (
                                 <button
                                     type="button"
                                     onClick={handleOpenEditCaseId}
                                     className="ml-1 text-primary/60 hover:text-primary transition-colors p-0.5"
-                                    title="Edit Campaign / Case ID"
+                                    title="Edit Campaign Case ID"
                                 >
                                     <Edit className="h-3 w-3" />
                                 </button>
@@ -1050,9 +1070,43 @@ export default function CampaignSummaryPage() {
                                                 className="transition-transform hover:translate-x-1 cursor-pointer group duration-300"
                                                 onClick={() => router.push(`/campaign-members/${campaignId}/donations?status=Verified`)}
                                             >
-                                                <p className="text-[10px] font-bold text-muted-foreground tracking-tight group-hover:text-primary transition-colors opacity-60">Total Money Collected</p>
+                                                <p className="text-[10px] font-bold text-muted-foreground tracking-tight group-hover:text-primary transition-colors opacity-60">Total Money Collected (All Categories)</p>
                                                 <p className="text-2xl font-bold text-primary font-mono flex items-center justify-center md:justify-start gap-2">₹{(fundingData?.grandTotal || 0).toLocaleString('en-IN')} <ChevronRight className="h-4 w-4 opacity-0 group-hover:opacity-100 transition-all"/></p>
                                             </div>
+                                        </div>
+                                    </div>
+                                    <div className="mt-6 pt-5 border-t border-primary/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-left">
+                                        <div className="rounded-lg border border-primary/10 bg-primary/[0.03] p-3">
+                                            <p className="text-[10px] font-bold text-muted-foreground tracking-tight">{isRationInitiative ? 'Ration Kit Goal Breakdown' : 'Target Goal Breakdown'}</p>
+                                            <p className="text-sm font-bold text-primary font-mono mt-1">₹{fundingData.totalCollectedForGoal.toLocaleString('en-IN')} / ₹{fundingData.targetAmount.toLocaleString('en-IN')}</p>
+                                            <p className="text-[10px] text-muted-foreground mt-0.5">
+                                                {fundingData.goalShortfall > 0
+                                                    ? `Shortfall: ₹${fundingData.goalShortfall.toLocaleString('en-IN')}`
+                                                    : 'Kit Target Fully Funded'}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
+                                            <p className="text-[10px] font-bold text-emerald-800 tracking-tight">Separate Zakat Cash Disbursed</p>
+                                            <p className="text-sm font-bold text-emerald-900 font-mono mt-1">₹{fundingData.zakatAllocated.toLocaleString('en-IN')}</p>
+                                            <p className="text-[10px] text-emerald-800/80 mt-0.5">
+                                                From ₹{(fundingData.amountsByCategory.Zakat || 0).toLocaleString('en-IN')} Zakat ({fundingData.totalZakatBalance >= 0 ? `₹${fundingData.totalZakatBalance.toLocaleString('en-IN')} left` : `₹${Math.abs(fundingData.totalZakatBalance).toLocaleString('en-IN')} deficit`})
+                                            </p>
+                                        </div>
+                                        <div className="rounded-lg border border-primary/10 bg-white p-3">
+                                            <p className="text-[10px] font-bold text-muted-foreground tracking-tight">Total Combined Aid Value</p>
+                                            <p className="text-sm font-bold text-primary font-mono mt-1">₹{fundingData.totalCombinedAidCost.toLocaleString('en-IN')}</p>
+                                            <p className="text-[10px] text-muted-foreground mt-0.5">
+                                                Kits ₹{calculatedRequirementTotal.toLocaleString('en-IN')} + Cash ₹{fundingData.zakatAllocated.toLocaleString('en-IN')}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-3">
+                                            <p className="text-[10px] font-bold text-amber-800 tracking-tight">Excluded / Non-Goal Funds</p>
+                                            <p className="text-sm font-bold text-amber-900 font-mono mt-1">₹{((fundingData.grandTotal || 0) - (fundingData.totalCollectedForGoal || 0)).toLocaleString('en-IN')}</p>
+                                            <p className="text-[10px] text-amber-800/80 mt-0.5">
+                                                {!fundingData.isZakatAllowedInGoal && fundingData.zakatForGoalAmount > 0
+                                                    ? `Includes ₹${fundingData.zakatForGoalAmount.toLocaleString('en-IN')} Zakat ticked for goal (Zakat disabled in campaign types)`
+                                                    : `Non-target pools (Zakat & excluded categories)`}
+                                            </p>
                                         </div>
                                     </div>
                                 </CardContent>
@@ -1119,8 +1173,10 @@ export default function CampaignSummaryPage() {
                                                         <TableRow>
                                                             <TableHead className="font-semibold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight">Group Name</TableHead>
                                                             <TableHead className="text-right font-semibold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight">Beneficiaries</TableHead>
-                                                            <TableHead className="text-right font-semibold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight">Unit Amount</TableHead>
-                                                            <TableHead className="text-right font-semibold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight">Total Amount</TableHead>
+                                                            <TableHead className="text-right font-semibold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight">Kit Unit Amount</TableHead>
+                                                            <TableHead className="text-right font-semibold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight">Kit Total</TableHead>
+                                                            <TableHead className="text-right font-semibold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight">Zakat Cash Given</TableHead>
+                                                            <TableHead className="text-right font-semibold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight">Combined Aid</TableHead>
                                                         </TableRow>
                                                     </TableHeader>
                                                     <TableBody>
@@ -1130,14 +1186,18 @@ export default function CampaignSummaryPage() {
                                                                 <TableCell className="text-right font-normal text-xs">{group.count}</TableCell>
                                                                 <TableCell className="text-right font-mono font-bold text-xs">₹{group.kitAmount.toLocaleString('en-IN')}</TableCell>
                                                                 <TableCell className="text-right font-mono font-bold text-xs">₹{group.totalAmount.toLocaleString('en-IN')}</TableCell>
+                                                                <TableCell className="text-right font-mono font-bold text-xs text-emerald-700">₹{group.zakatAmount.toLocaleString('en-IN')}</TableCell>
+                                                                <TableCell className="text-right font-mono font-bold text-xs text-primary">₹{group.combinedAmount.toLocaleString('en-IN')}</TableCell>
                                                             </TableRow>
                                                         ))}
                                                     </TableBody>
                                                     {beneficiaryGroups.length > 0 && (
                                                         <TableFooter className="bg-primary/5 border-t font-bold">
                                                             <TableRow>
-                                                                <TableCell colSpan={3} className="text-right font-bold text-primary text-[10px] tracking-tight">Total Requirement</TableCell>
-                                                                <TableCell className="text-right font-mono font-bold text-primary text-base">₹{calculatedRequirementTotal.toLocaleString('en-IN')}</TableCell>
+                                                                <TableCell colSpan={3} className="text-right font-bold text-primary text-[10px] tracking-tight">Totals</TableCell>
+                                                                <TableCell className="text-right font-mono font-bold text-primary text-sm">₹{calculatedRequirementTotal.toLocaleString('en-IN')}</TableCell>
+                                                                <TableCell className="text-right font-mono font-bold text-emerald-700 text-sm">₹{fundingData.zakatAllocated.toLocaleString('en-IN')}</TableCell>
+                                                                <TableCell className="text-right font-mono font-bold text-primary text-base">₹{fundingData.totalCombinedAidCost.toLocaleString('en-IN')}</TableCell>
                                                             </TableRow>
                                                         </TableFooter>
                                                     )}
@@ -1155,13 +1215,28 @@ export default function CampaignSummaryPage() {
                                 <Card className="shadow-sm border-primary/5 bg-white transition-all duration-300 hover:shadow-lg">
                                     <CardHeader className="bg-primary/5 border-b"><CardTitle className="font-bold text-primary text-sm tracking-tight capitalize">Money Collected by Type</CardTitle></CardHeader>
                                     <CardContent className="space-y-2 pt-6 font-normal text-foreground">
-                                        {donationCategories.map(cat => (
-                                            <div key={cat} className="flex justify-between items-center text-sm font-bold text-primary transition-all hover:bg-primary/5 px-2 py-1 rounded">
-                                                <span className="text-muted-foreground font-normal capitalize text-[10px] tracking-tight">{cat}</span>
-                                                <span className="font-mono font-bold">₹{(fundingData.amountsByCategory[cat] || 0).toLocaleString('en-IN')}</span>
-                                            </div>
-                                        ))}
+                                        {donationCategories.map(cat => {
+                                            const inGoal = fundingData.allowedTypes.some(t => t.toLowerCase() === cat.toLowerCase());
+                                            const amt = fundingData.amountsByCategory[cat] || 0;
+                                            return (
+                                                <div key={cat} className="flex justify-between items-center text-sm font-bold text-primary transition-all hover:bg-primary/5 px-2 py-1 rounded gap-2">
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <span className="text-muted-foreground font-normal capitalize text-[10px] tracking-tight">{cat}</span>
+                                                        {amt > 0 && (
+                                                            <Badge variant={inGoal ? 'eligible' : 'outline'} className="text-[9px] h-4 px-1.5 font-bold">
+                                                                {inGoal ? (cat === 'Zakat' ? 'Surplus In Goal' : 'In Goal') : 'Separate / Excluded'}
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                    <span className="font-mono font-bold">₹{amt.toLocaleString('en-IN')}</span>
+                                                </div>
+                                            );
+                                        })}
                                         <Separator className="bg-primary/10 my-2" />
+                                        <div className="flex justify-between items-center text-xs font-bold text-primary/80 px-2">
+                                            <span>Eligible For Kit Target Goal</span>
+                                            <span className="font-mono">₹{(fundingData.totalCollectedForGoal || 0).toLocaleString('en-IN')}</span>
+                                        </div>
                                         <div className="flex justify-between items-center text-lg font-bold text-primary px-2"><span>Total Funds Secured</span><span className="font-mono font-bold">₹{(fundingData.grandTotal || 0).toLocaleString('en-IN')}</span></div>
                                     </CardContent>
                                 </Card>
@@ -1195,6 +1270,18 @@ export default function CampaignSummaryPage() {
                                             <div className="flex justify-between items-center text-sm font-bold text-primary px-2 transition-all hover:bg-primary/5 rounded">
                                                 <span className="text-muted-foreground tracking-tight font-normal">Money Left to Use</span>
                                                 <span className="font-bold font-mono">₹{fundingData.totalZakatBalance.toLocaleString('en-IN')}</span>
+                                            </div>
+                                            {fundingData.zakatForGoalAmount > 0 && (
+                                                <div className="flex justify-between items-center text-xs font-bold text-primary/80 px-2 transition-all hover:bg-primary/5 rounded">
+                                                    <span className="font-normal opacity-75">Flagged For Goal (Donations)</span>
+                                                    <span className="font-mono">₹{fundingData.zakatForGoalAmount.toLocaleString('en-IN')}</span>
+                                                </div>
+                                            )}
+                                            <div className="flex justify-between items-center text-xs font-bold text-primary/80 px-2 transition-all hover:bg-primary/5 rounded">
+                                                <span className="font-normal opacity-75">
+                                                    {fundingData.isZakatAllowedInGoal ? 'Zakat Surplus Applied To Goal' : 'Applied To Goal (Zakat Disabled In Settings)'}
+                                                </span>
+                                                <span className="font-mono">₹{fundingData.zakatSurplus.toLocaleString('en-IN')}</span>
                                             </div>
                                         </div>
                                     </CardContent>
@@ -1349,6 +1436,7 @@ export default function CampaignSummaryPage() {
                                 updatedByName: userProfile.name,
                                 updatedAt: serverTimestamp()
                             });
+                            await syncInitiativeTotalsByIdAction('campaign', campaignId);
                             
                             // Log direct update
                             await recordAuditLogAction({

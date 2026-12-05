@@ -6,7 +6,7 @@ import { useFirestore, useMemoFirebase, collection, query, where, doc } from '@/
 import { useSession } from '@/hooks/use-session';
 import type { Campaign, Lead, Donation, DonationCategory, BrandingSettings, Beneficiary } from '@/lib/types';
 import { donationCategories } from '@/lib/modules';
-import { isDonationLinkedToInitiative, getDonationLinkForInitiative } from '@/lib/utils';
+import { isDonationLinkedToInitiative, getDonationLinkForInitiative, computeInitiativeCollectedBreakdown, resolveInitiativeDisplayCollected } from '@/lib/utils';
 
 /**
  * usePublicData - High-fidelity organizational impact reporting.
@@ -113,108 +113,32 @@ export function usePublicData() {
     const startDate = brandingSettings?.summaryStartDate || '';
     const endDate = brandingSettings?.summaryEndDate || '';
 
+    const allPublicInitiatives = [
+        ...campaigns.map(c => ({ id: c.id, caseId: c.caseId, name: c.name, type: 'campaign' as const })),
+        ...leads.map(l => ({ id: l.id, caseId: l.caseId, name: l.name, type: 'lead' as const })),
+    ];
+
     // --- RECONCILIATION ENGINE ---
-    // Calculates verified and pending contributions for an individual initiative by summing donations on-the-fly
+    // Calculates verified and pending contributions for an individual initiative cleanly
     const reconcileInitiative = (item: Campaign | Lead, isCampaign: boolean) => {
         const itemType = isCampaign ? 'campaign' : 'lead';
-        
-        // Filter verified donations linked to this specific initiative
-        const itemDonations = donations.filter(d => 
-            d.status === 'Verified' && isDonationLinkedToInitiative(d, item.id, item.caseId, itemType as 'campaign' | 'lead')
+        const breakdown = computeInitiativeCollectedBreakdown(
+            [...donations, ...pendingDonationsList],
+            { id: item.id, caseId: item.caseId, allowedDonationTypes: item.allowedDonationTypes },
+            itemType,
+            donationCategories
         );
-
-        let totalCollected = 0;
-        const allowedTypes = item.allowedDonationTypes && item.allowedDonationTypes.length > 0
-            ? item.allowedDonationTypes
-            : [...donationCategories];
-
-        itemDonations.forEach(d => {
-            let amountForThisItem = 0;
-            const link = getDonationLinkForInitiative(d, item.id, item.caseId, itemType as 'campaign' | 'lead');
-
-            if (link) {
-                amountForThisItem = link.amount;
-            } else if ((!d.linkSplit || d.linkSplit.length === 0) && ((d as any).campaignId === item.id || (d as any).leadId === item.id || d.caseId === item.caseId)) {
-                amountForThisItem = d.amount;
-            }
-
-            if (amountForThisItem <= 0) return;
-
-            const totalDonationAmount = d.amount > 0 ? d.amount : 1;
-            const proportion = amountForThisItem / totalDonationAmount;
-
-            const splits = d.typeSplit && d.typeSplit.length > 0 ? d.typeSplit : (d.type ? [{ category: d.type as DonationCategory, amount: d.amount, forFundraising: true }] : [{ category: 'Sadaqah' as DonationCategory, amount: d.amount, forFundraising: true }]);
-            
-            splits.forEach((split: any) => {
-                const rawCategory = (split.category as string || '').trim();
-                const normalizedCategory = rawCategory === 'General' || rawCategory === 'Sadqa' ? 'Sadaqah' : rawCategory;
-                
-                const isAllowed = allowedTypes.some(t => t.toLowerCase() === normalizedCategory.toLowerCase());
-                
-                if (isAllowed) {
-                    const isForFundraising = normalizedCategory.toLowerCase() !== 'zakat' || split.forFundraising !== false;
-                    if (isForFundraising) {
-                        totalCollected += split.amount * proportion;
-                    }
-                }
-            });
-        });
-
-        // Filter pending donations linked to this specific initiative
-        let totalPending = 0;
-        const itemPendingDonations = pendingDonationsList.filter(d => 
-            isDonationLinkedToInitiative(d, item.id, item.caseId, itemType as 'campaign' | 'lead')
-        );
-
-        itemPendingDonations.forEach(d => {
-            let amountForThisItem = 0;
-            const link = getDonationLinkForInitiative(d, item.id, item.caseId, itemType as 'campaign' | 'lead');
-
-            if (link) {
-                amountForThisItem = link.amount;
-            } else if ((!d.linkSplit || d.linkSplit.length === 0) && ((d as any).campaignId === item.id || (d as any).leadId === item.id || d.caseId === item.caseId)) {
-                amountForThisItem = d.amount;
-            }
-
-            if (amountForThisItem <= 0) return;
-
-            const totalDonationAmount = d.amount > 0 ? d.amount : 1;
-            const proportion = amountForThisItem / totalDonationAmount;
-
-            const splits = d.typeSplit && d.typeSplit.length > 0 ? d.typeSplit : (d.type ? [{ category: d.type as DonationCategory, amount: d.amount, forFundraising: true }] : [{ category: 'Sadaqah' as DonationCategory, amount: d.amount, forFundraising: true }]);
-            
-            splits.forEach((split: any) => {
-                const rawCategory = (split.category as string || '').trim();
-                const normalizedCategory = rawCategory === 'General' || rawCategory === 'Sadqa' ? 'Sadaqah' : rawCategory;
-                
-                const isAllowed = allowedTypes.some(t => t.toLowerCase() === normalizedCategory.toLowerCase());
-                
-                if (isAllowed) {
-                    const isForFundraising = normalizedCategory.toLowerCase() !== 'zakat' || split.forFundraising !== false;
-                    if (isForFundraising) {
-                        totalPending += split.amount * proportion;
-                    }
-                }
-            });
-        });
 
         const target = Number(item.targetAmount) || 0;
-        const docCollected = Number(item.collectedAmount || (item as any).collected || (item as any).raisedAmount || 0);
-        const isCompleted = item.status === 'Completed' || item.status === 'Closed' || item.status === 'Archived';
-        
-        let finalCollected = Math.max(totalCollected, docCollected);
-        if (isCompleted && finalCollected < target && target > 0) {
-            finalCollected = target;
-        }
-
-        const rawProgress = target > 0 ? (finalCollected / target) * 100 : (isCompleted ? 100 : 0);
-        const progress = isCompleted ? Math.max(rawProgress, 100) : rawProgress;
+        const finalCollected = resolveInitiativeDisplayCollected(item, breakdown, false);
+        const totalPending = breakdown.pendingGoalCollected;
+        const progress = target > 0 ? (finalCollected / target) * 100 : 0;
         const pendingProgress = target > 0 ? (totalPending / target) * 100 : 0;
-        
-        return { 
-            collected: finalCollected, 
+
+        return {
+            collected: finalCollected,
             pendingAmount: totalPending,
-            target, 
+            target,
             progress: Math.min(progress, 100),
             pendingProgress: Math.min(pendingProgress, Math.max(0, 100 - Math.min(progress, 100))),
             totalLinkedAmount: finalCollected + totalPending
@@ -224,29 +148,45 @@ export function usePublicData() {
     const campaignsWithProgress = campaigns.map(c => ({ ...c, ...reconcileInitiative(c, true) }));
     const leadsWithProgress = leads.map(l => ({ ...l, ...reconcileInitiative(l, false) }));
 
-    // FILTER DONATIONS: Only those linked to Published & Verified initiatives
-    const publicLinkedDonations = donations.filter(d => {
-        const dDate = d.donationDate || '';
-        const inDateRange = (!startDate || dDate >= startDate) && (!endDate || dDate <= endDate);
-        if (!inDateRange) return false;
+    const getLinkedPublicInitiatives = (d: Donation) => {
+        const matched: { id: string; name: string; type: 'campaign' | 'lead'; amount: number }[] = [];
+        allPublicInitiatives.forEach(init => {
+            if (isDonationLinkedToInitiative(d, init.id, init.caseId, init.type)) {
+                const link = getDonationLinkForInitiative(d, init.id, init.caseId, init.type);
+                const amt = Number(link?.amount) || 0;
+                if (amt > 0) {
+                    matched.push({ id: init.id, name: init.name, type: init.type, amount: amt });
+                }
+            }
+        });
+        return matched;
+    };
 
-        const isLinkedToPublic = d.linkSplit?.some(l => activeInitiativeIds.has(l.linkId));
-        return isLinkedToPublic;
-    });
+    // FILTER DONATIONS: Only those linked to Published & Verified initiatives
+    const publicLinkedEntries = donations
+        .filter(d => {
+            const dDate = d.donationDate || '';
+            return (!startDate || dDate >= startDate) && (!endDate || dDate <= endDate);
+        })
+        .map(d => {
+            const matched = getLinkedPublicInitiatives(d);
+            const linkedAmount = Math.min(Number(d.amount) || 0, matched.reduce((s, m) => s + m.amount, 0));
+            return { donation: d, matched, linkedAmount };
+        })
+        .filter(entry => entry.matched.length > 0 && entry.linkedAmount > 0);
 
     // --- OVERALL CALCULATION ---
     const combinedItems = [...campaignsWithProgress, ...leadsWithProgress];
     const totalTarget = combinedItems.reduce((sum, item) => sum + item.target, 0);
     const totalGoalReceived = combinedItems.reduce((sum, item) => sum + item.collected, 0);
     
-    // grandTotalRaised: Sum of all verified donations linked to these public initiatives
-    const grandTotalRaised = publicLinkedDonations.reduce((sum, d) => sum + (d.amount || 0), 0);
+    // grandTotalRaised: Sum of all verified allocation amounts linked to these public initiatives
+    const grandTotalRaised = publicLinkedEntries.reduce((sum, e) => sum + e.linkedAmount, 0);
 
     const overallProgress = totalTarget > 0 ? (totalGoalReceived / totalTarget) * 100 : 0;
 
-    const amountsByCategory = publicLinkedDonations.reduce((acc, d) => {
+    const amountsByCategory = publicLinkedEntries.reduce((acc, { donation: d, linkedAmount }) => {
       const totalAmount = d.amount || 1;
-      const linkedAmount = d.linkSplit?.filter(l => activeInitiativeIds.has(l.linkId)).reduce((s, l) => s + l.amount, 0) || 0;
       const proportion = linkedAmount / totalAmount;
 
       const splits = d.typeSplit && d.typeSplit.length > 0 ? d.typeSplit : (d.type ? [{ category: d.type as DonationCategory, amount: d.amount }] : []);
@@ -275,10 +215,10 @@ export function usePublicData() {
         }
     });
 
-    publicLinkedDonations.forEach(donation => {
+    publicLinkedEntries.forEach(({ donation, linkedAmount }) => {
         const year = donation.donationDate?.split('-')[0];
         if (year && yearlyData[year]) {
-            yearlyData[year].overallTotalReceived += donation.amount;
+            yearlyData[year].overallTotalReceived += linkedAmount;
         }
     });
     
@@ -291,19 +231,19 @@ export function usePublicData() {
         .filter(y => y.totalGoalReceived > 0 || y.overallTotalReceived > 0)
         .sort((a, b) => parseInt(b.year) - parseInt(a.year));
 
-    const recentDonationsFormatted = isTickerDonationVisible ? publicLinkedDonations
-        .sort((a, b) => new Date(b.donationDate).getTime() - new Date(a.donationDate).getTime())
+    const recentDonationsFormatted = isTickerDonationVisible ? publicLinkedEntries
+        .sort((a, b) => new Date(b.donation.donationDate).getTime() - new Date(a.donation.donationDate).getTime())
         .slice(0, maxDonations)
-        .map(d => {
-            const primaryLink = d.linkSplit?.find(l => activeInitiativeIds.has(l.linkId));
-            const initiativeName = primaryLink?.linkName || 'General Fund';
+        .map(({ donation: d, matched, linkedAmount }) => {
+            const primaryLink = matched[0];
+            const initiativeName = primaryLink?.name || 'General Fund';
             return {
                 id: d.id,
-                text: `₹${d.amount.toLocaleString('en-IN')} For ${initiativeName}`,
-                href: (primaryLink?.linkType === 'campaign') 
-                    ? `/campaign-public/${primaryLink.linkId}/summary` 
-                    : (primaryLink?.linkType === 'lead') 
-                        ? `/leads-public/${primaryLink.linkId}/summary` 
+                text: `₹${linkedAmount.toLocaleString('en-IN')} For ${initiativeName}`,
+                href: (primaryLink?.type === 'campaign') 
+                    ? `/campaign-public/${primaryLink.id}/summary` 
+                    : (primaryLink?.type === 'lead') 
+                        ? `/leads-public/${primaryLink.id}/summary` 
                         : '#'
             };
         }) : [];
@@ -341,7 +281,7 @@ export function usePublicData() {
       maxCompleted
     };
 
-  }, [isLoading, campaigns, leads, donations, beneficiaries, brandingSettings, visSettings, benVisSettings, user]);
+  }, [isLoading, campaigns, leads, donations, pendingDonationsList, beneficiaries, brandingSettings, visSettings, benVisSettings, user]);
 
   return { isLoading, ...memoizedData };
 }

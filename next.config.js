@@ -22,13 +22,27 @@ const nextConfig = {
       },
       {
         protocol: 'https',
+        hostname: 'storage.googleapis.com',
+        port: '',
+        pathname: '/**',
+      },
+      {
+        protocol: 'https',
         hostname: 'picsum.photos',
       },
     ],
   },
   experimental: {
     serverComponentsExternalPackages: ['genkit', '@genkit-ai/google-genai', '@genkit-ai/core', '@genkit-ai/ai', '@genkit-ai/flow'],
-  }
+    serverActions: {
+      allowedOrigins: [
+        'baitulmalsamajiksanstha-solapur.org',
+        'www.baitulmalsamajiksanstha-solapur.org',
+        '*.hosted.app',
+        'localhost:3000',
+      ],
+    },
+  },
 };
 
 module.exports = nextConfig;

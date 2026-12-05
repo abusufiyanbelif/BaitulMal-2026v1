@@ -1,7 +1,7 @@
 # 📘 User Guide: /donors/[donorId]
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 10/10/2026, 3:35:54 am
+**Last Updated:** 6/12/2026, 5:14:13 am
 **Internal Route:** `/donors/[donorId]`
 
 ---
@@ -55,6 +55,7 @@ The following fields are mapped within this interface:
 - **{isScanningId ?  : } Scan Existing ID & Autofill**: Interactive button to initiate {isscanningid ?  : } scan existing id & autofill operation (Triggers handleScanExistingIdProof).
 - **setUpiIds(upiIds.filter((_, i) => i !== idx))}>**: Interactive button to initiate setupiids(upiids.filter((_, i) => i !== idx))}> operation (Triggers () => setUpiIds(upiIds.filter((_, i) => i !== idx))).
 - **{isSubmitting ?  : } Save Profile**: Interactive button to initiate {issubmitting ?  : } save profile operation.
+- **View Receipt**: Interactive button to initiate view receipt operation.
 - **View Receipt**: Interactive button to initiate view receipt operation.
 - **handleScanIdProof**: Internal logic handler for ScanIdProof workflow.
 - **handleScanExistingIdProof**: Internal logic handler for ScanExistingIdProof workflow.

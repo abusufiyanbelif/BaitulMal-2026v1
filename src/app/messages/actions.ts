@@ -5,6 +5,7 @@ import { Timestamp, FieldValue } from 'firebase-admin/firestore';
 import { MessageTemplate, MessageLog, ResourceSettings, PendingVerification, NotificationGroup, UserProfile } from '@/lib/types';
 import { cookies } from 'next/headers';
 import { generateChanges } from '@/lib/utils';
+import { resolveServerBaseUrl } from '@/lib/app-url';
 import nodemailer from 'nodemailer';
 
 /**
@@ -805,7 +806,7 @@ export async function notifyAllDonorsNewInitiativeAction(initiativeType: 'campai
         const data = snap.data() as any;
 
         const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-        const baseUrl = resourceSnap.data()?.baseUrl || 'https://baitulamalsolapur.com';
+        const baseUrl = await resolveServerBaseUrl(resourceSnap.data()?.baseUrl);
         const publicPath = initiativeType === 'campaign' ? 'campaign-public' : 'leads-public';
 
         // Fetch all active donors with telegramChatId
@@ -1216,14 +1217,15 @@ export async function sendDonationReceiptAction(donationId: string) {
         const donation = donationSnap.data() as any;
         if (!donation.donorPhone) return { success: false, message: 'Donor Phone Number Missing' };
 
-        // Get Base URL from Firestore if available
-        let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://baitulamalsolapur.com';
+        // Get Base URL from Firestore / request origin if available
+        let configuredUrl: string | undefined;
         try {
             const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-            if (resourceSnap.exists && resourceSnap.data()?.baseUrl) {
-                baseUrl = resourceSnap.data()?.baseUrl;
+            if (resourceSnap.exists) {
+                configuredUrl = resourceSnap.data()?.baseUrl;
             }
         } catch (e) {}
+        const baseUrl = await resolveServerBaseUrl(configuredUrl);
 
         const campaignId = donation.linkSplit?.[0]?.linkId?.replace('campaign_', '') || 'general';
         const receiptUrl = `${baseUrl}/campaign-public/${campaignId}/donations/${donationId}`;
@@ -1269,7 +1271,7 @@ export async function notifyNewInitiativeAction(type: 'lead' | 'campaign', id: s
         
         // Get Base URL
         const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-        const baseUrl = resourceSnap.data()?.baseUrl || 'https://baitulamalsolapur.com';
+        const baseUrl = await resolveServerBaseUrl(resourceSnap.data()?.baseUrl);
 
         let message = '';
         let templateId = '';
@@ -1564,7 +1566,7 @@ export async function notifyLeadAction(leadId: string, templateId: 'lead_created
         const data = leadSnap.data() as any;
 
         const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-        const baseUrl = resourceSnap.data()?.baseUrl || 'https://baitulamalsolapur.com';
+        const baseUrl = await resolveServerBaseUrl(resourceSnap.data()?.baseUrl);
 
         const variables: Record<string, string> = {
             id: leadId,
@@ -1628,7 +1630,7 @@ export async function notifyCampaignAction(campaignId: string, templateId: 'camp
         const data = campSnap.data() as any;
 
         const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-        const baseUrl = resourceSnap.data()?.baseUrl || 'https://baitulamalsolapur.com';
+        const baseUrl = await resolveServerBaseUrl(resourceSnap.data()?.baseUrl);
 
         const collected = data.collectedAmount || 0;
         const target = data.targetAmount || 1; // avoid div by zero
@@ -1696,7 +1698,7 @@ export async function notifyDonationVerifiedAction(donationId: string) {
         const data = donSnap.data() as any;
 
         const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-        const baseUrl = resourceSnap.data()?.baseUrl || 'https://baitulamalsolapur.com';
+        const baseUrl = await resolveServerBaseUrl(resourceSnap.data()?.baseUrl);
 
         const variables: Record<string, string> = {
             donationId,
@@ -1760,7 +1762,7 @@ export async function notifyBeneficiaryStatusAction(beneficiaryId: string, statu
         const data = benSnap.data() as any;
 
         const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-        const baseUrl = resourceSnap.data()?.baseUrl || 'https://baitulamalsolapur.com';
+        const baseUrl = await resolveServerBaseUrl(resourceSnap.data()?.baseUrl);
 
         const variables: Record<string, string> = {
             beneficiaryName: data.name,
@@ -1835,7 +1837,7 @@ export async function notifyApprovalFinalizedAction(params: {
 
     try {
         const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-        const baseUrl = resourceSnap.data()?.baseUrl || 'https://baitulamalsolapur.com';
+        const baseUrl = await resolveServerBaseUrl(resourceSnap.data()?.baseUrl);
 
         // 1. Format changes into a readable string
         let changeDetails = '';
@@ -1925,7 +1927,7 @@ export async function notifyVerificationUpdateAction(params: {
     try {
         const { request, action, performedBy } = params;
         const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-        const baseUrl = resourceSnap.data()?.baseUrl || 'https://baitulamalsolapur.com';
+        const baseUrl = await resolveServerBaseUrl(resourceSnap.data()?.baseUrl);
 
         // 1. Format Approver Board
         const approverBoard = (request.assignedVerifiers || []).map(v => {

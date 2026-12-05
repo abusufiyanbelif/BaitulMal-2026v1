@@ -1,7 +1,7 @@
 # 📘 User Guide: /donations
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 10/10/2026, 3:35:54 am
+**Last Updated:** 6/12/2026, 5:14:13 am
 **Internal Route:** `/donations`
 
 ---
@@ -24,6 +24,7 @@ Application Module
 ## ⌨️ Fields & Data Mapping
 The following fields are mapped within this interface:
 - Input: Search Donor, Phone, ID...
+- Input: Cause Board
 
 ## ⚡ Interactive Action Items
 - **{isOpen ?  : }**: Interactive button to initiate {isopen ?  : } operation.
@@ -42,6 +43,8 @@ The following fields are mapped within this interface:
 - **handleDeleteConfirm**: Internal logic handler for DeleteConfirm workflow.
 - **handleImport**: Internal logic handler for Import workflow.
 - **handleBulkMapDonors**: Internal logic handler for BulkMapDonors workflow.
+- **handleBulkLinkConfirm**: Internal logic handler for BulkLinkConfirm workflow.
+- **handleDeallocateInitiative**: Internal logic handler for DeallocateInitiative workflow.
 
 ## 🛡️ Security & Access
 Access to this module is restricted based on organization roles (Admin, Staff, or Portal User). Ensure you have the necessary clearance before attempting modifications.

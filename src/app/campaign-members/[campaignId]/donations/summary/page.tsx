@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import Link from 'next/link';
 import { ArrowLeft, Loader2, DollarSign, CheckCircle2, Hourglass, XCircle } from 'lucide-react';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
-import { cn, getNestedValue } from '@/lib/utils';
+import { cn, getNestedValue, isDonationLinkedToInitiative, getDonationLinkForInitiative } from '@/lib/utils';
 
 export default function DonationsSummaryPage() {
   const params = useParams();
@@ -34,13 +34,8 @@ export default function DonationsSummaryPage() {
 
   const donations = useMemo(() => {
     if (!allDonations) return [];
-    return allDonations.filter(d => {
-      if (d.linkSplit && d.linkSplit.length > 0) {
-        return d.linkSplit.some(link => link.linkId === campaignId);
-      }
-      return d.campaignId === campaignId;
-    });
-  }, [allDonations, campaignId]);
+    return allDonations.filter(d => isDonationLinkedToInitiative(d, campaignId, campaign?.caseId, 'campaign'));
+  }, [allDonations, campaignId, campaign]);
   
   const canReadSummary = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.summary.read', false);
   const canReadRation = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.ration.read', false);
@@ -62,16 +57,9 @@ export default function DonationsSummaryPage() {
     let monthlyContribution = 0;
 
     for (const d of donations) {
-        let amountForThisCampaign = 0;
-        const campaignLink = d.linkSplit?.find(l => l.linkId === campaignId && l.linkType === 'campaign');
-
-        if (campaignLink) {
-            amountForThisCampaign = campaignLink.amount;
-        } else if ((!d.linkSplit || d.linkSplit.length === 0) && (d as any).campaignId === campaignId) {
-            amountForThisCampaign = d.amount;
-        } else {
-            continue; // Skip if donation is not actually for this campaign
-        }
+        if (d.status !== 'Verified') continue;
+        const campaignLink = getDonationLinkForInitiative(d, campaignId, campaign?.caseId, 'campaign');
+        const amountForThisCampaign = campaignLink?.amount || 0;
 
         if (amountForThisCampaign === 0) continue;
 
@@ -127,7 +115,7 @@ export default function DonationsSummaryPage() {
         monthlyContributionTotal: monthlyContribution,
         grandTotal: grandTotal,
     };
-}, [donations, campaignId]);
+}, [donations, campaignId, campaign]);
 
   const statusStats = useMemo(() => {
     if (!donations) {
@@ -139,13 +127,8 @@ export default function DonationsSummaryPage() {
     }
     return donations.reduce((acc, donation) => {
       const status = donation.status || 'Pending';
-      let amountForThisCampaign = 0;
-      const campaignLink = donation.linkSplit?.find(l => l.linkId === campaignId && l.linkType === 'campaign');
-      if (campaignLink) {
-          amountForThisCampaign = campaignLink.amount;
-      } else if ((!donation.linkSplit || donation.linkSplit.length === 0) && donation.campaignId === campaignId) {
-          amountForThisCampaign = donation.amount;
-      }
+      const campaignLink = getDonationLinkForInitiative(donation, campaignId, campaign?.caseId, 'campaign');
+      const amountForThisCampaign = campaignLink?.amount || 0;
 
       if (status === 'Verified') {
         acc.verified.count += 1;
@@ -163,7 +146,7 @@ export default function DonationsSummaryPage() {
       pending: { count: 0, amount: 0 },
       canceled: { count: 0, amount: 0 },
     });
-  }, [donations, campaignId]);
+  }, [donations, campaignId, campaign]);
 
   const isLoading = isCampaignLoading || areDonationsLoading || isProfileLoading;
 

@@ -70,7 +70,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from '@/components/ui/table';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { getDefaultImage } from '@/lib/default-images';
-import { getImageSrc, isDonationLinkedToInitiative, getDonationLinkForInitiative } from '@/lib/utils';
+import { getImageSrc, isDonationLinkedToInitiative, getDonationLinkForInitiative, computeInitiativeCollectedBreakdown, resolveInitiativeDisplayCollected } from '@/lib/utils';
 
 const donationCategoryChartConfig = {
     Fitra: { label: "Fitra", color: "hsl(var(--chart-3))" },
@@ -206,28 +206,16 @@ export default function PublicLeadSummaryPage() {
         
         const stats = lead.beneficiaryStats || { total: 0, given: 0, pending: 0, zakatEligible: 0 };
         
-        const allowedTypes = lead.allowedDonationTypes && lead.allowedDonationTypes.length > 0
-            ? lead.allowedDonationTypes
-            : [...donationCategories];
+        const breakdown = computeInitiativeCollectedBreakdown(
+            donationsList,
+            { id: lead.id, caseId: lead.caseId, allowedDonationTypes: lead.allowedDonationTypes },
+            'lead',
+            donationCategories
+        );
 
-        const rawTotalCollected = Object.entries(amountsByCategory)
-            .filter(([category]) => allowedTypes.some(t => t.toLowerCase() === category.toLowerCase()))
-            .reduce((sum, [category, amount]) => {
-                if (category === 'Zakat') return sum + zakatForGoalAmount;
-                return sum + amount;
-            }, 0);
-
-        const docCollected = Number(lead.collectedAmount || (lead as any).collected || (lead as any).raisedAmount || 0);
         const targetAmount = Math.max(lead.targetAmount || 0, calculatedRequirementTotal);
-        const isCompleted = lead.status === 'Completed' || lead.status === 'Closed' || lead.status === 'Archived';
-
-        let totalCollectedForGoal = Math.max(rawTotalCollected, docCollected);
-        if (isCompleted && totalCollectedForGoal < targetAmount && targetAmount > 0) {
-            totalCollectedForGoal = targetAmount;
-        }
-
-        const rawProgress = targetAmount > 0 ? (totalCollectedForGoal / targetAmount) * 100 : (isCompleted ? 100 : 0);
-        const fundingProgress = isCompleted ? Math.max(rawProgress, 100) : rawProgress;
+        const totalCollectedForGoal = resolveInitiativeDisplayCollected(lead, breakdown, false);
+        const fundingProgress = targetAmount > 0 ? (totalCollectedForGoal / targetAmount) * 100 : 0;
 
         return {
             totalCollectedForGoal,
@@ -245,7 +233,7 @@ export default function PublicLeadSummaryPage() {
             beneficiariesPending: stats.pending,
             grandTotal: Object.values(amountsByCategory).reduce((sum, val) => sum + val, 0)
         };
-    }, [allDonations, lead]);
+    }, [donationsList, lead, calculatedRequirementTotal]);
 
     const chartDataValues = useMemo(() => {
         return fundingData?.amountsByCategory ? Object.entries(fundingData.amountsByCategory).map(([name, value]) => ({ 
@@ -327,7 +315,14 @@ export default function PublicLeadSummaryPage() {
                     ) : (
                         <>
                             <h1 className="text-3xl lg:text-4xl font-bold text-white shadow-lg">{lead?.name}</h1>
-                            <p className="text-sm text-white/90 shadow-md font-bold tracking-tight">{lead?.status}</p>
+                            <div className="flex flex-wrap items-center gap-2 mt-1">
+                                <p className="text-sm text-white/90 shadow-md font-bold tracking-tight">{lead?.status}</p>
+                                {lead?.caseId && (
+                                    <span className="text-[10px] font-mono font-bold bg-primary/80 text-white px-2 py-0.5 rounded border border-white/20">
+                                        Case ID: {lead.caseId}
+                                    </span>
+                                )}
+                            </div>
                         </>
                     )}
                 </div>

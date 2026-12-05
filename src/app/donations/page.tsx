@@ -56,7 +56,8 @@ import {
     TrendingUp,
     ShieldCheck,
     Activity,
-    Search
+    Search,
+    Unlink
 } from 'lucide-react';
 import Link from 'next/link';
 import {
@@ -98,8 +99,10 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { cn, getNestedValue } from '@/lib/utils';
-import { bulkUpdateDonationStatusAction, bulkImportDonationsAction, upsertDonationWithDonorAction, deleteDonationAction, bulkMapDonorsAction, bulkUnmapDonorsAction, bulkManualMapDonorsAction } from './actions';
+import { cn, getNestedValue, getAllocatedLinks, getDonationAllocatedAmount, getDonationUnallocatedAmount, isDonationFullyUnallocated } from '@/lib/utils';
+import { prepareDonationSubmissionWithUploads } from '@/lib/donation-client-utils';
+import { bulkUpdateDonationStatusAction, bulkImportDonationsAction, upsertDonationWithDonorAction, deleteDonationAction, bulkMapDonorsAction, bulkUnmapDonorsAction, bulkManualMapDonorsAction, bulkLinkInitiativeAction, deallocateDonationFromInitiativeAction } from './actions';
+import { BulkLinkInitiativeDialog } from '@/components/bulk-link-initiative-dialog';
 import { donationCategories } from '@/lib/modules';
 import { BrandedLoader } from '@/components/branded-loader';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
@@ -248,8 +251,7 @@ function SortableHeader({ sortKey, children, className, sortConfig, handleSort }
 };
 
 function resolveCaseId(link: DonationLink, campaigns?: Campaign[], leads?: Lead[]): string | null {
-    if (link.caseId) return link.caseId;
-    const cleanId = (link.linkId || '').replace(/^campaign_/, '').replace(/^lead_/, '');
+    const cleanId = (link.linkId || '').replace(/^campaign_/, '').replace(/^lead_/, '').trim();
     if (link.linkType === 'campaign' || !link.linkType) {
         const c = campaigns?.find(camp => camp.id === cleanId || camp.id === link.linkId);
         if (c?.caseId) return c.caseId;
@@ -258,7 +260,20 @@ function resolveCaseId(link: DonationLink, campaigns?: Campaign[], leads?: Lead[
         const l = leads?.find(ld => ld.id === cleanId || ld.id === link.linkId);
         if (l?.caseId) return l.caseId;
     }
-    return null;
+    return link.caseId || null;
+}
+
+function resolveLinkName(link: DonationLink, campaigns?: Campaign[], leads?: Lead[]): string {
+    const cleanId = (link.linkId || '').replace(/^campaign_/, '').replace(/^lead_/, '').trim();
+    if (link.linkType === 'campaign' || !link.linkType) {
+        const c = campaigns?.find(camp => camp.id === cleanId || camp.id === link.linkId);
+        if (c?.name) return c.name;
+    }
+    if (link.linkType === 'lead' || !link.linkType) {
+        const l = leads?.find(ld => ld.id === cleanId || ld.id === link.linkId);
+        if (l?.name) return l.name;
+    }
+    return link.linkName || 'Linked Cause';
 }
 
 interface DonationRowProps {
@@ -272,17 +287,18 @@ interface DonationRowProps {
     isTarget?: boolean;
     allCampaigns?: Campaign[];
     allLeads?: Lead[];
+    onDeallocateInitiative?: (donationId: string, initiativeId: string, initiativeType: 'campaign' | 'lead', initiativeName: string) => void;
 }
 
-function DonationRow({ donation, index, isSelected, onToggle, handleEdit, handleDeleteClick, handleViewImage, isTarget = false, allCampaigns, allLeads }: DonationRowProps) {
+function DonationRow({ donation, index, isSelected, onToggle, handleEdit, handleDeleteClick, handleViewImage, isTarget = false, allCampaigns, allLeads, onDeallocateInitiative }: DonationRowProps) {
     const [isOpen, setIsOpen] = useState(isTarget);
     const router = useRouter();
     const { userProfile } = useSession();
     const canUpdate = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.donations.update', false);
     const canDelete = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.donations.delete', false);
 
-    const donationAny = donation as Record<string, any>;
-    const primaryInitiative = donation.linkSplit?.[0]?.linkName || donationAny.campaignName || 'Unlinked';
+    const allocatedLinks = getAllocatedLinks(donation);
+    const unallocatedBalance = getDonationUnallocatedAmount(donation);
 
     return (
         <div className="flex flex-col">
@@ -314,28 +330,34 @@ function DonationRow({ donation, index, isSelected, onToggle, handleEdit, handle
                         <span>{donation.donorPhone || 'N/A'}</span>
                         <span>•</span>
                         <span className="font-mono">ID: {donation.id}</span>
-                        {(donation.caseId || donation.linkSplit?.[0]?.caseId) && (
+                        {(allocatedLinks.length > 0 ? resolveCaseId(allocatedLinks[0], allCampaigns, allLeads) : (donation.caseId || donation.linkSplit?.[0]?.caseId)) && (
                             <>
                                 <span>•</span>
-                                <span className="font-mono text-primary font-bold">Case ID: {donation.caseId || donation.linkSplit?.[0]?.caseId}</span>
+                                <span className="font-mono text-primary font-bold">Case ID: {(allocatedLinks.length > 0 ? resolveCaseId(allocatedLinks[0], allCampaigns, allLeads) : null) || donation.caseId || donation.linkSplit?.[0]?.caseId}</span>
                             </>
                         )}
                     </div>
                     
                     {/* Linked Cause / Initiative Badge with ID and Case ID */}
-                    {donation.linkSplit && donation.linkSplit.length > 0 ? (
+                    {allocatedLinks.length > 0 ? (
                         <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                            {donation.linkSplit.map((link, idx) => {
+                            {allocatedLinks.map((link, idx) => {
                                 const caseId = resolveCaseId(link, allCampaigns, allLeads);
+                                const linkTitle = resolveLinkName(link, allCampaigns, allLeads);
+                                const cleanId = String(link.linkId || '').replace(/^(campaign|lead)_/, '');
                                 return (
                                     <Badge key={idx} variant="outline" className="text-[10px] font-bold border-primary/15 bg-primary/[0.04] text-primary flex items-center gap-1 py-0.5 px-2 h-auto max-w-full">
                                         <FolderKanban className="h-3 w-3 text-primary opacity-60 shrink-0" />
-                                        <span className="truncate max-w-[110px]">{link.linkName}</span>
-                                        <span className="font-mono text-[10px] font-bold text-primary/70 shrink-0">(ID: {link.linkId})</span>
+                                        <span className="truncate max-w-[110px]">{linkTitle}</span>
                                         {caseId && <span className="font-mono text-[10px] font-bold text-primary/90 shrink-0">(Case ID: {caseId})</span>}
                                     </Badge>
                                 );
                             })}
+                            {unallocatedBalance > 0.01 && (
+                                <Badge variant="secondary" className="text-[10px] font-bold px-2 py-0.5 h-auto bg-amber-50 text-amber-800 border border-amber-200">
+                                    +₹{unallocatedBalance.toLocaleString('en-IN')} Pool
+                                </Badge>
+                            )}
                         </div>
                     ) : (
                         <div className="mt-1">
@@ -382,6 +404,19 @@ function DonationRow({ donation, index, isSelected, onToggle, handleEdit, handle
                         <DropdownMenuContent align="end" className="rounded-2xl border-primary/10 shadow-dropdown p-1.5 w-56">
                             <DropdownMenuItem onClick={() => router.push(`/donations/${donation.id}`)} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><Eye className="mr-3 h-4 w-4 opacity-40"/> Full Audit View</DropdownMenuItem>
                             {canUpdate && <DropdownMenuItem onClick={handleEdit} className="text-primary font-bold text-xs p-3 rounded-xl"><Edit className="mr-3 h-4 w-4 opacity-40"/> Modify Record</DropdownMenuItem>}
+                            {canUpdate && onDeallocateInitiative && allocatedLinks.map((link, idx) => {
+                                if (link.linkType !== 'campaign' && link.linkType !== 'lead') return null;
+                                const cleanId = String(link.linkId || '').replace(/^(campaign|lead)_/, '');
+                                return (
+                                    <DropdownMenuItem
+                                        key={`dealloc_${idx}`}
+                                        onClick={() => onDeallocateInitiative(donation.id, cleanId, link.linkType as 'campaign' | 'lead', link.linkName)}
+                                        className="text-amber-700 font-bold text-xs p-3 rounded-xl hover:bg-amber-50"
+                                    >
+                                        <Unlink className="mr-3 h-4 w-4 opacity-70" /> Deallocate ({link.linkName})
+                                    </DropdownMenuItem>
+                                );
+                            })}
                             {canDelete && (
                                 <>
                                     <DropdownMenuSeparator className="my-1.5 opacity-10" />
@@ -414,27 +449,33 @@ function DonationRow({ donation, index, isSelected, onToggle, handleEdit, handle
                                 <span>{donation.donorPhone}</span>
                                 <span>•</span>
                                 <span className="font-mono">ID: {donation.id}</span>
-                                {(donation.caseId || donation.linkSplit?.[0]?.caseId) && (
+                                {(allocatedLinks.length > 0 ? resolveCaseId(allocatedLinks[0], allCampaigns, allLeads) : (donation.caseId || donation.linkSplit?.[0]?.caseId)) && (
                                     <>
                                         <span>•</span>
-                                        <span className="font-mono text-primary font-bold">Case ID: {donation.caseId || donation.linkSplit?.[0]?.caseId}</span>
+                                        <span className="font-mono text-primary font-bold">Case ID: {(allocatedLinks.length > 0 ? resolveCaseId(allocatedLinks[0], allCampaigns, allLeads) : null) || donation.caseId || donation.linkSplit?.[0]?.caseId}</span>
                                     </>
                                 )}
                             </div>
                             {/* Mobile Linked Cause Badges */}
-                            {donation.linkSplit && donation.linkSplit.length > 0 ? (
+                            {allocatedLinks.length > 0 ? (
                                 <div className="flex flex-wrap gap-1 pt-1">
-                                    {donation.linkSplit.map((link, idx) => {
+                                    {allocatedLinks.map((link, idx) => {
                                         const caseId = resolveCaseId(link, allCampaigns, allLeads);
+                                        const linkTitle = resolveLinkName(link, allCampaigns, allLeads);
+                                        const cleanId = String(link.linkId || '').replace(/^(campaign|lead)_/, '');
                                         return (
                                             <Badge key={idx} variant="outline" className="text-[10px] font-bold border-primary/20 bg-primary/5 text-primary flex items-center gap-1.5 py-1 px-2.5 h-auto">
                                                 <FolderKanban className="h-3.5 w-3.5 text-primary opacity-70 shrink-0" />
-                                                <span>{link.linkName}</span>
-                                                <span className="font-mono text-[10px] font-bold text-primary/70">(ID: {link.linkId})</span>
+                                                <span>{linkTitle}</span>
                                                 {caseId && <span className="font-mono text-[10px] font-bold text-primary/90">(Case ID: {caseId})</span>}
                                             </Badge>
                                         );
                                     })}
+                                    {unallocatedBalance > 0.01 && (
+                                        <Badge variant="secondary" className="text-[10px] font-bold px-2.5 py-1 bg-amber-50 text-amber-800 border border-amber-200">
+                                            +₹{unallocatedBalance.toLocaleString('en-IN')} Pool
+                                        </Badge>
+                                    )}
                                 </div>
                             ) : (
                                 <div className="pt-1">
@@ -508,28 +549,54 @@ function DonationRow({ donation, index, isSelected, onToggle, handleEdit, handle
                                                     </TableRow>
                                                 </TableHeader>
                                                 <TableBody>
-                                                    {(donation.linkSplit || []).map(link => {
+                                                    {allocatedLinks.map((link, idx) => {
                                                         const caseId = resolveCaseId(link, allCampaigns, allLeads);
+                                                        const linkTitle = resolveLinkName(link, allCampaigns, allLeads);
+                                                        const cleanId = String(link.linkId || '').replace(/^(campaign|lead)_/, '');
                                                         return (
-                                                            <TableRow key={link.linkId} className="hover:bg-primary/[0.01] border-primary/5">
+                                                            <TableRow key={`${link.linkType}_${cleanId}_${idx}`} className="hover:bg-primary/[0.01] border-primary/5">
                                                                 <TableCell className="flex items-center gap-3 py-4 px-6">
                                                                     <div className="p-2 rounded-lg bg-primary/[0.03] text-primary">
                                                                         {link.linkType === 'campaign' ? <FolderKanban className="h-3.5 w-3.5" /> : <Lightbulb className="h-3.5 w-3.5" />}
                                                                     </div>
                                                                     <div className="flex flex-col">
-                                                                        <span className="text-sm font-bold text-primary tracking-tight truncate max-w-[200px]">{link.linkName}</span>
-                                                                        <div className="flex items-center gap-2 text-[11px] font-mono text-primary font-bold">
-                                                                            <span>ID: {link.linkId}</span>
-                                                                            {caseId && <span className="text-emerald-700">• Case ID: {caseId}</span>}
-                                                                        </div>
+                                                                        <span className="text-sm font-bold text-primary tracking-tight truncate max-w-[200px]">{linkTitle}</span>
+                                                                        {caseId && (
+                                                                            <div className="flex items-center gap-2 text-[11px] font-mono text-emerald-700 font-bold">
+                                                                                <span>Case ID: {caseId}</span>
+                                                                            </div>
+                                                                        )}
                                                                     </div>
                                                                 </TableCell>
-                                                                <TableCell className="text-right font-black font-mono text-primary py-4 px-6 text-sm">₹{link.amount.toFixed(2)}</TableCell>
+                                                                <TableCell className="text-right font-black font-mono text-primary py-4 px-6 text-sm">
+                                                                    <div className="flex items-center justify-end gap-2">
+                                                                        <span>₹{link.amount.toFixed(2)}</span>
+                                                                        {canUpdate && onDeallocateInitiative && (link.linkType === 'campaign' || link.linkType === 'lead') && (
+                                                                            <Button
+                                                                                type="button"
+                                                                                variant="ghost"
+                                                                                size="icon"
+                                                                                title={`Deallocate from ${linkTitle}`}
+                                                                                onClick={() => onDeallocateInitiative(donation.id, cleanId, link.linkType as 'campaign' | 'lead', linkTitle)}
+                                                                                className="h-7 w-7 text-amber-700 hover:bg-amber-50 rounded-lg"
+                                                                            >
+                                                                                <Unlink className="h-3.5 w-3.5" />
+                                                                            </Button>
+                                                                        )}
+                                                                    </div>
+                                                                </TableCell>
                                                             </TableRow>
                                                         );
                                                     })}
-                                                    {(donation.linkSplit?.length === 0 || !donation.linkSplit) && (
-                                                        <TableRow className="hover:bg-transparent"><TableCell colSpan={2} className="text-center text-muted-foreground py-10 italic text-sm font-bold opacity-40 tracking-widest">Unallocated General Pool</TableCell></TableRow>
+                                                    {unallocatedBalance > 0.01 && (
+                                                        <TableRow className="hover:bg-transparent border-primary/5 bg-amber-50/40">
+                                                            <TableCell className="py-3 px-6 text-xs font-bold text-amber-800 italic">
+                                                                {allocatedLinks.length === 0 ? 'Unallocated General Pool' : 'Remaining Unallocated Pool'}
+                                                            </TableCell>
+                                                            <TableCell className="text-right font-black font-mono text-amber-800 py-3 px-6 text-sm">
+                                                                ₹{unallocatedBalance.toFixed(2)}
+                                                            </TableCell>
+                                                        </TableRow>
                                                     )}
                                                 </TableBody>
                                             </Table>
@@ -576,6 +643,8 @@ function DonationListContent() {
   
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+  const [bulkLinkOpen, setBulkLinkOpen] = useState(false);
+  const [bulkLinkMode, setBulkLinkMode] = useState<'link' | 'unlink'>('link');
   
   const targetId = searchParams.get('id') || searchParams.get('highlight');
 
@@ -619,9 +688,9 @@ function DonationListContent() {
     }
 
     if (causeLinkFilter === 'Unlinked') {
-        items = items.filter(d => !d.linkSplit || d.linkSplit.length === 0 || d.linkSplit.every(l => l.linkId === 'unallocated'));
+        items = items.filter(d => isDonationFullyUnallocated(d));
     } else if (causeLinkFilter === 'Linked') {
-        items = items.filter(d => d.linkSplit && d.linkSplit.length > 0 && d.linkSplit.some(l => l.linkId !== 'unallocated'));
+        items = items.filter(d => !isDonationFullyUnallocated(d));
     }
 
     if (methodFilter.length > 0) items = items.filter(d => methodFilter.includes(d.donationType));
@@ -675,11 +744,12 @@ function DonationListContent() {
         });
     }
     return items;
-  }, [donations, searchTerm, statusFilter, identityFilter, causeLinkFilter, methodFilter, dateRange, sortConfig]);
+  }, [donations, searchTerm, statusFilter, identityFilter, causeLinkFilter, methodFilter, frequencyFilter, categoryFilter, dateRange, sortConfig]);
 
   const stats = useMemo(() => {
       const allData = donations || [];
-      const unlinkedCause = allData.filter(d => !d.linkSplit || d.linkSplit.length === 0 || d.linkSplit.every(l => l.linkId === 'unallocated'));
+      const linkedCause = allData.filter(d => !isDonationFullyUnallocated(d));
+      const unlinkedCause = allData.filter(d => isDonationFullyUnallocated(d));
       const unlinkedDonor = allData.filter(d => !d.donorId);
       
       return {
@@ -687,8 +757,10 @@ function DonationListContent() {
           verified: allData.filter(d => d.status === 'Verified').length,
           pending: allData.filter(d => d.status === 'Pending').length,
           unlinkedDonor: unlinkedDonor.length,
+          linkedCause: linkedCause.length,
+          linkedCauseAmount: allData.filter(d => d.status === 'Verified').reduce((sum, d) => sum + getDonationAllocatedAmount(d), 0),
           unlinkedCause: unlinkedCause.length,
-          unlinkedCauseAmount: unlinkedCause.filter(d => d.status === 'Verified').reduce((sum, d) => sum + (d.amount || 0), 0),
+          unlinkedCauseAmount: allData.filter(d => d.status === 'Verified').reduce((sum, d) => sum + getDonationUnallocatedAmount(d), 0),
           totalAmount: allData.filter(d => d.status === 'Verified').reduce((sum, d) => sum + d.amount, 0),
           pendingAmount: allData.filter(d => d.status === 'Pending').reduce((sum, d) => sum + d.amount, 0),
           online: allData.filter(d => d.donationType === 'Online Payment').length,
@@ -730,12 +802,27 @@ function DonationListContent() {
     return filteredAndSortedDonations.reduce((sum, d) => sum + (d.amount || 0), 0);
   }, [filteredAndSortedDonations]);
 
+  const filteredAllocatedPool = useMemo(() => {
+    return filteredAndSortedDonations.reduce((sum, d) => sum + getDonationAllocatedAmount(d), 0);
+  }, [filteredAndSortedDonations]);
+
+  const filteredUnallocatedPool = useMemo(() => {
+    return filteredAndSortedDonations.reduce((sum, d) => sum + getDonationUnallocatedAmount(d), 0);
+  }, [filteredAndSortedDonations]);
+
   const handleFormSubmit = async (data: DonationFormData) => {
     if (!firestore || !storage || !userProfile || !allCampaigns || !allLeads) return;
     setIsFormOpen(false);
     setIsSubmitting(true);
     try {
-        const result = await upsertDonationWithDonorAction(editingDonation?.id || null, data as any, { id: userProfile.id, name: userProfile.name });
+        const processedDonationData = await prepareDonationSubmissionWithUploads({
+            data,
+            existingDonationId: editingDonation?.id || null,
+            storage,
+            allCampaigns,
+            allLeads,
+        });
+        const result = await upsertDonationWithDonorAction(editingDonation?.id || null, processedDonationData as any, { id: userProfile.id, name: userProfile.name });
         if (result.success) toast({ title: "Record Finalized", description: result.message, variant: 'success' });
         else toast({ title: "Registry Error", description: result.message, variant: 'destructive' });
     } finally {
@@ -800,6 +887,58 @@ function DonationListContent() {
               toast({ title: "Mapping Failed", description: res.message, variant: "destructive" });
           }
       } finally { setIsBulkUpdating(false); setIsSubmitting(false); }
+  };
+
+  const handleBulkLinkConfirm = async (
+      initiativeContext?: { id: string; type: 'campaign' | 'lead'; name: string },
+      splitOptions?: { shouldSplit: boolean; fillAmount: number }
+  ) => {
+      if (selectedIds.length === 0) return;
+      setIsBulkUpdating(true);
+      setIsSubmitting(true);
+      try {
+          const res = await bulkLinkInitiativeAction(
+              selectedIds,
+              bulkLinkMode,
+              initiativeContext,
+              userProfile ? { id: userProfile.id, name: userProfile.name } : undefined,
+              splitOptions
+          );
+          if (res.success) {
+              toast({ title: bulkLinkMode === 'link' ? 'Allocation Complete' : 'Deallocation Complete', description: res.message, variant: 'success' });
+              setBulkLinkOpen(false);
+              setSelectedIds([]);
+          } else {
+              toast({ title: 'Operation Failed', description: res.message, variant: 'destructive' });
+          }
+      } finally {
+          setIsBulkUpdating(false);
+          setIsSubmitting(false);
+      }
+  };
+
+  const handleDeallocateInitiative = async (
+      donationId: string,
+      initiativeId: string,
+      initiativeType: 'campaign' | 'lead',
+      initiativeName: string
+  ) => {
+      setIsSubmitting(true);
+      try {
+          const res = await deallocateDonationFromInitiativeAction(
+              donationId,
+              initiativeId,
+              initiativeType,
+              userProfile ? { id: userProfile.id, name: userProfile.name } : undefined
+          );
+          if (res.success) {
+              toast({ title: 'Cause Deallocated', description: `${res.message} (${initiativeName})`, variant: 'success' });
+          } else {
+              toast({ title: 'Deallocation Failed', description: res.message, variant: 'destructive' });
+          }
+      } finally {
+          setIsSubmitting(false);
+      }
   };
 
   const toggleSelectAll = (checked: boolean | string) => {
@@ -878,7 +1017,7 @@ function DonationListContent() {
             </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6 animate-fade-in-up">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 sm:gap-5 animate-fade-in-up">
             <StatCard 
                 title="Total Volume" 
                 count={stats.total} 
@@ -907,13 +1046,22 @@ function DonationListContent() {
                 onClick={() => setStatusFilter(['Pending'])} 
             />
             <StatCard 
+                title="Linked Cause" 
+                count={stats.linkedCause} 
+                description={`₹${stats.linkedCauseAmount.toLocaleString('en-IN')} Allocated Funds`} 
+                icon={ShieldCheck} 
+                delay="225ms" 
+                colorClass={causeLinkFilter === 'Linked' ? "bg-emerald-500/[0.08] border-emerald-500/30 ring-2 ring-emerald-500/30" : "bg-emerald-500/[0.02] border-emerald-500/10"} 
+                onClick={() => { setCauseLinkFilter(causeLinkFilter === 'Linked' ? 'All' : 'Linked'); setCurrentPage(1); }} 
+            />
+            <StatCard 
                 title="Unlinked Cause" 
                 count={stats.unlinkedCause} 
                 description={`₹${stats.unlinkedCauseAmount.toLocaleString('en-IN')} Unallocated Pool`} 
                 icon={FolderKanban} 
                 delay="250ms" 
-                colorClass={stats.unlinkedCause > 0 ? "bg-amber-500/[0.05] border-amber-500/20 ring-2 ring-amber-400/20" : ""} 
-                onClick={() => setCauseLinkFilter(causeLinkFilter === 'Unlinked' ? 'All' : 'Unlinked')} 
+                colorClass={causeLinkFilter === 'Unlinked' ? "bg-amber-500/[0.12] border-amber-500/40 ring-2 ring-amber-500/30" : (stats.unlinkedCause > 0 ? "bg-amber-500/[0.05] border-amber-500/20 ring-2 ring-amber-400/20" : "")} 
+                onClick={() => { setCauseLinkFilter(causeLinkFilter === 'Unlinked' ? 'All' : 'Unlinked'); setCurrentPage(1); }} 
             />
             <StatCard 
                 title="Identity Gap" 
@@ -946,6 +1094,26 @@ function DonationListContent() {
             </div>
         )}
 
+        {/* Active Linked Cause Filter Alert Banner */}
+        {causeLinkFilter === 'Linked' && (
+            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between text-emerald-900 text-xs shadow-sm animate-fade-in-up">
+                <div className="flex items-center gap-3">
+                    <ShieldCheck className="h-5 w-5 text-emerald-600 shrink-0" />
+                    <div>
+                        <p className="font-extrabold text-emerald-900">
+                            🔗 Linked Donations Board: Showing {filteredAndSortedDonations.length} Linked Donations (Allocated: ₹{filteredAllocatedPool.toLocaleString('en-IN')})
+                        </p>
+                        <p className="text-emerald-700 text-[11px]">
+                            Donations currently allocated to active or historical campaigns/appeals. Select rows or open any row to deallocate back to the pool.
+                        </p>
+                    </div>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => setCauseLinkFilter('All')} className="h-8 rounded-xl font-bold border-emerald-300 text-emerald-900 hover:bg-emerald-100 text-xs shrink-0">
+                    Show All Donations
+                </Button>
+            </div>
+        )}
+
         {/* Active Unlinked Cause Filter Alert Banner */}
         {causeLinkFilter === 'Unlinked' && (
             <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-center justify-between text-amber-900 text-xs shadow-sm animate-fade-in-up">
@@ -953,7 +1121,7 @@ function DonationListContent() {
                     <FolderKanban className="h-5 w-5 text-amber-600 shrink-0" />
                     <div>
                         <p className="font-extrabold text-amber-900">
-                            📂 Filtered by Unlinked Cause: Showing {filteredAndSortedDonations.length} Unallocated Donations (Total: ₹{filteredTotalAmount.toLocaleString('en-IN')})
+                            📂 Unlinked Donations Board: Showing {filteredAndSortedDonations.length} Unallocated Donations (Unallocated Pool: ₹{filteredUnallocatedPool.toLocaleString('en-IN')})
                         </p>
                         <p className="text-amber-700 text-[11px]">
                             These donations belong to the unallocated general pool and can be assigned to campaigns/leads.
@@ -1029,6 +1197,16 @@ function DonationListContent() {
                         <MultiSelectFilter title="Category" options={donationCategories} selected={categoryFilter} onChange={setCategoryFilter} />
                         <MultiSelectFilter title="Method" options={['Online Payment', 'Cash', 'Check', 'Other']} selected={methodFilter} onChange={setMethodFilter} />
                         <MultiSelectFilter title="Identity" options={['Linked', 'Unlinked']} selected={identityFilter} onChange={setIdentityFilter} />
+                        <Select value={causeLinkFilter} onValueChange={(v: 'All' | 'Linked' | 'Unlinked') => { setCauseLinkFilter(v); setCurrentPage(1); }}>
+                            <SelectTrigger className="w-[155px] h-11 text-xs border-primary/10 text-primary font-bold rounded-2xl bg-white shadow-sm shrink-0">
+                                <SelectValue placeholder="Cause Board" />
+                            </SelectTrigger>
+                            <SelectContent className="rounded-2xl border-primary/10 shadow-dropdown">
+                                <SelectItem value="All" className="font-bold text-xs">All Causes</SelectItem>
+                                <SelectItem value="Linked" className="font-bold text-xs text-emerald-700">Linked Donations</SelectItem>
+                                <SelectItem value="Unlinked" className="font-bold text-xs text-amber-700">Unlinked Pool</SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
                     <ScrollBar orientation="horizontal" className="h-1.5" />
                 </ScrollArea>
@@ -1043,7 +1221,7 @@ function DonationListContent() {
                                 <span className="text-xs font-black tracking-tight text-primary">Batch Financial Operations</span>
                             </div>
                             
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-3 flex-wrap">
                                 <Button 
                                     variant="secondary" 
                                     size="sm" 
@@ -1052,6 +1230,26 @@ function DonationListContent() {
                                     disabled={isBulkUpdating}
                                 >
                                     <RefreshCw className={cn("mr-2 h-3.5 w-3.5", isBulkUpdating && "animate-spin")} /> Auto-Map Profiles
+                                </Button>
+
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => { setBulkLinkMode('link'); setBulkLinkOpen(true); }}
+                                    className="bg-white/80 hover:bg-white text-primary font-black h-10 text-[10px] px-5 rounded-xl tracking-widest shadow-sm"
+                                    disabled={isBulkUpdating}
+                                >
+                                    <FolderKanban className="mr-2 h-3.5 w-3.5" /> Allocate to Cause
+                                </Button>
+
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => { setBulkLinkMode('unlink'); setBulkLinkOpen(true); }}
+                                    className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-black h-10 text-[10px] px-5 rounded-xl tracking-widest shadow-sm"
+                                    disabled={isBulkUpdating}
+                                >
+                                    <Unlink className="mr-2 h-3.5 w-3.5" /> Deallocate / Unlink
                                 </Button>
                                 
                                 <DropdownMenu>
@@ -1126,6 +1324,9 @@ function DonationListContent() {
                                         handleDeleteClick={() => { setDonationToDelete(d.id); setIsDeleteDialogOpen(true); }} 
                                         handleViewImage={(url) => { setImageToView(url); setZoom(1); setRotation(0); setIsImageViewerOpen(true); }}
                                         isTarget={d.id === targetId}
+                                        allCampaigns={allCampaigns || []}
+                                        allLeads={allLeads || []}
+                                        onDeallocateInitiative={handleDeallocateInitiative}
                                     />
                                 ))}
                                 <div className={cn("bg-primary/[0.03] border-t border-primary/5 py-6 px-10", donationGridClass)}>
@@ -1204,6 +1405,18 @@ function DonationListContent() {
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>
+
+        <BulkLinkInitiativeDialog
+            open={bulkLinkOpen}
+            onOpenChange={setBulkLinkOpen}
+            mode={bulkLinkMode}
+            selectedDonations={(donations || []).filter(d => selectedIds.includes(d.id))}
+            allDonations={donations || []}
+            campaigns={allCampaigns || []}
+            leads={allLeads || []}
+            onConfirm={handleBulkLinkConfirm}
+            isSubmitting={isBulkUpdating}
+        />
 
         {isImageViewerOpen && (
             <Dialog open={isImageViewerOpen} onOpenChange={setIsImageViewerOpen}>

@@ -65,7 +65,10 @@ export async function registerPortalUserAction(data: {
         // 5. Telegram Registration Alert (Non-blocking)
         try {
             const { sendTelegramAction } = await import('@/app/messages/actions');
-            const welcomeMessage = `👋 *Welcome to the ${role} Portal!*\n\nHello ${name},\n\nYour account has been successfully registered. You can now access your dashboard using your mobile number and password.\n\n*Next Steps:*\n1. Log in at: ${process.env.NEXT_PUBLIC_BASE_URL || ''}/portal-login\n2. Complete your profile details.\n3. Link your Telegram account if not already done to receive secure OTPs.\n\nJazakallah Khair!`;
+            const { resolveServerBaseUrl } = await import('@/lib/app-url');
+            const resourceSnap = await adminDb.collection('settings').doc('resources').get();
+            const baseUrl = await resolveServerBaseUrl(resourceSnap.data()?.baseUrl);
+            const welcomeMessage = `👋 *Welcome to the ${role} Portal!*\n\nHello ${name},\n\nYour account has been successfully registered. You can now access your dashboard using your mobile number and password.\n\n*Next Steps:*\n1. Log in at: ${baseUrl}/portal-login\n2. Complete your profile details.\n3. Link your Telegram account if not already done to receive secure OTPs.\n\nJazakallah Khair!`;
             
             // We need a chatId to send. If the user provided one during registration (not currently in schema) 
             // but usually they link it later. If they are registering, they might not have it yet.

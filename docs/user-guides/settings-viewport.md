@@ -1,7 +1,7 @@
 # 📘 User Guide: /settings/viewport
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 10/10/2026, 3:35:54 am
+**Last Updated:** 6/12/2026, 5:14:13 am
 **Internal Route:** `/settings/viewport`
 
 ---
@@ -37,9 +37,6 @@ The following fields are mapped within this interface:
 - **Primary Action**: Interactive button to initiate primary action operation.
 - **Secondary**: Interactive button to initiate secondary operation.
 - **Cancel**: Interactive button to initiate cancel operation (Triggers handleCancel).
-- **setPendingTheme('light')}> Light Mode**: Interactive button to initiate setpendingtheme('light')}> light mode operation (Triggers () => setPendingTheme('light')).
-- **setPendingTheme('dark')}> Dark Mode**: Interactive button to initiate setpendingtheme('dark')}> dark mode operation (Triggers () => setPendingTheme('dark')).
-- **setPendingTheme('system')}> System Default**: Interactive button to initiate setpendingtheme('system')}> system default operation (Triggers () => setPendingTheme('system')).
 - **handleCancel**: Internal logic handler for Cancel workflow.
 - **handleSave**: Internal logic handler for Save workflow.
 

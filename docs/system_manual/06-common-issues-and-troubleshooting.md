@@ -51,6 +51,14 @@ This error appears in the browser console when Firestore or Storage security rul
 -   **Cause**: Issues with your `GEMINI_API_KEY` or Google Cloud project settings.
 -   **Solution**: Refer to the troubleshooting section in the [Genkit AI Flows guide](./05-genkit-ai-flows.md#troubleshooting-ai-errors) for detailed steps on how to fix API key and enablement issues.
 
+## Custom Domain Shows `404 Site Not Found` (`x-fh-requested-host`)
+
+-   **Symptom**: The default App Hosting URL (`https://studio--docuextract-q8vaa.us-central1.hosted.app`) returns `200 OK`, while `https://baitulmalsamajiksanstha-solapur.org` returns `404 Site Not Found` with header `vary: x-fh-requested-host`.
+-   **Cause**: Even with `A 35.219.200.2` and `fah-claim` TXT records in DNS and a minted SSL certificate, Firebase's edge falls back to classic Firebase Hosting when the domain isn't actively routed to the App Hosting backend (`studio`) or conflicts with an un-deployed classic Hosting site (`docuextract-q8vaa.web.app`).
+-   **Solution**:
+    1. Open **Firebase Console -> Build -> Hosting** and remove the custom domain from classic Hosting if listed there.
+    2. Open **Firebase Console -> Build -> App Hosting -> Backend `studio` -> Settings -> Domains** and verify both the apex domain (`baitulmalsamajiksanstha-solapur.org`) and `www.baitulmalsamajiksanstha-solapur.org` show **Connected / Active** with matching DNS `A` / `CNAME` / `TXT` records.
+
 ## General Debugging Steps
 
 1.  **Check Server Logs**: The terminal where you ran `npm run dev` contains valuable server-side logs and error messages.

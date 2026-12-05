@@ -3,7 +3,10 @@
 import { getAdminServices } from '@/lib/firebase-admin-sdk';
 import { FieldValue } from 'firebase-admin/firestore';
 import { revalidatePath } from 'next/cache';
-import { bulkRecalculateInitiativeTotalsAction } from '../../donations/actions';
+import { bulkRecalculateInitiativeTotalsAction, syncInitiativeCollectedTotals } from '../../donations/actions';
+import { donationCategories } from '@/lib/modules';
+import { computeInitiativeCollectedBreakdown, isDonationFullyUnallocated } from '@/lib/utils';
+import { formatDateToDDMMYYYY, isValidUseCaseId } from '@/lib/use-case-id';
 
 const ADMIN_SDK_ERROR_MESSAGE = 'Operational Failure: Administrative Services Unavailable.';
 
@@ -129,7 +132,54 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
                     canAutoFix: true
                 });
             }
+
+            // Stale legacy links on fully unallocated donations
+            if (isDonationFullyUnallocated(d) && (d.campaignId || d.leadId || d.caseId)) {
+                if (d.campaignId) {
+                    issues.push({
+                        id: `donations_${doc.id}_stale_campaignId`,
+                        collection: 'donations', docId: doc.id,
+                        field: 'campaignId', module: 'Donations',
+                        severity: 'warning',
+                        issueType: 'orphaned_link',
+                        currentValue: d.campaignId,
+                        suggestedValue: '__DELETE__',
+                        description: `Unallocated donation retains stale legacy campaignId="${d.campaignId}".`,
+                        canAutoFix: true
+                    });
+                }
+                if (d.leadId) {
+                    issues.push({
+                        id: `donations_${doc.id}_stale_leadId`,
+                        collection: 'donations', docId: doc.id,
+                        field: 'leadId', module: 'Donations',
+                        severity: 'warning',
+                        issueType: 'orphaned_link',
+                        currentValue: d.leadId,
+                        suggestedValue: '__DELETE__',
+                        description: `Unallocated donation retains stale legacy leadId="${d.leadId}".`,
+                        canAutoFix: true
+                    });
+                }
+                if (d.caseId) {
+                    issues.push({
+                        id: `donations_${doc.id}_stale_caseId`,
+                        collection: 'donations', docId: doc.id,
+                        field: 'caseId', module: 'Donations',
+                        severity: 'warning',
+                        issueType: 'orphaned_link',
+                        currentValue: d.caseId,
+                        suggestedValue: '__DELETE__',
+                        description: `Unallocated donation retains stale legacy caseId="${d.caseId}".`,
+                        canAutoFix: true
+                    });
+                }
+            }
         });
+
+        const verifiedDonations = donationsSnap.docs
+            .map((doc: any) => ({ id: doc.id, ...doc.data() }))
+            .filter((d: any) => d.status === 'Verified');
 
         // ============================================================
         // 2. CAMPAIGNS scan
@@ -137,7 +187,7 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
         const campaignsSnap = await adminDb.collection('campaigns').get();
         scannedCounts['campaigns'] = campaignsSnap.size;
 
-        campaignsSnap.docs.forEach((doc: any) => {
+        for (const doc of campaignsSnap.docs) {
             const d = doc.data();
 
             // collectedAmount missing
@@ -153,6 +203,32 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
                     description: `Campaign missing collectedAmount. Financial progress bars will show 0% incorrectly.`,
                     canAutoFix: true
                 });
+            } else {
+                const benSnap = await adminDb.collection(`campaigns/${doc.id}/beneficiaries`).get();
+                const zakatAllocatedSum = benSnap.docs.reduce((sum: number, bDoc: any) => {
+                    const bData = bDoc.data();
+                    return sum + (bData.isEligibleForZakat ? (Number(bData.zakatAllocation) || 0) : 0);
+                }, 0);
+                const breakdown = computeInitiativeCollectedBreakdown(
+                    verifiedDonations,
+                    { id: doc.id, caseId: d.caseId, allowedDonationTypes: d.allowedDonationTypes },
+                    'campaign',
+                    donationCategories,
+                    zakatAllocatedSum
+                );
+                if (Math.abs((Number(d.collectedAmount) || 0) - breakdown.netGoalCollected) > 0.01) {
+                    issues.push({
+                        id: `campaigns_${doc.id}_collectedAmount_drift`,
+                        collection: 'campaigns', docId: doc.id,
+                        field: 'collectedAmount', module: 'Campaigns',
+                        severity: 'warning',
+                        issueType: 'calculation_drift',
+                        currentValue: Number(d.collectedAmount) || 0,
+                        suggestedValue: breakdown.netGoalCollected,
+                        description: `Campaign "${d.name || doc.id}" stored collectedAmount (₹${(Number(d.collectedAmount) || 0).toLocaleString('en-IN')}) drifts from reconciled verified total (₹${breakdown.netGoalCollected.toLocaleString('en-IN')}).`,
+                        canAutoFix: true
+                    });
+                }
             }
 
             // authenticityStatus missing
@@ -215,7 +291,7 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
                     canAutoFix: true
                 });
             }
-        });
+        }
 
         // ============================================================
         // 3. LEADS scan
@@ -223,7 +299,7 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
         const leadsSnap = await adminDb.collection('leads').get();
         scannedCounts['leads'] = leadsSnap.size;
 
-        leadsSnap.docs.forEach((doc: any) => {
+        for (const doc of leadsSnap.docs) {
             const d = doc.data();
 
             // collectedAmount missing
@@ -239,6 +315,32 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
                     description: `Lead missing collectedAmount. Financial progress bars will show 0% incorrectly.`,
                     canAutoFix: true
                 });
+            } else {
+                const benSnap = await adminDb.collection(`leads/${doc.id}/beneficiaries`).get();
+                const zakatAllocatedSum = benSnap.docs.reduce((sum: number, bDoc: any) => {
+                    const bData = bDoc.data();
+                    return sum + (bData.isEligibleForZakat ? (Number(bData.zakatAllocation) || 0) : 0);
+                }, 0);
+                const breakdown = computeInitiativeCollectedBreakdown(
+                    verifiedDonations,
+                    { id: doc.id, caseId: d.caseId, allowedDonationTypes: d.allowedDonationTypes },
+                    'lead',
+                    donationCategories,
+                    zakatAllocatedSum
+                );
+                if (Math.abs((Number(d.collectedAmount) || 0) - breakdown.netGoalCollected) > 0.01) {
+                    issues.push({
+                        id: `leads_${doc.id}_collectedAmount_drift`,
+                        collection: 'leads', docId: doc.id,
+                        field: 'collectedAmount', module: 'Leads',
+                        severity: 'warning',
+                        issueType: 'calculation_drift',
+                        currentValue: Number(d.collectedAmount) || 0,
+                        suggestedValue: breakdown.netGoalCollected,
+                        description: `Lead "${d.name || doc.id}" stored collectedAmount (₹${(Number(d.collectedAmount) || 0).toLocaleString('en-IN')}) drifts from reconciled verified total (₹${breakdown.netGoalCollected.toLocaleString('en-IN')}).`,
+                        canAutoFix: true
+                    });
+                }
             }
 
             // requiredAmount missing for "Completed" leads
@@ -298,6 +400,58 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
                     suggestedValue: [],
                     description: `Lead missing itemCategories array.`,
                     canAutoFix: true
+                });
+            }
+        }
+
+        // Cross-collection Case ID uniqueness & format validation
+        const seenCaseIds: Record<string, { collection: 'campaigns' | 'leads'; docId: string; name: string }[]> = {};
+        const registerCaseId = (coll: 'campaigns' | 'leads', docId: string, d: any) => {
+            const rawCaseId = typeof d?.caseId === 'string' ? d.caseId.trim() : '';
+            const modLabel = coll === 'campaigns' ? 'Campaigns' : 'Leads';
+            if (!rawCaseId || !isValidUseCaseId(rawCaseId)) {
+                issues.push({
+                    id: `${coll}_${docId}_caseId_invalid`,
+                    collection: coll,
+                    docId,
+                    field: 'caseId',
+                    module: modLabel,
+                    severity: 'warning',
+                    issueType: rawCaseId ? 'wrong_value' : 'missing_field',
+                    currentValue: rawCaseId || null,
+                    suggestedValue: formatDateToDDMMYYYY(d.startDate || d.createdAt?.toDate?.()),
+                    description: `${coll === 'campaigns' ? 'Campaign' : 'Lead'} "${d.name || docId}" has ${rawCaseId ? `invalid Case ID "${rawCaseId}"` : 'missing Case ID'}. Run Case ID Migration or assign a valid DDMMYYYYXX Case ID.`,
+                    canAutoFix: false,
+                });
+                return;
+            }
+            if (!seenCaseIds[rawCaseId]) seenCaseIds[rawCaseId] = [];
+            seenCaseIds[rawCaseId].push({ collection: coll, docId, name: d.name || docId });
+        };
+
+        campaignsSnap.docs.forEach((doc: any) => registerCaseId('campaigns', doc.id, doc.data()));
+        leadsSnap.docs.forEach((doc: any) => registerCaseId('leads', doc.id, doc.data()));
+
+        Object.entries(seenCaseIds).forEach(([caseIdVal, holders]) => {
+            if (holders.length > 1) {
+                holders.forEach((holder) => {
+                    const others = holders
+                        .filter((h) => !(h.collection === holder.collection && h.docId === holder.docId))
+                        .map((h) => `${h.collection === 'campaigns' ? 'Campaign' : 'Lead'} "${h.name}"`)
+                        .join(', ');
+                    issues.push({
+                        id: `${holder.collection}_${holder.docId}_caseId_duplicate`,
+                        collection: holder.collection,
+                        docId: holder.docId,
+                        field: 'caseId',
+                        module: holder.collection === 'campaigns' ? 'Campaigns' : 'Leads',
+                        severity: 'critical',
+                        issueType: 'wrong_value',
+                        currentValue: caseIdVal,
+                        suggestedValue: 'Run Case ID Migration or assign a unique Case ID',
+                        description: `Duplicate Case ID "${caseIdVal}" is shared with ${others}. Donation links can go out of sync until resolved.`,
+                        canAutoFix: false,
+                    });
                 });
             }
         });
@@ -519,7 +673,9 @@ export async function fixDataIssuesAction(
                 // Whole document — use set with suggested object
                 Object.assign(groupedUpdates[key].updates, issue.suggestedValue);
             } else {
-                groupedUpdates[key].updates[issue.field] = issue.suggestedValue;
+                groupedUpdates[key].updates[issue.field] = issue.suggestedValue === '__DELETE__'
+                    ? FieldValue.delete()
+                    : issue.suggestedValue;
             }
         }
 
@@ -546,11 +702,15 @@ export async function fixDataIssuesAction(
 
         // Revalidate all affected paths
         revalidatePath('/donations');
-        revalidatePath('/campaigns');
+        revalidatePath('/donations/summary');
+        revalidatePath('/campaign-members');
         revalidatePath('/leads-members');
+        revalidatePath('/campaign-public');
+        revalidatePath('/leads-public');
         revalidatePath('/beneficiaries');
         revalidatePath('/donors');
         revalidatePath('/dashboard');
+        revalidatePath('/analytics');
         revalidatePath('/settings', 'layout');
 
         return { success: true, message: `Successfully fixed ${fixedCount} records.`, fixedCount };
@@ -646,117 +806,251 @@ export async function migrateUseCaseIdsAction(): Promise<{
         let migratedLeads = 0;
         let updatedDonations = 0;
 
-        const processCollection = async (collName: 'campaigns' | 'leads') => {
-            const snap = await adminDb.collection(collName).get();
-            const docs: any[] = [];
-            snap.forEach((doc: any) => docs.push({ id: doc.id, ref: doc.ref, ...doc.data() }));
+        const [campSnap, leadSnap, donSnap] = await Promise.all([
+            adminDb.collection('campaigns').get(),
+            adminDb.collection('leads').get(),
+            adminDb.collection('donations').get(),
+        ]);
 
-            // Sort by creation date / start date
-            docs.sort((a, b) => {
-                const dateA = a.createdAt?.toDate?.() || new Date(a.startDate || Date.now());
-                const dateB = b.createdAt?.toDate?.() || new Date(b.startDate || Date.now());
-                return dateA.getTime() - dateB.getTime();
+        type InitiativeEntry = {
+            collName: 'campaigns' | 'leads';
+            type: 'campaign' | 'lead';
+            id: string;
+            ref: any;
+            name: string;
+            oldCaseId: string;
+            targetCaseId: string;
+            dateKey: string;
+            sortTime: number;
+        };
+
+        const allEntries: InitiativeEntry[] = [];
+        const addEntries = (snap: any, collName: 'campaigns' | 'leads') => {
+            snap.forEach((doc: any) => {
+                const data = doc.data() || {};
+                const rawDate = data.createdAt?.toDate?.() || (data.startDate ? new Date(data.startDate) : new Date());
+                const dateKey = formatDateToDDMMYYYY(data.startDate || rawDate);
+                const sortTime = data.createdAt?.toDate?.()?.getTime?.() || new Date(data.startDate || 0).getTime() || 0;
+                allEntries.push({
+                    collName,
+                    type: collName === 'campaigns' ? 'campaign' : 'lead',
+                    id: doc.id,
+                    ref: doc.ref,
+                    name: typeof data.name === 'string' ? data.name : '',
+                    oldCaseId: typeof data.caseId === 'string' ? data.caseId.trim() : '',
+                    targetCaseId: '',
+                    dateKey,
+                    sortTime,
+                });
             });
+        };
 
-            // Group by DDMMYYYY
-            const dateGroups: Record<string, any[]> = {};
-            for (const item of docs) {
-                const rawDate = item.createdAt?.toDate?.() || new Date(item.startDate || Date.now());
-                const day = String(rawDate.getDate()).padStart(2, '0');
-                const month = String(rawDate.getMonth() + 1).padStart(2, '0');
-                const year = rawDate.getFullYear();
-                const key = `${day}${month}${year}`;
+        addEntries(campSnap, 'campaigns');
+        addEntries(leadSnap, 'leads');
+        allEntries.sort((a, b) => a.sortTime - b.sortTime);
 
-                if (!dateGroups[key]) dateGroups[key] = [];
-                dateGroups[key].push(item);
-            }
+        const usedCaseIds = new Set<string>();
+        const dateMaxSeq: Record<string, number> = {};
 
-            // Assign sequential DDMMYYYYXX
-            for (const [dateKey, groupItems] of Object.entries(dateGroups)) {
-                let seq = 1;
-                for (const item of groupItems) {
-                    const seqStr = String(seq).padStart(2, '0');
-                    const generatedId = `${dateKey}${seqStr}`;
-                    seq++;
-
-                    const effectiveCaseId = item.caseId || generatedId;
-                    let initiativeUpdated = false;
-                    const batch = adminDb.batch();
-
-                    // Update initiative if caseId is missing or wrong format
-                    if (item.caseId !== generatedId) {
-                        batch.update(item.ref, {
-                            caseId: generatedId,
-                            updatedAt: FieldValue.serverTimestamp(),
-                        });
-                        initiativeUpdated = true;
-                        if (collName === 'campaigns') migratedCampaigns++;
-                        else migratedLeads++;
-                    }
-
-                    // Cascade / sync to all donations linking this item
-                    const donSnap = await adminDb.collection('donations').get();
-                    let donationBatchCount = 0;
-
-                    donSnap.forEach((dDoc: any) => {
-                        const dData = dDoc.data();
-                        let isAffected = false;
-                        let updatedLinkSplit = dData.linkSplit;
-
-                        const isDirectMatch = dData.campaignId === item.id || 
-                                              dData.leadId === item.id || 
-                                              (item.caseId && (dData.campaignId === item.caseId || dData.leadId === item.caseId));
-
-                        if (Array.isArray(dData.linkSplit)) {
-                            updatedLinkSplit = dData.linkSplit.map((l: any) => {
-                                if (
-                                    l.linkId === item.id ||
-                                    (item.caseId && (l.linkId === item.caseId || l.caseId === item.caseId)) ||
-                                    l.linkId === `${collName.slice(0, -1)}_${item.id}`
-                                ) {
-                                    if (l.caseId !== (initiativeUpdated ? generatedId : effectiveCaseId)) {
-                                        isAffected = true;
-                                    }
-                                    return { ...l, caseId: initiativeUpdated ? generatedId : effectiveCaseId };
-                                }
-                                return l;
-                            });
-                        }
-
-                        if (isDirectMatch && dData.caseId !== (initiativeUpdated ? generatedId : effectiveCaseId)) {
-                            isAffected = true;
-                        }
-
-                        if (isAffected) {
-                            const donUpdates: any = {
-                                linkSplit: updatedLinkSplit,
-                                caseId: initiativeUpdated ? generatedId : effectiveCaseId,
-                                updatedAt: FieldValue.serverTimestamp(),
-                            };
-                            batch.update(dDoc.ref, donUpdates);
-                            updatedDonations++;
-                            donationBatchCount++;
-                        }
-                    });
-
-                    if (initiativeUpdated || donationBatchCount > 0) {
-                        await batch.commit();
+        const recordSeqUsage = (dateKey: string, caseId: string) => {
+            if (caseId.startsWith(dateKey)) {
+                const suffix = caseId.slice(dateKey.length);
+                if (/^\d+$/.test(suffix)) {
+                    const num = parseInt(suffix, 10);
+                    if (!isNaN(num) && num > (dateMaxSeq[dateKey] || 0)) {
+                        dateMaxSeq[dateKey] = num;
                     }
                 }
             }
         };
 
-        await processCollection('campaigns');
-        await processCollection('leads');
+        // Pass 1: preserve already valid & globally unique Case IDs
+        for (const entry of allEntries) {
+            if (isValidUseCaseId(entry.oldCaseId) && !usedCaseIds.has(entry.oldCaseId)) {
+                entry.targetCaseId = entry.oldCaseId;
+                usedCaseIds.add(entry.oldCaseId);
+                recordSeqUsage(entry.dateKey, entry.oldCaseId);
+            }
+        }
+
+        // Pass 2: assign sequential globally unique DDMMYYYYXX for missing, invalid, or colliding Case IDs
+        const initWrites: { ref: any; data: Record<string, any> }[] = [];
+        for (const entry of allEntries) {
+            if (!entry.targetCaseId) {
+                let seq = (dateMaxSeq[entry.dateKey] || 0) + 1;
+                let candidate = `${entry.dateKey}${String(seq).padStart(2, '0')}`;
+                while (usedCaseIds.has(candidate)) {
+                    seq += 1;
+                    candidate = `${entry.dateKey}${String(seq).padStart(2, '0')}`;
+                }
+                dateMaxSeq[entry.dateKey] = seq;
+                usedCaseIds.add(candidate);
+                entry.targetCaseId = candidate;
+            }
+
+            if (entry.oldCaseId !== entry.targetCaseId) {
+                initWrites.push({
+                    ref: entry.ref,
+                    data: {
+                        caseId: entry.targetCaseId,
+                        updatedAt: FieldValue.serverTimestamp(),
+                    },
+                });
+                if (entry.collName === 'campaigns') migratedCampaigns++;
+                else migratedLeads++;
+            }
+        }
+
+        const CHUNK_SIZE = 400;
+        for (let i = 0; i < initWrites.length; i += CHUNK_SIZE) {
+            const batch = adminDb.batch();
+            initWrites.slice(i, i + CHUNK_SIZE).forEach((w) => batch.update(w.ref, w.data));
+            await batch.commit();
+        }
+
+        // Lookup maps scoped by (type, docId) so colliding oldCaseIds never cross-contaminate
+        const byTypedDocId = new Map<string, InitiativeEntry>();
+        const uniqueByOldCaseId = new Map<string, InitiativeEntry>();
+        const duplicateOldCaseIds = new Set<string>();
+        allEntries.forEach((e) => {
+            byTypedDocId.set(`${e.type}:${e.id}`, e);
+            if (e.oldCaseId) {
+                if (uniqueByOldCaseId.has(e.oldCaseId)) {
+                    duplicateOldCaseIds.add(e.oldCaseId);
+                } else {
+                    uniqueByOldCaseId.set(e.oldCaseId, e);
+                }
+            }
+        });
+        duplicateOldCaseIds.forEach((dup) => uniqueByOldCaseId.delete(dup));
+
+        // Sync donation links against canonical Case IDs and docIds
+        const donationWrites: { ref: any; data: Record<string, any> }[] = [];
+        donSnap.forEach((dDoc: any) => {
+            const dData = dDoc.data();
+            let isAffected = false;
+            let resolvedTopCaseId = dData.caseId;
+            let updatedDirectCampaignId = dData.campaignId;
+            let updatedDirectLeadId = dData.leadId;
+
+            if (dData.campaignId) {
+                const raw = String(dData.campaignId).trim();
+                const matched = byTypedDocId.get(`campaign:${raw}`) ||
+                    allEntries.find((e) => e.type === 'campaign' && e.oldCaseId === raw);
+                if (matched) {
+                    if (updatedDirectCampaignId !== matched.id) {
+                        updatedDirectCampaignId = matched.id;
+                        isAffected = true;
+                    }
+                    if (resolvedTopCaseId !== matched.targetCaseId) {
+                        resolvedTopCaseId = matched.targetCaseId;
+                        isAffected = true;
+                    }
+                }
+            }
+            if (dData.leadId) {
+                const raw = String(dData.leadId).trim();
+                const matched = byTypedDocId.get(`lead:${raw}`) ||
+                    allEntries.find((e) => e.type === 'lead' && e.oldCaseId === raw);
+                if (matched) {
+                    if (updatedDirectLeadId !== matched.id) {
+                        updatedDirectLeadId = matched.id;
+                        isAffected = true;
+                    }
+                    if (resolvedTopCaseId !== matched.targetCaseId) {
+                        resolvedTopCaseId = matched.targetCaseId;
+                        isAffected = true;
+                    }
+                }
+            }
+
+            let updatedLinkSplit = dData.linkSplit;
+            if (Array.isArray(dData.linkSplit)) {
+                updatedLinkSplit = dData.linkSplit.map((l: any) => {
+                    if (!l || l.linkType === 'general' || l.linkId === 'unallocated' || l.linkId === 'general') {
+                        return l;
+                    }
+                    const rawId = String(l.linkId || '').trim();
+                    const strippedId = rawId.replace(/^(campaign|lead)_/, '');
+                    const rawCase = String(l.caseId || '').trim();
+                    const lType = l.linkType;
+
+                    let matched: InitiativeEntry | undefined;
+                    if (lType === 'campaign' || lType === 'lead') {
+                        matched = byTypedDocId.get(`${lType}:${strippedId}`) ||
+                            allEntries.find((e) => e.type === lType && (e.oldCaseId === strippedId || (rawCase && !strippedId && e.oldCaseId === rawCase)));
+                    } else {
+                        matched = byTypedDocId.get(`campaign:${strippedId}`) ||
+                            byTypedDocId.get(`lead:${strippedId}`) ||
+                            (strippedId ? uniqueByOldCaseId.get(strippedId) : undefined) ||
+                            (rawCase ? uniqueByOldCaseId.get(rawCase) : undefined);
+                    }
+
+                    if (!matched) return l;
+
+                    const needsUpdate =
+                        l.linkId !== matched.id ||
+                        l.caseId !== matched.targetCaseId ||
+                        (matched.name && l.linkName !== matched.name) ||
+                        !l.linkType;
+
+                    if (needsUpdate) {
+                        isAffected = true;
+                        return {
+                            ...l,
+                            linkType: l.linkType || matched.type,
+                            linkId: matched.id,
+                            caseId: matched.targetCaseId,
+                            ...(matched.name ? { linkName: matched.name } : {}),
+                        };
+                    }
+                    return l;
+                });
+
+                const firstLinked = updatedLinkSplit.find((l: any) => l && l.linkType !== 'general' && l.linkId !== 'unallocated' && l.caseId);
+                if (firstLinked && resolvedTopCaseId !== firstLinked.caseId) {
+                    resolvedTopCaseId = firstLinked.caseId;
+                    isAffected = true;
+                }
+            }
+
+            if (isAffected) {
+                const donUpdates: Record<string, any> = {
+                    updatedAt: FieldValue.serverTimestamp(),
+                };
+                if (updatedLinkSplit !== undefined) donUpdates.linkSplit = updatedLinkSplit;
+                if (updatedDirectCampaignId !== undefined) donUpdates.campaignId = updatedDirectCampaignId;
+                if (updatedDirectLeadId !== undefined) donUpdates.leadId = updatedDirectLeadId;
+                if (resolvedTopCaseId !== undefined) donUpdates.caseId = resolvedTopCaseId;
+                donationWrites.push({ ref: dDoc.ref, data: donUpdates });
+                updatedDonations++;
+            }
+        });
+
+        for (let i = 0; i < donationWrites.length; i += CHUNK_SIZE) {
+            const batch = adminDb.batch();
+            donationWrites.slice(i, i + CHUNK_SIZE).forEach((w) => batch.update(w.ref, w.data));
+            await batch.commit();
+        }
+
+        await bulkRecalculateInitiativeTotalsAction();
 
         try {
             revalidatePath('/campaign-members');
             revalidatePath('/leads-members');
+            revalidatePath('/campaign-public');
+            revalidatePath('/leads-public');
             revalidatePath('/donations');
+            revalidatePath('/donations/summary');
             revalidatePath('/donors');
             revalidatePath('/beneficiaries');
+            revalidatePath('/donor-portal');
             revalidatePath('/donor-portal/donations');
             revalidatePath('/beneficiary-portal');
+            revalidatePath('/dashboard');
+            revalidatePath('/analytics');
+            revalidatePath('/public-summary');
+            revalidatePath('/');
             revalidatePath('/settings/data-health');
         } catch (e) {}
 
@@ -806,21 +1100,88 @@ export async function updateSingleUseCaseIdAction(
         // Also rename Storage folder to match new Case ID
         await renameStorageFolderAction(collectionName, docId, oldCaseId, newCaseId);
 
+        // Reconcile initiative collected totals & timestamps
+        await syncInitiativeCollectedTotals(adminDb, [
+            {
+                linkId: docId,
+                linkName: '',
+                linkType: collectionName === 'campaigns' ? 'campaign' : 'lead',
+                amount: 0,
+                caseId: newCaseId.trim(),
+            },
+        ]);
+
         revalidatePath('/campaign-members');
         revalidatePath('/leads-members');
+        revalidatePath('/campaign-public');
+        revalidatePath('/leads-public');
         revalidatePath(`/campaign-members/${docId}/summary`);
+        revalidatePath(`/campaign-members/${docId}/donations`);
+        revalidatePath(`/campaign-members/${docId}/donations/summary`);
+        revalidatePath(`/campaign-public/${docId}/summary`);
         revalidatePath(`/leads-members/${docId}/summary`);
+        revalidatePath(`/leads-members/${docId}/donations`);
+        revalidatePath(`/leads-members/${docId}/donations/summary`);
+        revalidatePath(`/leads-public/${docId}/summary`);
         revalidatePath('/donations');
+        revalidatePath('/donations/summary');
+        revalidatePath('/donors');
+        revalidatePath('/donor-portal');
         revalidatePath('/dashboard');
+        revalidatePath('/analytics');
+        revalidatePath('/public-summary');
+        revalidatePath('/');
     }
 
     return { success: result.success, message: result.message };
 }
 
 /**
- * Renames Cloud Storage folders for a Campaign or Lead when its Case ID changes.
- * Moves files from legacy paths (`module/docId/` or `module/oldCaseId_docId/`) to `module/newCaseId_docId/`.
- * Updates imageUrl and documents array URLs in the target Firestore document.
+ * Copies a GCS object to `destinationPath` with a Firebase download token, deletes the source if moved,
+ * and returns a valid `firebasestorage.googleapis.com` download URL.
+ */
+async function moveAndRenameStorageObject(
+    bucket: any,
+    sourcePath: string,
+    destinationPath: string
+): Promise<string> {
+    const srcFile = bucket.file(sourcePath);
+    const destFile = bucket.file(destinationPath);
+
+    let token: string | undefined;
+    if (sourcePath !== destinationPath) {
+        await srcFile.copy(destFile);
+    }
+
+    try {
+        const [meta] = await destFile.getMetadata();
+        const existingTokens = meta?.metadata?.firebaseStorageDownloadTokens;
+        if (typeof existingTokens === 'string' && existingTokens.trim()) {
+            token = existingTokens.split(',')[0].trim();
+        }
+    } catch {}
+
+    if (!token) {
+        const { randomUUID } = await import('crypto');
+        token = randomUUID();
+        await destFile.setMetadata({
+            metadata: { firebaseStorageDownloadTokens: token },
+        }).catch(() => {});
+    }
+
+    await destFile.makePublic().catch(() => {});
+
+    if (sourcePath !== destinationPath) {
+        await srcFile.delete().catch(() => {});
+    }
+
+    return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(destinationPath)}?alt=media&token=${token}`;
+}
+
+/**
+ * Renames Cloud Storage folders & filenames for a Campaign or Lead so both the folder
+ * (`module/{caseId}_{docId}/`) and files (`{caseId}_{docId}_...`) include Case ID + Doc ID.
+ * Updates imageUrl, imageUrlFilename, and documents[].url / documents[].name in Firestore.
  */
 export async function renameStorageFolderAction(
     collectionName: 'campaigns' | 'leads',
@@ -832,76 +1193,139 @@ export async function renameStorageFolderAction(
     if (!adminDb || !adminStorage) return { success: false, message: ADMIN_SDK_ERROR_MESSAGE };
 
     try {
-        const { getStorageFolderName } = await import('@/lib/storage-path');
+        const {
+            getStorageFolderName,
+            extractStorageObjectPathFromUrl,
+            stripKnownStoragePrefixes,
+            buildInitiativeBackgroundNames,
+        } = await import('@/lib/storage-path');
+
         const bucketName = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'docuextract-q8vaa.firebasestorage.app';
         const bucket = adminStorage.bucket(bucketName);
-        const oldFolderName1 = `${docId}/`;
-        const oldFolderName2 = oldCaseId ? `${getStorageFolderName(oldCaseId, docId)}/` : '';
-        const newFolderName = `${getStorageFolderName(newCaseId, docId)}/`;
-        const newPrefix = `${collectionName}/${newFolderName}`;
 
+        const docRef = adminDb.collection(collectionName).doc(docId);
+        const docSnap = await docRef.get();
+        const data = (docSnap.exists ? docSnap.data() : {}) as any;
+
+        const canonicalCaseId = (newCaseId || data?.caseId || '').trim();
+        const modulePrefix: 'campaign' | 'lead' = collectionName === 'campaigns' ? 'campaign' : 'lead';
+        const canonicalName = typeof data?.name === 'string' ? data.name : '';
+        const newPrefixToken = getStorageFolderName(canonicalCaseId, docId);
+        const newPrefix = `${collectionName}/${newPrefixToken}/`;
+
+        // Collect all files belonging to this doc from legacy folders, old Case ID folders, and current URLs
+        const discoveredPaths = new Set<string>();
+        const candidatePrefixes = new Set<string>([`${collectionName}/${docId}/`]);
+        if (oldCaseId && oldCaseId.trim()) {
+            candidatePrefixes.add(`${collectionName}/${getStorageFolderName(oldCaseId.trim(), docId)}/`);
+            candidatePrefixes.add(`${collectionName}/${oldCaseId.trim()}/`);
+        }
+        // Also scan existing folder under current newPrefix so files missing the CaseID_docID_ filename prefix get renamed
+        candidatePrefixes.add(newPrefix);
+
+        for (const pref of Array.from(candidatePrefixes)) {
+            const [files] = await bucket.getFiles({ prefix: pref }).catch(() => [[]]);
+            files.forEach((f: any) => {
+                if (f?.name && !f.name.endsWith('/')) {
+                    discoveredPaths.add(f.name);
+                }
+            });
+        }
+
+        const imageStoragePath = extractStorageObjectPathFromUrl(data?.imageUrl);
+        if (imageStoragePath) discoveredPaths.add(imageStoragePath);
+
+        if (Array.isArray(data?.documents)) {
+            data.documents.forEach((docItem: any) => {
+                const p = extractStorageObjectPathFromUrl(docItem?.url);
+                if (p) discoveredPaths.add(p);
+            });
+        }
+
+        const movedPathMap = new Map<string, string>();
         let movedCount = 0;
 
-        const moveFilesFromPrefix = async (oldPrefix: string) => {
-            if (!oldPrefix || oldPrefix === newPrefix) return;
-            const [files] = await bucket.getFiles({ prefix: oldPrefix });
-            for (const file of files) {
-                const relativePath = file.name.substring(oldPrefix.length);
-                if (!relativePath) continue;
-                
-                const destinationPath = `${newPrefix}${relativePath}`;
-                await file.copy(bucket.file(destinationPath));
-                
+        for (const oldObjectPath of Array.from(discoveredPaths)) {
+            const fileNameOnly = oldObjectPath.split('/').pop() || 'file';
+            const isDocument = oldObjectPath.includes('/documents/') || (Array.isArray(data?.documents) && data.documents.some((d: any) => extractStorageObjectPathFromUrl(d?.url) === oldObjectPath));
+
+            let destObjectPath = oldObjectPath;
+            if (isDocument) {
+                const cleanBase = stripKnownStoragePrefixes(fileNameOnly, docId).replace(/[^a-zA-Z0-9._-]/g, '_');
+                const alreadyNormalized =
+                    oldObjectPath.startsWith(`${newPrefix}documents/`) &&
+                    fileNameOnly.startsWith(`${newPrefixToken}_`);
+                if (!alreadyNormalized) {
+                    const tsMatch = fileNameOnly.match(/(\d{10,15})_/);
+                    const ts = tsMatch ? tsMatch[1] : String(Date.now());
+                    destObjectPath = `${newPrefix}documents/${newPrefixToken}_${ts}_${cleanBase}`;
+                }
+            } else if (imageStoragePath === oldObjectPath || fileNameOnly === 'background.png' || fileNameOnly.endsWith('_background.png')) {
+                const targetBgName = buildInitiativeBackgroundNames(modulePrefix, canonicalCaseId, docId, canonicalName).storageFileName;
+                destObjectPath = `${newPrefix}${targetBgName}`;
+            } else {
+                const cleanBase = stripKnownStoragePrefixes(fileNameOnly, docId).replace(/[^a-zA-Z0-9._-]/g, '_');
+                const alreadyNormalized = oldObjectPath.startsWith(newPrefix) && fileNameOnly.startsWith(`${newPrefixToken}_`);
+                destObjectPath = alreadyNormalized ? oldObjectPath : `${newPrefix}${newPrefixToken}_${cleanBase}`;
+            }
+
+            if (destObjectPath !== oldObjectPath) {
                 try {
-                    await bucket.file(destinationPath).makePublic();
-                } catch (e) {}
-
-                await file.delete().catch(() => {});
-                movedCount++;
+                    const [exists] = await bucket.file(oldObjectPath).exists();
+                    if (exists) {
+                        const newUrl = await moveAndRenameStorageObject(bucket, oldObjectPath, destObjectPath);
+                        movedPathMap.set(oldObjectPath, newUrl);
+                        movedCount++;
+                    }
+                } catch (moveErr) {
+                    console.error(`Failed moving ${oldObjectPath} -> ${destObjectPath}:`, moveErr);
+                }
             }
-        };
-
-        await moveFilesFromPrefix(`${collectionName}/${oldFolderName1}`);
-        if (oldFolderName2 && oldFolderName2 !== oldFolderName1) {
-            await moveFilesFromPrefix(`${collectionName}/${oldFolderName2}`);
         }
 
-        if (movedCount > 0) {
-            const docRef = adminDb.collection(collectionName).doc(docId);
-            const docSnap = await docRef.get();
-            if (docSnap.exists) {
-                const data = docSnap.data() as any;
-                const updatePayload: Record<string, any> = {};
-                let isUpdated = false;
+        if (docSnap.exists) {
+            const updatePayload: Record<string, any> = {};
+            let isUpdated = false;
 
-                const getNewUrl = (relativePath: string) => 
-                    `https://storage.googleapis.com/${bucket.name}/${newPrefix}${relativePath}`;
-
-                if (data.imageUrl) {
-                    const filename = data.imageUrl.split('?')[0].split('/').pop() || 'background.png';
-                    updatePayload.imageUrl = getNewUrl(decodeURIComponent(filename));
+            if (data.imageUrl) {
+                const oldImgPath = extractStorageObjectPathFromUrl(data.imageUrl);
+                if (oldImgPath && movedPathMap.has(oldImgPath)) {
+                    updatePayload.imageUrl = movedPathMap.get(oldImgPath);
                     isUpdated = true;
                 }
-
-                if (Array.isArray(data.documents) && data.documents.length > 0) {
-                    updatePayload.documents = data.documents.map((docItem: any) => {
-                        if (!docItem.url) return docItem;
-                        const filename = docItem.name || docItem.url.split('?')[0].split('/').pop();
-                        return {
-                            ...docItem,
-                            url: getNewUrl(`documents/${filename}`)
-                        };
-                    });
-                    isUpdated = true;
+                if (data.imageUrlFilename !== 'registry_default.png') {
+                    const expectedBgDbName = buildInitiativeBackgroundNames(modulePrefix, canonicalCaseId, docId, canonicalName).dbFilename;
+                    if (!data.imageUrlFilename || !data.imageUrlFilename.includes(newPrefixToken)) {
+                        updatePayload.imageUrlFilename = expectedBgDbName;
+                        isUpdated = true;
+                    }
                 }
+            }
 
+            if (Array.isArray(data.documents) && data.documents.length > 0) {
+                const updatedDocs = data.documents.map((docItem: any) => {
+                    const oldDocPath = extractStorageObjectPathFromUrl(docItem?.url);
+                    const nextUrl = (oldDocPath && movedPathMap.get(oldDocPath)) || docItem?.url;
+                    const cleanDocTitle = stripKnownStoragePrefixes(docItem?.name || 'document', docId);
+                    const nextDocName = `${newPrefixToken}_${cleanDocTitle}`;
+
+                    if (nextUrl !== docItem?.url || nextDocName !== docItem?.name) {
+                        isUpdated = true;
+                        return { ...docItem, name: nextDocName, url: nextUrl };
+                    }
+                    return docItem;
+                });
                 if (isUpdated) {
-                    await docRef.update(updatePayload);
+                    updatePayload.documents = updatedDocs;
                 }
+            }
+
+            if (isUpdated) {
+                await docRef.update(updatePayload);
             }
         }
 
-        return { success: true, message: `Moved ${movedCount} files to storage path ${newPrefix}`, movedFilesCount: movedCount };
+        return { success: true, message: `Moved/renamed ${movedCount} files to storage path ${newPrefix}`, movedFilesCount: movedCount };
     } catch (e: any) {
         console.error('Storage Folder Rename Error:', e);
         return { success: false, message: `Storage rename error: ${e.message}` };
@@ -909,8 +1333,9 @@ export async function renameStorageFolderAction(
 }
 
 /**
- * Server Action to rename Cloud Storage folders for a Donation when its linked Case IDs change.
- * Concatenates all linked Case IDs alphabetically: `donations/caseId1_caseId2_donationId/`.
+ * Server Action to rename Cloud Storage folders & files for a Donation when its linked Case IDs change.
+ * Embeds concatenated Case IDs + Donation ID into both folder (`donations/{caseIds}_{donationId}/`)
+ * and file names (`{caseIds}_{donationId}_...`).
  */
 export async function renameDonationStorageFolderAction(
     donationId: string,
@@ -921,95 +1346,170 @@ export async function renameDonationStorageFolderAction(
     if (!adminDb || !adminStorage) return { success: false, message: ADMIN_SDK_ERROR_MESSAGE };
 
     try {
-        const { getDonationStorageFolderName } = await import('@/lib/storage-path');
+        const {
+            getDonationStorageFolderName,
+            buildDonationFilePrefixToken,
+            extractCaseIdsFromDonation,
+            extractStorageObjectPathFromUrl,
+            stripKnownStoragePrefixes,
+        } = await import('@/lib/storage-path');
+
         const bucketName = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'docuextract-q8vaa.firebasestorage.app';
         const bucket = adminStorage.bucket(bucketName);
 
-        const oldFolderName1 = `${donationId}/`;
-        const oldFolderName2 = oldCaseIds && oldCaseIds.length > 0 ? `${getDonationStorageFolderName(oldCaseIds, donationId)}/` : '';
-        const newFolderName = `${getDonationStorageFolderName(newCaseIds, donationId)}/`;
-        const newPrefix = `donations/${newFolderName}`;
+        const docRef = adminDb.collection('donations').doc(donationId);
+        const docSnap = await docRef.get();
+        const data = (docSnap.exists ? docSnap.data() : {}) as any;
 
+        const canonicalCaseIds = newCaseIds !== undefined ? newCaseIds : extractCaseIdsFromDonation(data);
+
+        // Resolve canonical donor name if donorId is linked
+        let resolvedDonorName = typeof data?.donorName === 'string' ? data.donorName : '';
+        if (data?.donorId) {
+            const dSnap = await adminDb.collection('donors').doc(data.donorId).get();
+            const dData = dSnap.data();
+            if (dSnap.exists && dData?.name) {
+                resolvedDonorName = dData.name;
+            }
+        }
+
+        const newFolderToken = getDonationStorageFolderName(canonicalCaseIds, donationId);
+        const newPrefix = `donations/${newFolderToken}/`;
+        const newFilePrefixToken = buildDonationFilePrefixToken({
+            caseIds: canonicalCaseIds,
+            donationId,
+            donorId: data?.donorId,
+            donorName: resolvedDonorName,
+        });
+
+        const discoveredPaths = new Set<string>();
+        const candidatePrefixes = new Set<string>([
+            `donations/${donationId}/`,
+            `donations/unallocated_${donationId}/`,
+            newPrefix,
+        ]);
+        if (oldCaseIds && oldCaseIds.length > 0) {
+            candidatePrefixes.add(`donations/${getDonationStorageFolderName(oldCaseIds, donationId)}/`);
+        }
+
+        for (const pref of Array.from(candidatePrefixes)) {
+            const [files] = await bucket.getFiles({ prefix: pref }).catch(() => [[]]);
+            files.forEach((f: any) => {
+                if (f?.name && !f.name.endsWith('/')) {
+                    discoveredPaths.add(f.name);
+                }
+            });
+        }
+
+        const directUrls: (string | undefined)[] = [
+            data?.paymentProofUrl,
+            data?.receiptUrl,
+            ...(Array.isArray(data?.transactions) ? data.transactions.map((t: any) => t?.screenshotUrl) : []),
+            ...(Array.isArray(data?.documents) ? data.documents.map((d: any) => d?.url) : []),
+        ];
+        directUrls.forEach((u) => {
+            const p = extractStorageObjectPathFromUrl(u);
+            if (p) discoveredPaths.add(p);
+        });
+
+        const movedPathMap = new Map<string, string>();
         let movedCount = 0;
 
-        const moveFilesFromPrefix = async (oldPrefix: string) => {
-            if (!oldPrefix || oldPrefix === newPrefix) return;
-            const [files] = await bucket.getFiles({ prefix: oldPrefix });
-            for (const file of files) {
-                const relativePath = file.name.substring(oldPrefix.length);
-                if (!relativePath) continue;
+        for (const oldObjectPath of Array.from(discoveredPaths)) {
+            const fileNameOnly = oldObjectPath.split('/').pop() || 'evidence.png';
+            const isDocument =
+                oldObjectPath.includes('/documents/') ||
+                (Array.isArray(data?.documents) && data.documents.some((d: any) => extractStorageObjectPathFromUrl(d?.url) === oldObjectPath));
 
-                const destinationPath = `${newPrefix}${relativePath}`;
-                await file.copy(bucket.file(destinationPath));
+            const cleanBase = stripKnownStoragePrefixes(fileNameOnly, donationId).replace(/[^a-zA-Z0-9._-]/g, '_');
+            const alreadyNormalized =
+                (isDocument ? oldObjectPath.startsWith(`${newPrefix}documents/`) : oldObjectPath.startsWith(newPrefix)) &&
+                fileNameOnly.startsWith(`${newFilePrefixToken}_`);
 
+            let destObjectPath = oldObjectPath;
+            if (!alreadyNormalized) {
+                destObjectPath = isDocument
+                    ? `${newPrefix}documents/${newFilePrefixToken}_${cleanBase}`
+                    : `${newPrefix}${newFilePrefixToken}_${cleanBase}`;
+            }
+
+            if (destObjectPath !== oldObjectPath) {
                 try {
-                    await bucket.file(destinationPath).makePublic();
-                } catch (e) {}
-
-                await file.delete().catch(() => {});
-                movedCount++;
-            }
-        };
-
-        await moveFilesFromPrefix(`donations/${oldFolderName1}`);
-        if (oldFolderName2 && oldFolderName2 !== oldFolderName1) {
-            await moveFilesFromPrefix(`donations/${oldFolderName2}`);
-        }
-
-        if (movedCount > 0) {
-            const docRef = adminDb.collection('donations').doc(donationId);
-            const docSnap = await docRef.get();
-            if (docSnap.exists) {
-                const data = docSnap.data() as any;
-                const updatePayload: Record<string, any> = {};
-                let isUpdated = false;
-
-                const getNewUrl = (relativePath: string) =>
-                    `https://storage.googleapis.com/${bucket.name}/${newPrefix}${relativePath}`;
-
-                if (data.paymentProofUrl) {
-                    const filename = data.paymentProofUrl.split('?')[0].split('/').pop() || 'proof.png';
-                    updatePayload.paymentProofUrl = getNewUrl(decodeURIComponent(filename));
-                    isUpdated = true;
-                }
-
-                if (data.receiptUrl) {
-                    const filename = data.receiptUrl.split('?')[0].split('/').pop() || 'receipt.png';
-                    updatePayload.receiptUrl = getNewUrl(decodeURIComponent(filename));
-                    isUpdated = true;
-                }
-
-                if (Array.isArray(data.transactions) && data.transactions.length > 0) {
-                    updatePayload.transactions = data.transactions.map((tx: any) => {
-                        if (!tx.screenshotUrl) return tx;
-                        const filename = tx.screenshotUrl.split('?')[0].split('/').pop() || 'screenshot.png';
-                        return {
-                            ...tx,
-                            screenshotUrl: getNewUrl(decodeURIComponent(filename))
-                        };
-                    });
-                    isUpdated = true;
-                }
-
-                if (Array.isArray(data.documents) && data.documents.length > 0) {
-                    updatePayload.documents = data.documents.map((docItem: any) => {
-                        if (!docItem.url) return docItem;
-                        const filename = docItem.name || docItem.url.split('?')[0].split('/').pop();
-                        return {
-                            ...docItem,
-                            url: getNewUrl(`documents/${decodeURIComponent(filename)}`)
-                        };
-                    });
-                    isUpdated = true;
-                }
-
-                if (isUpdated) {
-                    await docRef.update(updatePayload);
+                    const [exists] = await bucket.file(oldObjectPath).exists();
+                    if (exists) {
+                        const newUrl = await moveAndRenameStorageObject(bucket, oldObjectPath, destObjectPath);
+                        movedPathMap.set(oldObjectPath, newUrl);
+                        movedCount++;
+                    }
+                } catch (moveErr) {
+                    console.error(`Failed moving donation file ${oldObjectPath} -> ${destObjectPath}:`, moveErr);
                 }
             }
         }
 
-        return { success: true, message: `Moved ${movedCount} donation files to ${newPrefix}`, movedFilesCount: movedCount };
+        if (docSnap.exists) {
+            const updatePayload: Record<string, any> = {};
+            let isUpdated = false;
+
+            const remapUrl = (url?: string) => {
+                const p = extractStorageObjectPathFromUrl(url);
+                if (p && movedPathMap.has(p)) {
+                    isUpdated = true;
+                    return movedPathMap.get(p);
+                }
+                return url;
+            };
+
+            if (data.paymentProofUrl) {
+                const next = remapUrl(data.paymentProofUrl);
+                if (next !== data.paymentProofUrl) updatePayload.paymentProofUrl = next;
+            }
+            if (data.receiptUrl) {
+                const next = remapUrl(data.receiptUrl);
+                if (next !== data.receiptUrl) updatePayload.receiptUrl = next;
+            }
+            if (Array.isArray(data.transactions) && data.transactions.length > 0) {
+                let txChanged = false;
+                const nextTxs = data.transactions.map((tx: any) => {
+                    if (!tx?.screenshotUrl) return tx;
+                    const nextUrl = remapUrl(tx.screenshotUrl);
+                    const urlObjPath = extractStorageObjectPathFromUrl(nextUrl);
+                    const fallbackBase = `${data.donationDate || 'tx'}_${tx.id || 'evidence'}.png`;
+                    const rawName = (urlObjPath ? urlObjPath.split('/').pop() : tx.screenshotFilename) || fallbackBase;
+                    const cleanTail = stripKnownStoragePrefixes(rawName, donationId);
+                    const nextFilename = `${newFilePrefixToken}_${cleanTail}`;
+
+                    if (nextUrl !== tx.screenshotUrl || nextFilename !== tx.screenshotFilename) {
+                        txChanged = true;
+                        isUpdated = true;
+                        return { ...tx, screenshotUrl: nextUrl, screenshotFilename: nextFilename };
+                    }
+                    return tx;
+                });
+                if (txChanged) updatePayload.transactions = nextTxs;
+            }
+            if (Array.isArray(data.documents) && data.documents.length > 0) {
+                let docsChanged = false;
+                const nextDocs = data.documents.map((docItem: any) => {
+                    const nextUrl = remapUrl(docItem?.url);
+                    const cleanDocTitle = stripKnownStoragePrefixes(docItem?.name || 'document', donationId);
+                    const nextName = `${newFilePrefixToken}_${cleanDocTitle}`;
+                    if (nextUrl !== docItem?.url || nextName !== docItem?.name) {
+                        docsChanged = true;
+                        isUpdated = true;
+                        return { ...docItem, name: nextName, url: nextUrl };
+                    }
+                    return docItem;
+                });
+                if (docsChanged) updatePayload.documents = nextDocs;
+            }
+
+            if (isUpdated) {
+                await docRef.update(updatePayload);
+            }
+        }
+
+        return { success: true, message: `Moved/renamed ${movedCount} donation files to ${newPrefix}`, movedFilesCount: movedCount };
     } catch (e: any) {
         console.error('Donation Storage Folder Rename Error:', e);
         return { success: false, message: `Donation storage rename error: ${e.message}` };

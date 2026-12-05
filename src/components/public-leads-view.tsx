@@ -97,7 +97,7 @@ const LeadGrid = ({ leads }: { leads: (Lead & { collected: number; progress: num
                                 </CardHeader>
                                 <CardContent className="flex-grow space-y-3 p-4 pt-0">
                                     <div className="flex flex-wrap gap-2 items-center text-xs">
-                                        <Badge variant="outline" className="text-[10px] border-primary/20 font-bold text-primary">ID: {lead.caseId || lead.id}</Badge>
+                                        {lead.caseId && <Badge variant="outline" className="text-[10px] border-primary/20 font-bold text-primary">Case ID: {lead.caseId}</Badge>}
                                         <Badge variant="outline" className="text-[10px] border-primary/20 font-bold text-primary">{lead.purpose}</Badge>
                                         <Badge 
                                           variant={lead.status === 'Active' ? 'success' : lead.status === 'Completed' ? 'secondary' : 'outline'}

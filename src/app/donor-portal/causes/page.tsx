@@ -4,6 +4,7 @@ import { usePublicData } from '@/hooks/use-public-data';
 import { BrandedLoader } from '@/components/branded-loader';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
+import { CauseProgressBar } from '@/components/cause-progress-bar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { 
@@ -92,9 +93,11 @@ export default function DonorCausesPage() {
                                 <Badge className={`${cause.type === 'Campaign' ? 'bg-indigo-600' : 'bg-primary'} text-white font-black text-[9px] uppercase tracking-widest border-none shadow-xl px-3 py-1`}>
                                     {cause.type}
                                 </Badge>
-                                <Badge variant="outline" className="bg-black/60 text-white backdrop-blur-md border-white/20 font-mono text-[9px] font-bold text-white px-3 py-1">
-                                    ID: {cause.caseId || cause.id}
-                                </Badge>
+                                {cause.caseId && (
+                                    <Badge variant="outline" className="bg-black/60 text-white backdrop-blur-md border-white/20 font-mono text-[9px] font-bold text-white px-3 py-1">
+                                        Case ID: {cause.caseId}
+                                    </Badge>
+                                )}
                             </div>
                             <div className="absolute bottom-0 left-0 w-full p-6 bg-gradient-to-t from-black/90 via-black/40 to-transparent">
                                 <p className="text-white font-black text-base line-clamp-1 tracking-tight">{cause.name}</p>
@@ -114,9 +117,13 @@ export default function DonorCausesPage() {
                                     </div>
                                     <p className="text-xs font-black text-primary font-mono bg-primary/5 px-2 py-1 rounded-lg">{Math.round(cause.progress || 0)}%</p>
                                 </div>
-                                <Progress value={cause.progress} className="h-2 bg-slate-50 overflow-hidden rounded-full">
-                                    <div className="h-full bg-primary transition-all duration-1000 ease-out shadow-sm" style={{ width: `${cause.progress}%` }} />
-                                </Progress>
+                                <CauseProgressBar
+                                    targetAmount={cause.targetAmount || 0}
+                                    collectedAmount={cause.collected || 0}
+                                    pendingAmount={(cause as any).pendingAmount || 0}
+                                    size="sm"
+                                    showDetails={false}
+                                />
                                 <div className="flex justify-between text-[9px] font-bold text-slate-400 uppercase tracking-widest">
                                     <span>Goal: {formatCurrency(cause.targetAmount || 0)}</span>
                                     <span>Remaining: {formatCurrency(Math.max(0, (cause.targetAmount || 0) - (cause.collected || 0)))}</span>

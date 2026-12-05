@@ -93,6 +93,8 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { cn, getNestedValue } from '@/lib/utils';
 import { updateMasterBeneficiaryAction, bulkImportBeneficiariesAction, bulkUpdateInitiativeBeneficiaryStatusAction, bulkUpdateBeneficiaryVettingAction, bulkUpdateMasterZakatAction, upsertInitiativeBeneficiaryAction } from '@/app/beneficiaries/actions';
+import { syncInitiativeTotalsByIdAction } from '@/app/donations/actions';
+import { recalculateCampaignGoalAction } from '@/app/campaign-members/actions';
 import { BrandedLoader } from '@/components/branded-loader';
 import { SectionLoader } from '@/components/section-loader';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -293,7 +295,7 @@ function BeneficiaryListContent() {
           hold: allData.filter(b => b.verificationStatus === 'Hold').length,
           needDetails: allData.filter(b => b.verificationStatus === 'Need More Details').length,
           totalAmount: allData.reduce((sum, b) => sum + (b.kitAmount || 0), 0),
-          totalZakat: allData.reduce((sum, b) => sum + (b.zakatAllocation || 0), 0)
+          totalZakat: allData.reduce((sum, b) => sum + (b.isEligibleForZakat ? (b.zakatAllocation || 0) : 0), 0)
       };
   }, [beneficiaries]);
 
@@ -385,20 +387,26 @@ function BeneficiaryListContent() {
     updateDoc(ref, { verificationStatus: newStatus }).catch((err: any) => errorEmitter.emit('permission-error', new FirestorePermissionError({ path: ref.path, operation: 'update', requestResourceData: { verificationStatus: newStatus } })));
   };
 
-  const handleZakatToggle = (beneficiary: Beneficiary) => {
+  const handleZakatToggle = async (beneficiary: Beneficiary) => {
     if (!canUpdate || !userProfile || !firestore || !campaignId) return;
     const newZakatStatus = !beneficiary.isEligibleForZakat;
     const ref = doc(firestore, 'campaigns', campaignId, 'beneficiaries', beneficiary.id);
-    updateDoc(ref, { isEligibleForZakat: newZakatStatus }).catch((err: any) => errorEmitter.emit('permission-error', new FirestorePermissionError({ path: ref.path, operation: 'update', requestResourceData: { isEligibleForZakat: newZakatStatus } })));
-    updateMasterBeneficiaryAction(beneficiary.id, { isEligibleForZakat: newZakatStatus }, { id: userProfile.id, name: userProfile.name });
-    toast({ title: newZakatStatus ? 'Marked Zakat Eligible' : 'Marked Not Eligible', variant: 'success' });
+    try {
+        await updateDoc(ref, { isEligibleForZakat: newZakatStatus });
+        await updateMasterBeneficiaryAction(beneficiary.id, { isEligibleForZakat: newZakatStatus }, { id: userProfile.id, name: userProfile.name });
+        await syncInitiativeTotalsByIdAction('campaign', campaignId);
+        toast({ title: newZakatStatus ? 'Marked Zakat Eligible' : 'Marked Not Eligible', variant: 'success' });
+    } catch (err: any) {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({ path: ref.path, operation: 'update', requestResourceData: { isEligibleForZakat: newZakatStatus } }));
+    }
   };
 
   const handleRemoveFromInitiative = (beneficiaryId: string) => {
     if (!firestore || !campaignId || !canUpdate) return;
     if (!confirm('Are You Certain?')) return;
     const ref = doc(firestore, 'campaigns', campaignId, 'beneficiaries', beneficiaryId);
-    deleteDoc(ref).then(() => {
+    deleteDoc(ref).then(async () => {
+        await recalculateCampaignGoalAction(campaignId);
         toast({ title: 'Removed From Campaign', variant: 'success' });
     }).catch((err: any) => errorEmitter.emit('permission-error', new FirestorePermissionError({ path: ref.path, operation: 'delete' })));
   };

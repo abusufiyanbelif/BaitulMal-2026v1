@@ -13,6 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
+import { CauseProgressBar } from '@/components/cause-progress-bar';
+import { InitiativeGoalMeta } from '@/components/initiative-goal-meta';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -21,7 +23,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Badge } from '@/components/ui/badge';
 import { CopyLeadDialog } from '@/components/copy-lead-dialog';
 import { copyLeadAction, deleteLeadAction } from './actions';
-import { cn, getNestedValue, getImageSrc, isDonationLinkedToInitiative, getDonationLinkForInitiative } from '@/lib/utils';
+import { cn, getNestedValue, getImageSrc, computeInitiativeCollectedBreakdown, resolveInitiativeDisplayCollected } from '@/lib/utils';
 import { priorityLevels, donationCategories } from '@/lib/modules';
 import Image from 'next/image';
 import { DateRange } from "react-day-picker";
@@ -63,7 +65,15 @@ const priorityWeight: Record<string, number> = {
 };
 
 interface LeadCardProps {
-    lead: Lead & { collected: number; progress: number; };
+    lead: Lead & {
+        collected: number;
+        progress: number;
+        pendingAmount?: number;
+        otherEligible?: number;
+        totalVerifiedLinked?: number;
+        totalZakatReceived?: number;
+        zakatGoalFlaggedTotal?: number;
+    };
     index: number;
     router: ReturnType<typeof useRouter>;
     canUpdate: boolean;
@@ -199,9 +209,6 @@ function LeadCard({ lead, index, router, canUpdate, canCreate, canDelete, handle
                 <div className="flex justify-between items-center">
                     <div className="flex items-center gap-1.5 flex-wrap">
                         <Badge variant="outline" className="text-xs border-primary/20 font-bold text-primary tracking-tight px-2.5 py-0.5">{lead.purpose}</Badge>
-                        <Badge variant="outline" className="text-xs font-bold tracking-tight border-primary/20 text-primary bg-primary/5 px-2.5 py-0.5">
-                            ID: {lead.id}
-                        </Badge>
                         {lead.caseId && (
                             <Badge variant="outline" className="text-xs font-bold tracking-tight border-emerald-500/30 text-emerald-800 bg-emerald-50 px-2.5 py-0.5">
                                 Case ID: {lead.caseId}
@@ -236,34 +243,24 @@ function LeadCard({ lead, index, router, canUpdate, canCreate, canDelete, handle
             <CardDescription className="text-xs font-bold tracking-tight text-muted-foreground pt-1">{lead.startDate} To {lead.endDate}</CardDescription>
         </CardHeader>
         <CardContent className="flex-grow space-y-3 p-4 pt-0 font-normal text-primary">
-            <div className="space-y-2 border-t border-primary/5 pt-3">
-                <div className="flex justify-between items-baseline text-[11px] font-bold text-primary tracking-tight">
-                    <span className="opacity-60">Collected: ₹{lead.collected.toLocaleString('en-IN')}</span>
-                    <span className="text-sm">Target: ₹{(lead.targetAmount || 0).toLocaleString('en-IN')}</span>
-                </div>
-                <div className="relative">
-                    <Progress 
-                        value={lead.progress} 
-                        className={cn(
-                            "h-2 bg-primary/10 shadow-inner overflow-hidden",
-                            lead.progress >= 100 && "bg-emerald-100"
-                        )} 
-                    />
-                    {lead.progress >= 100 && (
-                        <div className="absolute inset-0 bg-emerald-400/20 animate-pulse pointer-events-none" />
-                    )}
-                </div>
-                <div className="flex justify-between items-center">
-                    <span className="text-[9px] font-bold text-muted-foreground tracking-tight">Progress</span>
-                    <span className={cn(
-                        "text-[10px] font-bold px-2.5 py-0.5 rounded-full border transition-all duration-300",
-                        lead.progress >= 100 
-                            ? "bg-emerald-500 text-white border-emerald-600 shadow-sm" 
-                            : "bg-primary/5 text-primary border-primary/10"
-                    )}>
-                        {Math.round(lead.progress)}% {lead.progress >= 100 ? 'Goal Reached' : 'Funded'}
-                    </span>
-                </div>
+            <div className="border-t border-primary/5 pt-3 space-y-2.5">
+                <CauseProgressBar
+                    targetAmount={lead.targetAmount || 0}
+                    collectedAmount={lead.collected || 0}
+                    pendingAmount={lead.pendingAmount || 0}
+                    size="md"
+                    showDetails={true}
+                />
+                <InitiativeGoalMeta
+                    allowedDonationTypes={lead.allowedDonationTypes}
+                    targetAmount={lead.targetAmount || 0}
+                    collectedForGoal={lead.collected || 0}
+                    otherEligible={lead.otherEligible || 0}
+                    totalVerifiedLinked={lead.totalVerifiedLinked || 0}
+                    totalZakatReceived={lead.totalZakatReceived || 0}
+                    zakatGoalFlaggedTotal={lead.zakatGoalFlaggedTotal || 0}
+                    zakatAllocatedAmount={lead.zakatAllocatedAmount || 0}
+                />
             </div>
         </CardContent>
          <CardFooter className="p-2 border-t bg-primary/5">
@@ -408,60 +405,28 @@ export default function LeadPage() {
     if (!rawLeads || !donations) return [];
     
     return rawLeads.map(lead => {
-        const leadDonations = donations.filter(d => 
-            d.status === 'Verified' && 
-            isDonationLinkedToInitiative(d, lead.id, lead.caseId, 'lead')
+        const breakdown = computeInitiativeCollectedBreakdown(
+            donations,
+            { id: lead.id, caseId: lead.caseId, allowedDonationTypes: lead.allowedDonationTypes },
+            'lead',
+            donationCategories
         );
 
-        let collected = 0;
-        const allowedTypes = lead.allowedDonationTypes && lead.allowedDonationTypes.length > 0
-            ? lead.allowedDonationTypes
-            : [...donationCategories];
-
-        leadDonations.forEach(d => {
-            let amountForThis = 0;
-            const link = getDonationLinkForInitiative(d, lead.id, lead.caseId, 'lead');
-
-            if (link) {
-                amountForThis = link.amount;
-            } else if ((!d.linkSplit || d.linkSplit.length === 0) && ((d as any).leadId === lead.id || d.caseId === lead.caseId)) {
-                amountForThis = d.amount;
-            }
-
-            if (amountForThis <= 0) return;
-
-            const totalDonationAmount = d.amount > 0 ? d.amount : 1;
-            const proportion = amountForThis / totalDonationAmount;
-
-            const splits = d.typeSplit && d.typeSplit.length > 0 ? d.typeSplit : (d.type ? [{ category: d.type as any, amount: d.amount, forFundraising: true }] : [{ category: 'Sadaqah', amount: d.amount, forFundraising: true }]);
-            
-            splits.forEach((split: any) => {
-                const rawCategory = (split.category as string || '').trim();
-                const normalizedCategory = rawCategory === 'General' || rawCategory === 'Sadqa' ? 'Sadaqah' : rawCategory;
-                
-                const isAllowed = allowedTypes.some(t => t.toLowerCase() === normalizedCategory.toLowerCase());
-                
-                if (isAllowed) {
-                    const isForFundraising = normalizedCategory.toLowerCase() !== 'zakat' || split.forFundraising !== false;
-                    if (isForFundraising) {
-                        collected += split.amount * proportion;
-                    }
-                }
-            });
-        });
-
-        const docCollected = Number(lead.collectedAmount || (lead as any).collected || (lead as any).raisedAmount || 0);
         const target = Number(lead.targetAmount) || 0;
         const isCompleted = lead.status === 'Completed' || lead.status === 'Closed' || lead.status === 'Archived';
 
-        let finalCollected = Math.max(collected, docCollected);
-        if (isCompleted && finalCollected < target && target > 0) {
-            finalCollected = target;
-        }
-
-        const rawProgress = target > 0 ? (finalCollected / target) * 100 : (isCompleted ? 100 : 0);
-        const progress = isCompleted ? Math.max(rawProgress, 100) : rawProgress;
-        return { ...lead, collected: finalCollected, progress: Math.min(progress, 100) };
+        const finalCollected = resolveInitiativeDisplayCollected(lead, breakdown, false);
+        const progress = target > 0 ? (finalCollected / target) * 100 : 0;
+        return {
+            ...lead,
+            collected: finalCollected,
+            pendingAmount: breakdown.pendingGoalCollected,
+            otherEligible: breakdown.otherEligible,
+            totalVerifiedLinked: breakdown.totalVerifiedLinked,
+            totalZakatReceived: breakdown.totalZakatReceived,
+            zakatGoalFlaggedTotal: breakdown.zakatGoalFlaggedTotal,
+            progress: Math.min(progress, 100)
+        };
     });
   }, [rawLeads, donations]);
 

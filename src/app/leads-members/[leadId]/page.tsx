@@ -39,6 +39,7 @@ import { BrandedLoader } from '@/components/branded-loader';
 import { SectionLoader } from '@/components/section-loader';
 import { VerificationRequestDialog } from '@/components/verification-request-dialog';
 import { PendingUpdateWarning } from '@/components/pending-update-warning';
+import { syncInitiativeTotalsByIdAction } from '@/app/donations/actions';
 
 const quantityTypes = ['kg', 'litre', 'gram', 'ml', 'piece', 'packet', 'dozen', 'month', 'year', 'semester', 'unit', 'day', 'treatment'];
 
@@ -304,6 +305,7 @@ export default function LeadDetailsPage() {
 
     try {
         await batch.commit();
+        await syncInitiativeTotalsByIdAction('lead', leadId);
         toast({ title: "Sync Complete!", description: `Successfully Updated ${beneficiaries.length} Recipients.`, variant: 'success' });
         forceRefetchBeneficiaries();
         forceRefetchLead();

@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ArrowLeft, Edit, Download, Loader2, Image as ImageIcon, FileText, Share2, FolderKanban, Lightbulb, ZoomIn, ZoomOut, RotateCw, RefreshCw, AlertCircle, ShieldCheck, Clock, History, Calendar } from 'lucide-react';
+import { ArrowLeft, Edit, Download, Loader2, Image as ImageIcon, FileText, Share2, FolderKanban, Lightbulb, ZoomIn, ZoomOut, RotateCw, RefreshCw, AlertCircle, ShieldCheck, Clock, History, Calendar, Unlink } from 'lucide-react';
 import { ShareDialog } from '@/components/share-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
@@ -27,8 +27,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { BrandedLoader } from '@/components/branded-loader';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { cn, getImageSrc, getDonationShareText } from '@/lib/utils';
-import { upsertDonationWithDonorAction } from '@/app/donations/actions';
+import { cn, getImageSrc, getDonationShareText, getAllocatedLinks, isUnallocatedLink } from '@/lib/utils';
+import { prepareDonationSubmissionWithUploads } from '@/lib/donation-client-utils';
+import { upsertDonationWithDonorAction, deallocateDonationFromInitiativeAction } from '@/app/donations/actions';
 import { DonationReceipt } from '@/components/donation-receipt';
 
 const DetailItem = ({ label, value, isMono = false }: { label: string; value: React.ReactNode; isMono?: boolean }) => (
@@ -90,55 +91,13 @@ export default function DonationDetailsPage() {
         setIsFormOpen(false);
 
         try {
-            const transactionPromises = data.transactions.map(async (transaction) => {
-                let screenshotUrl = transaction.screenshotUrl || '';
-                if (transaction.screenshotFile) {
-                    const file = (transaction.screenshotFile as FileList)[0];
-                    if(file) {
-                        const resizedBlob = await new Promise<Blob>((resolve) => {
-                            (Resizer as any).imageFileResizer(file, 1024, 1024, 'PNG', 100, 0, (blob: any) => resolve(blob as Blob), 'blob');
-                        });
-                        const filePath = `donations/${donation.id}/${data.donationDate}_${transaction.id}.png`;
-                        const fileRef = storageRef(storage, filePath);
-                        const uploadResult = await uploadBytes(fileRef, resizedBlob);
-                        screenshotUrl = await getDownloadURL(fileRef);
-                    }
-                }
-                return {
-                    id: transaction.id,
-                    amount: transaction.amount,
-                    transactionId: transaction.transactionId || '',
-                    date: transaction.date || '',
-                    upiId: transaction.upiId || '',
-                    screenshotUrl: screenshotUrl,
-                    screenshotIsPublic: transaction.screenshotIsPublic || false,
-                };
+            const processedDonationData = await prepareDonationSubmissionWithUploads({
+                data,
+                existingDonationId: donation.id,
+                storage,
+                allCampaigns,
+                allLeads,
             });
-
-            const finalTransactions = await Promise.all(transactionPromises);
-            const { transactions, ...donationCoreData } = data;
-
-            const finalLinkSplit = data.linkSplit?.map(split => {
-                if (!split.linkId || split.linkId === 'unlinked') {
-                    if (split.amount > 0) {
-                        return { linkId: 'unallocated', linkName: 'Unallocated', linkType: 'general' as const, amount: split.amount };
-                    }
-                    return null;
-                }
-                const [type, id] = split.linkId.split('_');
-                const linkType = type as 'campaign' | 'lead';
-                const source = linkType === 'campaign' ? allCampaigns : allLeads;
-                const linkedItem = source?.find((item: Campaign | Lead) => item.id === id);
-
-                return { linkId: id, linkName: linkedItem?.name || 'Unknown Initiative', linkType: linkType, amount: split.amount };
-            }).filter((item): item is NonNullable<typeof item> => item !== null && item.amount > 0);
-
-            const processedDonationData = {
-                ...donationCoreData,
-                transactions: finalTransactions,
-                amount: finalTransactions.reduce((sum, t) => sum + t.amount, 0),
-                linkSplit: finalLinkSplit,
-            };
 
             const result = await upsertDonationWithDonorAction(
                 donation.id,
@@ -181,7 +140,25 @@ export default function DonationDetailsPage() {
     if (isLoading) return <BrandedLoader />;
     
     if (!donation || !campaign) {
-        return (
+        const handleDeallocateLink = async (link: DonationLink) => {
+        if (!canUpdate || !donation) return;
+        const cleanId = String(link.linkId || '').replace(/^(campaign|lead)_/, '');
+        const res = await deallocateDonationFromInitiativeAction(
+            donation.id,
+            cleanId,
+            link.linkType as 'campaign' | 'lead',
+            userProfile ? { id: userProfile.id, name: userProfile.name } : undefined
+        );
+        if (res.success) {
+            toast({ title: 'Deallocated', description: res.message, variant: 'success' });
+        } else {
+            toast({ title: 'Deallocation Failed', description: res.message, variant: 'destructive' });
+        }
+    };
+
+    const allocatedLinks = getAllocatedLinks(donation);
+
+    return (
             <main className="container mx-auto p-4 md:p-8 text-center font-normal">
                 <p className="text-lg text-muted-foreground font-bold opacity-60">Donation Or Campaign Record Not Found.</p>
                 <Button asChild className="mt-4 font-bold border-primary/20 text-primary transition-transform active:scale-95" variant="outline"><Link href="/campaign-members"><ArrowLeft className="mr-2 h-4 w-4" /> Back To Campaigns</Link></Button>
@@ -192,6 +169,24 @@ export default function DonationDetailsPage() {
     const typeSplit = donation.typeSplit && donation.typeSplit.length > 0
       ? donation.typeSplit
       : (donation.type ? [{ category: donation.type, amount: donation.amount }] : []);
+
+    const handleDeallocateLink = async (link: DonationLink) => {
+        if (!canUpdate || !donation) return;
+        const cleanId = String(link.linkId || '').replace(/^(campaign|lead)_/, '');
+        const res = await deallocateDonationFromInitiativeAction(
+            donation.id,
+            cleanId,
+            link.linkType as 'campaign' | 'lead',
+            userProfile ? { id: userProfile.id, name: userProfile.name } : undefined
+        );
+        if (res.success) {
+            toast({ title: 'Deallocated', description: res.message, variant: 'success' });
+        } else {
+            toast({ title: 'Deallocation Failed', description: res.message, variant: 'destructive' });
+        }
+    };
+
+    const allocatedLinks = getAllocatedLinks(donation);
 
     return (
         <main className="container mx-auto p-4 md:p-8 space-y-6 text-primary font-normal animate-fade-in-up">
@@ -303,13 +298,29 @@ export default function DonationDetailsPage() {
                                                         <TableRow><TableHead className="font-bold text-primary text-[9px] capitalize tracking-tighter">Initiative</TableHead><TableHead className="text-right font-bold text-primary text-[9px] capitalize tracking-tighter">Amount</TableHead></TableRow>
                                                     </TableHeader>
                                                     <TableBody>
-                                                        {donation.linkSplit && donation.linkSplit.length > 0 ? donation.linkSplit.map((link: DonationLink) => (
-                                                            <TableRow key={link.linkId} className="hover:bg-primary/[0.02] border-b border-primary/5">
+                                                        {allocatedLinks.length > 0 ? allocatedLinks.map((link: DonationLink) => (
+                                                            <TableRow key={`${link.linkType}_${link.linkId}`} className="hover:bg-primary/[0.02] border-b border-primary/5">
                                                                 <TableCell className="flex items-center gap-2 py-2">
                                                                     {link.linkType === 'campaign' ? <FolderKanban className="h-3.5 w-3.5 text-primary/40" /> : <Lightbulb className="h-3.5 w-3.5 text-primary/40" />}
                                                                     <span className="font-bold text-xs truncate max-w-[150px]">{link.linkName}</span>
                                                                 </TableCell>
-                                                                <TableCell className="text-right font-bold font-mono text-primary text-xs">₹{link.amount.toFixed(2)}</TableCell>
+                                                                <TableCell className="text-right font-bold font-mono text-primary text-xs">
+                                                                    <div className="flex items-center justify-end gap-2">
+                                                                        <span>₹{link.amount.toFixed(2)}</span>
+                                                                        {canUpdate && (
+                                                                            <Button
+                                                                                type="button"
+                                                                                variant="ghost"
+                                                                                size="icon"
+                                                                                title="Deallocate from initiative"
+                                                                                onClick={() => handleDeallocateLink(link)}
+                                                                                className="h-6 w-6 text-destructive hover:bg-destructive/10"
+                                                                            >
+                                                                                <Unlink className="h-3 w-3" />
+                                                                            </Button>
+                                                                        )}
+                                                                    </div>
+                                                                </TableCell>
                                                             </TableRow>
                                                         )) : (
                                                             <TableRow><TableCell colSpan={2} className="text-center text-muted-foreground py-6 italic text-xs font-normal">Unallocated / General Organization Fund</TableCell></TableRow>

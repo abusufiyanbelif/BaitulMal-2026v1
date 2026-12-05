@@ -4,9 +4,21 @@
  import { revalidatePath } from 'next/cache';
  import type { PendingVerification, Beneficiary, Donation, Donor, Campaign, Lead } from '@/lib/types';
  import { FieldValue, Timestamp } from 'firebase-admin/firestore';
- import { bulkRecalculateInitiativeTotalsAction, syncInitiativeCollectedTotals } from '@/app/donations/actions';
+ import { bulkRecalculateInitiativeTotalsAction, syncInitiativeCollectedTotals, syncInitiativeLinkMetadataAdmin } from '@/app/donations/actions';
 import { recordAuditLogAction } from '@/app/audit/actions';
 import { generateChanges } from '@/lib/utils';
+import { resolveServerBaseUrl } from '@/lib/app-url';
+
+async function getVerificationBaseUrl(adminDb: any): Promise<string> {
+    let configuredUrl: string | undefined;
+    try {
+        const resourceSnap = await adminDb.collection('settings').doc('resources').get();
+        if (resourceSnap.exists) {
+            configuredUrl = resourceSnap.data()?.baseUrl;
+        }
+    } catch {}
+    return resolveServerBaseUrl(configuredUrl);
+}
  
  const ADMIN_SDK_ERROR_MESSAGE = 'Operational Failure: Administrative Services Unavailable.';
  
@@ -118,13 +130,7 @@ import { generateChanges } from '@/lib/utils';
                 const verifierPhone = verifierSnap.data()?.phone;
                 
                 // Get Base URL
-                let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://baitulamalsolapur.com';
-                try {
-                    const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-                    if (resourceSnap.exists && resourceSnap.data()?.baseUrl) {
-                        baseUrl = resourceSnap.data()?.baseUrl;
-                    }
-                } catch (e) {}
+                const baseUrl = await getVerificationBaseUrl(adminDb);
 
                 const targetCaseId = (payload.newValue as any)?.caseId || (payload.originalValue as any)?.caseId || payload.targetId;
 
@@ -161,13 +167,7 @@ import { generateChanges } from '@/lib/utils';
                 const verifierBotToken = verifierData?.customTelegramBotToken;
                 
                 if (verifierTelegramId) {
-                    let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://baitulamalsolapur.com';
-                    try {
-                        const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-                        if (resourceSnap.exists && resourceSnap.data()?.baseUrl) {
-                            baseUrl = resourceSnap.data()?.baseUrl;
-                        }
-                    } catch (e) {}
+                    const baseUrl = await getVerificationBaseUrl(adminDb);
 
                     await sendTelegramAction({
                         message: `🔔 *New Verification Request*\n\n*Module:* ${payload.module.toUpperCase()}\n*Case / Record ID:* ${targetCaseId}\n*Requested By:* ${payload.requestedBy.name}\n*Purpose:* ${payload.description || 'Data Update'}\n\n🔗 Review: ${baseUrl}/verifications?requestId=${payload.id}`,
@@ -398,30 +398,58 @@ export async function cleanupPendingVerificationsAction(targetId: string) {
              if (request.module === 'donations') {
                  await bulkRecalculateInitiativeTotalsAction();
              }
+
+             // Special handling for campaigns & leads: sync linked donation metadata & recalculate collected totals
+             if (request.module === 'campaigns' || request.module === 'leads') {
+                 const initType = request.module === 'campaigns' ? 'campaign' : 'lead';
+                 await syncInitiativeLinkMetadataAdmin(adminDb, initType, request.targetId);
+                 await syncInitiativeCollectedTotals(adminDb, [{ linkId: request.targetId, linkType: initType, linkName: '', amount: 0 }]);
+                 revalidatePath('/campaign-members');
+                 revalidatePath('/leads-members');
+                 revalidatePath('/campaign-public');
+                 revalidatePath('/leads-public');
+                 revalidatePath('/public-summary');
+                 revalidatePath('/donations');
+                 revalidatePath('/donations/summary');
+                 revalidatePath('/dashboard');
+                 revalidatePath('/analytics');
+             }
  
-             // Special handling for beneficiaries: Adjust initiative targetAmount if kitAmount changed
+             // Special handling for beneficiaries: Adjust initiative targetAmount & sync Zakat surplus if financial/status fields changed
              if (request.module === 'beneficiaries' && request.targetCollection.includes('/beneficiaries')) {
                  const pathParts = request.targetCollection.split('/');
                  if (pathParts.length >= 2) {
                      const initiativeCollection = pathParts[0];
                      const initiativeId = pathParts[1];
-                     const oldKitAmount = (request.originalValue as any)?.kitAmount || 0;
-                     const newKitAmount = (request.newValue as any)?.kitAmount;
-                     
+                     const oldVal = (request.originalValue as any) || {};
+                     const newVal = (request.newValue as any) || {};
+                     const oldKitAmount = Number(oldVal.kitAmount) || 0;
+                     const newKitAmount = newVal.kitAmount !== undefined ? Number(newVal.kitAmount) : undefined;
+                     const zakatChanged = newVal.zakatAllocation !== undefined || newVal.isEligibleForZakat !== undefined;
+                     const statusChanged = newVal.status !== undefined && newVal.status !== oldVal.status;
+
                      if (newKitAmount !== undefined && newKitAmount !== oldKitAmount) {
-                         const diff = Number(newKitAmount) - Number(oldKitAmount);
+                         const diff = newKitAmount - oldKitAmount;
                          await adminDb.collection(initiativeCollection).doc(initiativeId).update({
                              targetAmount: FieldValue.increment(diff),
                              updatedAt: FieldValue.serverTimestamp()
                          });
- 
-                         // Recalculate surplus logic
+                     }
+
+                     if ((newKitAmount !== undefined && newKitAmount !== oldKitAmount) || zakatChanged || statusChanged) {
                          await syncInitiativeCollectedTotals(adminDb, [{ 
                              linkId: initiativeId, 
                              linkType: initiativeCollection === 'campaigns' ? 'campaign' : 'lead',
                              linkName: '',
                              amount: 0
                          }]);
+                         const memberBase = initiativeCollection === 'campaigns' ? `/campaign-members/${initiativeId}` : `/leads-members/${initiativeId}`;
+                         const publicBase = initiativeCollection === 'campaigns' ? `/campaign-public/${initiativeId}` : `/leads-public/${initiativeId}`;
+                         revalidatePath(`${memberBase}/summary`);
+                         revalidatePath(`${publicBase}/summary`);
+                         revalidatePath('/campaign-members');
+                         revalidatePath('/leads-members');
+                         revalidatePath('/dashboard');
                      }
                  }
              }
@@ -615,13 +643,7 @@ export async function cleanupPendingVerificationsAction(targetId: string) {
          });
  
          // Get Base URL
-        let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://baitulamalsolapur.com';
-        try {
-            const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-            if (resourceSnap.exists && resourceSnap.data()?.baseUrl) {
-                baseUrl = resourceSnap.data()?.baseUrl;
-            }
-        } catch (e) {}
+        const baseUrl = await getVerificationBaseUrl(adminDb);
 
         // Notify Requester
         try {
@@ -746,13 +768,7 @@ export async function cleanupPendingVerificationsAction(targetId: string) {
                 const verifierPhone = verifierSnap.data()?.phone;
                 
                 // Get Base URL
-                let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://baitulamalsolapur.com';
-                try {
-                    const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-                    if (resourceSnap.exists && resourceSnap.data()?.baseUrl) {
-                        baseUrl = resourceSnap.data()?.baseUrl;
-                    }
-                } catch (e) {}
+                const baseUrl = await getVerificationBaseUrl(adminDb);
 
                 if (verifierPhone && verifierPhone !== 'Unknown') {
 
@@ -956,13 +972,7 @@ export async function processPortalDonorUpdateAction(
                 const verifierPhone = verifierSnap.data()?.phone;
                 
                 // Get Base URL
-                let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://baitulamalsolapur.com';
-                try {
-                    const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-                    if (resourceSnap.exists && resourceSnap.data()?.baseUrl) {
-                        baseUrl = resourceSnap.data()?.baseUrl;
-                    }
-                } catch (e) {}
+                const baseUrl = await getVerificationBaseUrl(adminDb);
 
                 if (verifierPhone && verifierPhone !== 'Unknown') {
 
@@ -1067,13 +1077,7 @@ export async function processPortalDonorUpdateAction(
                 const verifierPhone = verifierSnap.data()?.phone;
                 
                 // Get Base URL
-                let baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://baitulamalsolapur.com';
-                try {
-                    const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-                    if (resourceSnap.exists && resourceSnap.data()?.baseUrl) {
-                        baseUrl = resourceSnap.data()?.baseUrl;
-                    }
-                } catch (e) {}
+                const baseUrl = await getVerificationBaseUrl(adminDb);
 
                 if (verifierPhone && verifierPhone !== 'Unknown') {
 

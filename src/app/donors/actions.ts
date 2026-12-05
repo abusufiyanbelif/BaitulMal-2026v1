@@ -163,6 +163,27 @@ export async function updateDonorAction(donorId: string, data: Partial<Donor>, u
 
         await batch.commit();
 
+        // Sync linked donations' donorName & storage filenames if donor name changed
+        if (data.name && data.name !== oldData?.name) {
+            try {
+                const { renameDonationStorageFolderAction } = await import('@/app/settings/data-health/actions');
+                const linkedDonsSnap = await adminDb.collection('donations').where('donorId', '==', donorId).get();
+                const nameBatch = adminDb.batch();
+                linkedDonsSnap.docs.forEach((dDoc: any) => {
+                    nameBatch.update(dDoc.ref, { donorName: data.name, updatedAt: FieldValue.serverTimestamp() });
+                });
+                if (!linkedDonsSnap.empty) {
+                    await nameBatch.commit();
+                    for (const dDoc of linkedDonsSnap.docs) {
+                        await renameDonationStorageFolderAction(dDoc.id);
+                    }
+                    revalidatePath('/donations');
+                }
+            } catch (syncErr) {
+                console.error('Non-fatal donation file sync error on donor rename:', syncErr);
+            }
+        }
+
         // Log Audit
         const changes = generateChanges(oldData, updatePayload);
         if (changes.length > 0) {
@@ -213,6 +234,17 @@ export async function deleteDonorAction(donorId: string): Promise<{ success: boo
 
         batch.delete(donorRef);
         await batch.commit();
+
+        if (!donationsSnap.empty) {
+            try {
+                const { renameDonationStorageFolderAction } = await import('@/app/settings/data-health/actions');
+                for (const docSnap of donationsSnap.docs) {
+                    await renameDonationStorageFolderAction(docSnap.id);
+                }
+            } catch (syncErr) {
+                console.error('Non-fatal donation file sync error on donor deletion:', syncErr);
+            }
+        }
         
         revalidatePath('/donors');
         revalidatePath('/donations');

@@ -127,7 +127,7 @@ export default function ResourceSettingsPage() {
                 whatsappApiUrl: '',
                 whatsappApiKey: '',
                 isAutoWhatsAppEnabled: true,
-                baseUrl: typeof window !== 'undefined' ? window.location.origin : 'https://baitulamalsolapur.com',
+                baseUrl: typeof window !== 'undefined' ? window.location.origin : 'https://baitulmalsamajiksanstha-solapur.org',
                 geminiApiKey: '',
                 googleApiKey: '',
                 firebaseConfig: envConfig

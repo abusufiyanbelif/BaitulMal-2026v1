@@ -399,7 +399,7 @@ export default function BeneficiaryDetailsPage() {
                                                                     {link.name}
                                                                 </Link>
                                                             </p>
-                                                            <p className="text-[10px] font-normal text-muted-foreground tracking-tight capitalize">{link.type} • ID: {link.caseId || link.id} • {link.initiativeStatus}</p>
+                                                            <p className="text-[10px] font-normal text-muted-foreground tracking-tight capitalize">{link.type}{link.caseId && link.caseId !== link.id ? ` • Case ID: ${link.caseId}` : ''} • {link.initiativeStatus}</p>
                                                         </div>
                                                     </div>
                                                 </TableCell>
@@ -521,7 +521,7 @@ export default function BeneficiaryDetailsPage() {
                                                         </div>
                                                          <div>
                                                              <p className="font-bold text-sm text-primary">{link.name}</p>
-                                                             <p className="text-[10px] font-mono text-muted-foreground font-bold">{link.type} • ID: {link.caseId || link.id}</p>
+                                                             <p className="text-[10px] font-mono text-muted-foreground font-bold">{link.type}{link.caseId && link.caseId !== link.id ? ` • Case ID: ${link.caseId}` : ''}</p>
                                                          </div>
                                                     </div>
                                                 </TableCell>

@@ -11,6 +11,7 @@ import {
 } from '@/firebase';
 import { useSession } from '@/hooks/use-session';
 import { usePublicData } from '@/hooks/use-public-data';
+import { getDonationUnallocatedAmount } from '@/lib/utils';
 import type { Donation, Beneficiary, Lead, Campaign } from '@/lib/types';
 
 /**
@@ -42,10 +43,7 @@ export function PWABadgeHandler() {
 
     const unallocatedCount = useMemo(() => {
         if (!verifiedDon) return 0;
-        return verifiedDon.filter(d => {
-            const allocated = d.linkSplit?.reduce((sum, l) => sum + l.amount, 0) || 0;
-            return (d.amount - allocated) > 0.01;
-        }).length;
+        return verifiedDon.filter(d => getDonationUnallocatedAmount(d) > 0.01).length;
     }, [verifiedDon]);
 
     // 4. Unverified Initiatives

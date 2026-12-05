@@ -1,7 +1,7 @@
 # 📘 User Guide: /leads-members/create
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 10/10/2026, 3:35:54 am
+**Last Updated:** 6/12/2026, 5:14:13 am
 **Internal Route:** `/leads-members/create`
 
 ---
@@ -26,7 +26,7 @@ The following fields are mapped within this interface:
 - Suggested Registry Backgrounds
 - Any
 - {type}
-- Input: e.g. 0109202601
+- Input: e.g. 1202202601
 - Input: e.g. Surgery Assistance For Patient A
 - Input: Background And Specific Needs...
 - Input: Select Purpose

@@ -35,16 +35,16 @@ This folder contains all files specific to a single user.
 *   `/users/{userId}/id_proof.png`: Stores the ID proof document for the user profile.
     *   **Permissions**: Only readable and writable by the user with the matching `{userId}` or an Admin.
 
-### `/campaigns/{campaignId}/`
+### `/campaigns/{caseId}_{campaignId}/` (with legacy fallback `/campaigns/{campaignId}/`)
 
-*   `/campaigns/{campaignId}/background.png`: The header image for the campaign.
-*   `/campaigns/{campaignId}/documents/{documentName}`: Stores any additional documents uploaded for the campaign.
+*   `/campaigns/{caseId}_{campaignId}/{caseId}_{campaignId}_background.png` (or `background.png`): Header image for the campaign.
+*   `/campaigns/{caseId}_{campaignId}/documents/{caseId}_{campaignId}_{documentName}`: Stores supporting documents uploaded for the campaign, embedding `Case ID + Document ID`.
     *   **Permissions**: Read access is granted if the campaign is "Published" or if the user has read permissions. Write access is for Admins or users with update permissions for campaigns.
 
-### `/leads/{leadId}/`
+### `/leads/{caseId}_{leadId}/` (with legacy fallback `/leads/{leadId}/`)
 
-*   `/leads/{leadId}/background.png`: The header image for the lead.
-*   `/leads/{leadId}/documents/{documentName}`: Stores any additional documents uploaded for the lead.
+*   `/leads/{caseId}_{leadId}/{caseId}_{leadId}_background.png` (or `background.png`): Header image for the lead.
+*   `/leads/{caseId}_{leadId}/documents/{caseId}_{leadId}_{documentName}`: Stores supporting documents uploaded for the lead, embedding `Case ID + Document ID`.
     *   **Permissions**: Similar to campaigns, access is tied to the lead's visibility and user permissions.
 
 ### `/beneficiaries/{beneficiaryId}/`
@@ -52,18 +52,22 @@ This folder contains all files specific to a single user.
 *   `/beneficiaries/{beneficiaryId}/{timestamp}.png`: Stores the ID proof document for a beneficiary from the master list. The timestamp ensures file name uniqueness if it's re-uploaded.
     *   **Permissions**: Writable by any signed-in user (when adding a beneficiary), but read access is restricted to users with beneficiary read permissions.
 
-### `/donations/{donationId}/`
+### `/donations/{caseIdsTag}_{donationId}/` (or `unallocated_{donationId}`)
 
-*   `/donations/{donationId}/{transactionId}.png`: Stores the payment screenshot for a specific transaction within a donation.
+*   Managed centrally via `src/lib/storage-path.ts` (`buildDonationStoragePath` & `buildDonationFilePrefixToken`) and server-side rename helpers in `src/lib/storage-server.ts` / `src/app/donations/actions.ts`.
+*   **Filenames**: Embed **`Case ID(s) + Donation ID + Donor ID + Donor Name`** (`{caseIdsTag}_{donationId}_{donorId}_{donorName}_{filename}`), using `unallocated` when unlinked and `unmapped` when no donor profile is linked.
+*   **Automatic Sync on Changes**: Whenever a donation is linked, unlinked, relinked to another initiative/donor, or an initiative's `Case ID` changes, Storage objects are automatically moved/renamed and transaction `screenshotUrl` / `documents` URLs in Firestore are updated in lockstep.
     *   **Permissions**: Writable by the user who uploaded it. Read access is restricted to users with donation read permissions.
 
-## A Note on Migration
+## Storage & Case ID Synchronization Migration
 
-You asked an excellent question about migrating existing files.
+Because historical uploads used `{docId}/...` or raw timestamps without `Case ID` / `Donor` identity tokens, run:
 
-After a thorough review, I can confirm that the application's code has been consistently using this structured approach for all file uploads from the beginning. Header images for campaigns and leads, for example, have always been saved to their respective `/{id}/background.png` paths.
+```bash
+npm run db:migrate-storage
+```
 
-Because this organized structure is already in place for all existing data, **no migration script is needed** to move or rename files. The logic is backward-compatible and will work correctly for both old and new records.
+(`scripts/migrate-case-ids-and-storage.ts`) or use **Settings -> Data Health** to migrate/rename legacy Storage folders and filenames and reconcile all Firestore URLs.
 
 ---
 

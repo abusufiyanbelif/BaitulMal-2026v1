@@ -5,6 +5,7 @@ import { getAdminServices } from '@/lib/firebase-admin-sdk';
 import type { Campaign } from '@/lib/types';
 import { revalidatePath } from 'next/cache';
 import { FieldValue } from 'firebase-admin/firestore';
+import { syncInitiativeCollectedTotals } from '@/app/donations/actions';
 
 const ADMIN_SDK_ERROR_MESSAGE = "Admin SDK initialization failed. This usually means the server is missing credentials. Please ensure your 'serviceAccountKey.json' is correctly placed in the project root or that Application Default Credentials are configured.";
 
@@ -138,6 +139,15 @@ export async function recalculateCampaignGoalAction(campaignId: string): Promise
             updatedAt: FieldValue.serverTimestamp()
         });
 
+        await syncInitiativeCollectedTotals(adminDb, [
+            { linkId: campaignId, linkName: campaignData.name || '', linkType: 'campaign', amount: 0 }
+        ]);
+
+        revalidatePath('/campaign-members');
+        revalidatePath('/campaign-public');
+        revalidatePath('/dashboard');
+        revalidatePath('/donations/summary');
+        revalidatePath('/analytics');
         revalidatePath(`/campaign-members/${campaignId}/summary`);
         revalidatePath(`/campaign-public/${campaignId}/summary`);
         

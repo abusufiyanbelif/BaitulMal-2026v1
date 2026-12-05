@@ -146,7 +146,7 @@ export function BulkLinkInitiativeDialog({ open, onOpenChange, mode, selectedDon
                                     )}
                                     {activeCampaigns.map(c => (
                                         <SelectItem key={`campaign_${c.id}`} value={`campaign_${c.id}`} className="font-bold text-primary">
-                                            {c.name} (ID: {c.caseId || c.id})
+                                            {c.name}{c.caseId ? ` (Case ID: ${c.caseId})` : ''}
                                         </SelectItem>
                                     ))}
                                     {closedCampaigns.length > 0 && (
@@ -154,7 +154,7 @@ export function BulkLinkInitiativeDialog({ open, onOpenChange, mode, selectedDon
                                     )}
                                     {closedCampaigns.map(c => (
                                         <SelectItem key={`campaign_${c.id}`} value={`campaign_${c.id}`} className="font-bold text-amber-900">
-                                            {c.name} (ID: {c.caseId || c.id}) [{c.status}]
+                                            {c.name}{c.caseId ? ` (Case ID: ${c.caseId})` : ''} [{c.status}]
                                         </SelectItem>
                                     ))}
                                     {activeLeads.length > 0 && (
@@ -162,7 +162,7 @@ export function BulkLinkInitiativeDialog({ open, onOpenChange, mode, selectedDon
                                     )}
                                     {activeLeads.map(l => (
                                         <SelectItem key={`lead_${l.id}`} value={`lead_${l.id}`} className="font-bold text-primary">
-                                            {l.name} (ID: {l.caseId || l.id})
+                                            {l.name}{l.caseId ? ` (Case ID: ${l.caseId})` : ''}
                                         </SelectItem>
                                     ))}
                                     {closedLeads.length > 0 && (
@@ -170,7 +170,7 @@ export function BulkLinkInitiativeDialog({ open, onOpenChange, mode, selectedDon
                                     )}
                                     {closedLeads.map(l => (
                                         <SelectItem key={`lead_${l.id}`} value={`lead_${l.id}`} className="font-bold text-amber-900">
-                                            {l.name} (ID: {l.caseId || l.id}) [{l.status}]
+                                            {l.name}{l.caseId ? ` (Case ID: ${l.caseId})` : ''} [{l.status}]
                                         </SelectItem>
                                     ))}
                                 </SelectContent>
