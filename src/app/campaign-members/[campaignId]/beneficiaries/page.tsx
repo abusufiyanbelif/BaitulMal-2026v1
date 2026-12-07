@@ -691,9 +691,10 @@ function BeneficiaryListContent() {
             </div>
         )}
 
-        <Card className="rounded-[16px] border border-primary/10 bg-white overflow-hidden shadow-none transition-all">
-            <ScrollArea className="w-full">
-                <div className={cn("bg-[hsl(var(--table-header-bg))] border-b border-primary/10 text-[11px] font-bold text-[hsl(var(--table-header-fg))] tracking-tight", gridClass)}>
+        <Card className="p-0 rounded-[16px] border border-primary/10 bg-white overflow-hidden shadow-none transition-all">
+            <div className="w-full overflow-x-auto overflow-y-auto max-h-[70vh]">
+                <div className="min-w-[1300px]">
+                <div className={cn("sticky top-0 z-10 shadow-sm bg-[hsl(var(--table-header-bg))] dark:bg-slate-900/95 border-b border-primary/15 text-[11px] font-bold text-[hsl(var(--table-header-fg))] dark:text-slate-100 tracking-tight", gridClass)}>
                     <div className="flex justify-center">
                         <Checkbox 
                             checked={!!(beneficiaries && beneficiaries.length > 0 && selectedIds.length === beneficiaries.length)}
@@ -714,7 +715,7 @@ function BeneficiaryListContent() {
                     <div className="text-right pr-4">Actions</div>
                 </div>
 
-                <div className="w-full max-h-[70vh]">
+                <div className="w-full">
                     {Object.entries(beneficiariesByCategory).map(([catId, list]) => {
                         const cat = availableCategories.find(c => c.id === catId);
                         let categoryName = cat?.name || 'Uncategorized';
@@ -881,9 +882,8 @@ function BeneficiaryListContent() {
                         );
                     })}
                 </div>
-                <ScrollBar orientation="horizontal" />
-                <ScrollBar orientation="vertical" />
-            </ScrollArea>
+                </div>
+            </div>
         </Card>
 
         <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>

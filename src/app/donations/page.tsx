@@ -118,7 +118,7 @@ import { format, parseISO, startOfDay, endOfDay } from 'date-fns';
 
 type SortKey = keyof Donation | 'srNo';
 
-const donationGridClass = "grid grid-cols-[40px_60px_200px_120px_120px_100px_100px_100px_80px] items-center gap-6 px-6 py-4 min-w-[1100px]";
+const donationGridClass = "grid-cols-[40px_60px_200px_120px_120px_100px_100px_100px_80px] items-center gap-6 px-6 py-4 min-w-[1100px]";
 
 interface StatCardProps {
     title: string;
@@ -166,7 +166,7 @@ function StatCard({ title, count, description, icon: Icon, delay, isCurrency = f
 function SortableHeader({ sortKey, children, className, sortConfig, handleSort }: { sortKey: SortKey, children: React.ReactNode, className?: string, sortConfig: { key: SortKey; direction: 'ascending' | 'descending' } | null, handleSort: (key: SortKey) => void }) {
     const isSorted = sortConfig?.key === sortKey;
     return (
-        <div className={cn("cursor-pointer hover:text-primary transition-colors flex items-center gap-2 font-black text-[10px] text-muted-foreground tracking-[0.1em]", className)} onClick={() => handleSort(sortKey)}>
+        <div className={cn("cursor-pointer hover:text-primary transition-colors flex items-center gap-2 font-bold text-[11px] text-[hsl(var(--table-header-fg))] dark:text-slate-100 tracking-tight", className)} onClick={() => handleSort(sortKey)}>
             {children}
             <div className="flex flex-col opacity-30">
                 <ArrowUp className={cn("h-2.5 w-2.5 -mb-0.5 transition-all", isSorted && sortConfig?.direction === 'ascending' && "text-primary opacity-100 scale-125")} />
@@ -1062,8 +1062,8 @@ function DonationListContent() {
             </div>
         )}
 
-        <Card className="rounded-[32px] border border-primary/15 bg-white/60 dark:bg-slate-900/60 backdrop-blur-md overflow-hidden shadow-sm hover:border-primary/30 transition-all duration-300 animate-fade-in-zoom" style={{ animationDelay: '400ms' }}>
-            <CardHeader className="p-4 sm:p-6 border-b bg-white/80 backdrop-blur-md sticky top-[73px] z-20">
+        <Card className="p-0 rounded-[32px] border border-primary/15 bg-white/95 dark:bg-slate-900/90 overflow-hidden shadow-sm hover:border-primary/30 transition-all duration-300">
+            <CardHeader className="p-4 sm:p-6 border-b bg-white dark:bg-slate-900">
                 <ScrollArea className="w-full">
                     <div className="flex flex-nowrap items-center gap-3 pb-3">
                         <div className="flex items-center gap-2 shrink-0">
@@ -1150,25 +1150,26 @@ function DonationListContent() {
                 />
             </CardHeader>
             <CardContent className="p-0">
-                <ScrollArea className="w-full">
-                    <div className={cn("hidden md:grid bg-primary/[0.02] border-b border-primary/5 text-[10px] font-black tracking-[0.15em] text-muted-foreground", donationGridClass)}>
-                        <div className="flex justify-center">
-                            <Checkbox 
-                                checked={allPageSelected} 
-                                onCheckedChange={toggleSelectAll} 
-                                className="h-5 w-5 rounded-md border-primary/20 data-[state=checked]:bg-primary" 
-                            />
+                <div className="w-full overflow-x-auto overflow-y-auto max-h-[70vh]">
+                    <div className="min-w-full md:min-w-[1100px]">
+                        <div className={cn("hidden md:grid sticky top-0 z-10 shadow-sm bg-[hsl(var(--table-header-bg))] dark:bg-slate-900/95 border-b border-primary/15 text-[11px] font-bold tracking-tight text-[hsl(var(--table-header-fg))] dark:text-slate-100", donationGridClass)}>
+                            <div className="flex justify-center">
+                                <Checkbox 
+                                    checked={allPageSelected} 
+                                    onCheckedChange={toggleSelectAll} 
+                                    className="h-5 w-5 rounded-md border-primary/30 data-[state=checked]:bg-primary" 
+                                />
+                            </div>
+                            <SortableHeader sortKey="srNo" sortConfig={sortConfig} handleSort={handleSort}>#</SortableHeader>
+                            <SortableHeader sortKey="donorName" sortConfig={sortConfig} handleSort={handleSort}>Donor Identity</SortableHeader>
+                            <SortableHeader sortKey="amount" sortConfig={sortConfig} handleSort={handleSort} className="text-right">Net Sum (₹)</SortableHeader>
+                            <SortableHeader sortKey="donationDate" sortConfig={sortConfig} handleSort={handleSort} className="text-center">Log Date</SortableHeader>
+                            <div className="text-center font-bold tracking-tight text-[11px] text-[hsl(var(--table-header-fg))] dark:text-slate-100">Method</div>
+                            <div className="text-center font-bold tracking-tight text-[11px] text-[hsl(var(--table-header-fg))] dark:text-slate-100">Classification</div>
+                            <SortableHeader sortKey="status" sortConfig={sortConfig} handleSort={handleSort} className="text-center">State</SortableHeader>
+                            <div className="text-right pr-6 font-bold tracking-tight text-[11px] text-[hsl(var(--table-header-fg))] dark:text-slate-100">Audit</div>
                         </div>
-                        <SortableHeader sortKey="srNo" sortConfig={sortConfig} handleSort={handleSort}>#</SortableHeader>
-                        <SortableHeader sortKey="donorName" sortConfig={sortConfig} handleSort={handleSort}>Donor Identity</SortableHeader>
-                        <SortableHeader sortKey="amount" sortConfig={sortConfig} handleSort={handleSort} className="text-right">Net Sum (₹)</SortableHeader>
-                        <SortableHeader sortKey="donationDate" sortConfig={sortConfig} handleSort={handleSort} className="text-center">Log Date</SortableHeader>
-                        <div className="text-center font-black tracking-[0.1em] text-[10px]">Method</div>
-                        <div className="text-center font-black tracking-[0.1em] text-[10px]">Classification</div>
-                        <SortableHeader sortKey="status" sortConfig={sortConfig} handleSort={handleSort} className="text-center">State</SortableHeader>
-                        <div className="text-right pr-6 font-black tracking-[0.1em] text-[10px]">Audit</div>
-                    </div>
-                    <div className="w-full">
+                        <div className="w-full">
                         {filteredAndSortedDonations.length === 0 ? (
                             <div className="py-16 text-center space-y-4 px-4">
                                 <div className="w-16 h-16 rounded-full bg-primary/5 text-primary flex items-center justify-center mx-auto">
@@ -1204,7 +1205,7 @@ function DonationListContent() {
                                         onDeallocateInitiative={handleDeallocateInitiative}
                                     />
                                 ))}
-                                <div className={cn("bg-primary/[0.03] border-t border-primary/5 py-6 px-10", donationGridClass)}>
+                                <div className={cn("hidden md:grid bg-primary/[0.03] border-t border-primary/5 py-6 px-10", donationGridClass)}>
                                     <div />
                                     <div />
                                     <div className="text-right font-black text-muted-foreground tracking-widest text-[10px]">Page Liquidity</div>
@@ -1217,9 +1218,9 @@ function DonationListContent() {
                                 </div>
                             </>
                         )}
+                        </div>
                     </div>
-                    <ScrollBar orientation="horizontal" />
-                </ScrollArea>
+                </div>
             </CardContent>
             {totalPages > 1 && (
                 <CardFooter className="flex justify-between items-center p-8 border-t bg-primary/[0.01]">

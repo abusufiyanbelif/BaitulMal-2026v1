@@ -402,8 +402,8 @@ export default function UsersPage() {
         </ScrollArea>
 
         <TabsContent value="management" className="animate-fade-in-up mt-0 space-y-8">
-            <Card className="rounded-[32px] border border-primary/5 bg-white/30 backdrop-blur-md overflow-hidden shadow-none">
-                <CardHeader className="p-4 sm:p-6 border-b bg-white/80 backdrop-blur-md sticky top-[73px] z-20">
+            <Card className="p-0 rounded-[32px] border border-primary/10 bg-white/95 dark:bg-slate-950/90 overflow-hidden shadow-none">
+                <CardHeader className="p-4 sm:p-6 border-b bg-white dark:bg-slate-950">
                     <ScrollArea className="w-full">
                         <div className="flex flex-nowrap items-center gap-4 pb-3">
                             <div className="relative w-[350px] shrink-0">
@@ -445,79 +445,76 @@ export default function UsersPage() {
                 </CardHeader>
 
                 <CardContent className="p-0">
-                    <ScrollArea className="w-full">
-                        <div className="max-h-[60vh]">
-                            <div className="hidden md:block">
-                                <Table className="min-w-[1000px]">
-                                    <TableHeader>
-                                        <TableRow className="bg-primary/[0.02] border-b border-primary/5">
-                                            <TableHead className="w-[80px] pl-8 text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14"># ID</TableHead>
-                                            <TableHead className="text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14">Member Identity</TableHead>
-                                            <TableHead className="text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14">Contact & Auth</TableHead>
-                                            <TableHead className="text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14">System Privilege</TableHead>
-                                            <TableHead className="text-center text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14">Account State</TableHead>
-                                            <TableHead className="text-right pr-8 text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14">Modify</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {paginatedUsers.map((u, i) => (
-                                            <TableRow key={u.id} className="cursor-pointer bg-white/40 border-b border-primary/5 last:border-0 hover:bg-primary/[0.01] transition-colors group" onClick={() => router.push(`/users/${u.id}`)}>
-                                                <TableCell className="pl-8 font-mono text-[11px] font-bold opacity-30">{(currentPage-1)*itemsPerPage + i + 1}</TableCell>
-                                                <TableCell className="py-5">
-                                                    <div className="font-bold text-sm text-primary tracking-tight group-hover:text-primary transition-colors">{u.name}</div>
-                                                    <div className="text-[10px] text-muted-foreground font-mono font-bold opacity-50 flex items-center gap-1.5 mt-0.5">
-                                                        <Fingerprint className="h-3 w-3" /> {u.userKey}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <div className="space-y-1">
-                                                        <div className="text-xs font-bold text-primary/80 flex items-center gap-1.5"><Mail className="h-3 w-3 opacity-40"/> {u.email}</div>
-                                                        <div className="text-[10px] font-mono font-bold opacity-40 flex items-center gap-1.5"><Smartphone className="h-3 w-3"/> {u.phone || 'No Phone Logged'}</div>
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Badge variant={u.role === 'Admin' ? 'destructive' : 'secondary'} className={cn("text-[9px] font-black tracking-widest px-2.5 h-6 rounded-full border-0 shadow-sm", u.role === 'Admin' ? "bg-primary text-white" : "bg-primary/5 text-primary")}>
-                                                        {u.role}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell className="text-center">
-                                                    <Badge variant={u.status === 'Active' ? 'eligible' : 'outline'} className={cn("text-[9px] font-black px-2.5 h-6 rounded-full tracking-widest border-0 shadow-sm", u.status === 'Active' ? "bg-emerald-500 text-white" : "opacity-40")}>
-                                                        {u.status}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell className="text-right pr-8" onClick={e=>e.stopPropagation()}>
-                                                    <DropdownMenu>
-                                                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 text-primary hover:bg-primary/5 rounded-xl transition-all active:scale-90"><MoreHorizontal className="h-5 w-5"/></Button></DropdownMenuTrigger>
-                                                        <DropdownMenuContent align="end" className="rounded-2xl border-primary/10 shadow-dropdown p-1.5 w-64">
-                                                            <DropdownMenuItem onClick={()=>router.push(`/users/${u.id}`)} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><Edit className="mr-3 h-4 w-4 opacity-40"/> Modify Full Profile</DropdownMenuItem>
-                                                            <DropdownMenuItem onClick={()=>handleMirrorToDonor(u.id)} disabled={!!isMirroring} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer">
-                                                                {isMirroring === u.id ? <Loader2 className="mr-3 h-4 w-4 animate-spin"/> : <ShieldCheck className="mr-3 h-4 w-4 opacity-40"/>} Mirror to Donor Registry
-                                                            </DropdownMenuItem>
+                    <div className="w-full overflow-x-auto overflow-y-auto max-h-[68vh]">
+                        <div className="min-w-full md:min-w-[900px]">
+                            <div className="hidden md:grid grid-cols-[56px_minmax(180px,1.4fr)_minmax(180px,1.3fr)_minmax(130px,0.9fr)_120px_70px] items-center gap-4 px-6 py-3.5 sticky top-0 z-20 bg-[hsl(var(--table-header-bg))] dark:bg-slate-900 border-b border-primary/15 text-[11px] font-bold tracking-tight text-[hsl(var(--table-header-fg))] dark:text-slate-100 shadow-sm">
+                                <div># ID</div>
+                                <div>Member Identity</div>
+                                <div>Contact & Auth</div>
+                                <div>System Privilege</div>
+                                <div className="text-center">Account State</div>
+                                <div className="text-right pr-2">Modify</div>
+                            </div>
+
+                            <div className="hidden md:flex flex-col">
+                                {paginatedUsers.map((u, i) => (
+                                    <div
+                                        key={u.id}
+                                        onClick={() => router.push(`/users/${u.id}`)}
+                                        className="grid grid-cols-[56px_minmax(180px,1.4fr)_minmax(180px,1.3fr)_minmax(130px,0.9fr)_120px_70px] items-center gap-4 px-6 py-4 cursor-pointer bg-white/80 dark:bg-slate-900/60 border-b border-primary/5 last:border-0 hover:bg-primary/[0.03] transition-colors group"
+                                    >
+                                        <div className="font-mono text-[11px] font-bold opacity-40">{(currentPage-1)*itemsPerPage + i + 1}</div>
+                                        <div className="min-w-0">
+                                            <div className="font-bold text-sm text-primary tracking-tight group-hover:text-primary transition-colors truncate">{u.name}</div>
+                                            <div className="text-[10px] text-muted-foreground font-mono font-bold opacity-60 flex items-center gap-1.5 mt-0.5 truncate">
+                                                <Fingerprint className="h-3 w-3 shrink-0" /> <span className="truncate">{u.userKey}</span>
+                                            </div>
+                                        </div>
+                                        <div className="space-y-1 min-w-0">
+                                            <div className="text-xs font-bold text-primary/80 flex items-center gap-1.5 truncate"><Mail className="h-3 w-3 opacity-40 shrink-0"/> <span className="truncate">{u.email}</span></div>
+                                            <div className="text-[10px] font-mono font-bold opacity-50 flex items-center gap-1.5 truncate"><Smartphone className="h-3 w-3 shrink-0"/> <span className="truncate">{u.phone || 'No Phone Logged'}</span></div>
+                                        </div>
+                                        <div>
+                                            <Badge variant={u.role === 'Admin' ? 'destructive' : 'secondary'} className={cn("text-[9px] font-black tracking-widest px-2.5 h-6 rounded-full border-0 shadow-sm", u.role === 'Admin' ? "bg-primary text-white" : "bg-primary/5 text-primary")}>
+                                                {u.role}
+                                            </Badge>
+                                        </div>
+                                        <div className="flex justify-center">
+                                            <Badge variant={u.status === 'Active' ? 'eligible' : 'outline'} className={cn("text-[9px] font-black px-2.5 h-6 rounded-full tracking-widest border-0 shadow-sm", u.status === 'Active' ? "bg-emerald-500 text-white" : "opacity-50")}>
+                                                {u.status}
+                                            </Badge>
+                                        </div>
+                                        <div className="flex justify-end pr-2" onClick={e=>e.stopPropagation()}>
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 text-primary hover:bg-primary/5 rounded-xl transition-all active:scale-90"><MoreHorizontal className="h-5 w-5"/></Button></DropdownMenuTrigger>
+                                                <DropdownMenuContent align="end" className="rounded-2xl border-primary/10 shadow-dropdown p-1.5 w-64">
+                                                    <DropdownMenuItem onClick={()=>router.push(`/users/${u.id}`)} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><Edit className="mr-3 h-4 w-4 opacity-40"/> Modify Full Profile</DropdownMenuItem>
+                                                    <DropdownMenuItem onClick={()=>handleMirrorToDonor(u.id)} disabled={!!isMirroring} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer">
+                                                        {isMirroring === u.id ? <Loader2 className="mr-3 h-4 w-4 animate-spin"/> : <ShieldCheck className="mr-3 h-4 w-4 opacity-40"/>} Mirror to Donor Registry
+                                                    </DropdownMenuItem>
+                                                    <DropdownMenuSeparator className="my-1.5 opacity-10" />
+                                                    <DropdownMenuSub>
+                                                        <DropdownMenuSubTrigger className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><UserCheck className="mr-3 h-4 w-4 opacity-40"/> Authentication State</DropdownMenuSubTrigger>
+                                                        <DropdownMenuPortal>
+                                                            <DropdownMenuSubContent className="rounded-2xl shadow-dropdown border-primary/10 p-1.5 min-w-[180px]">
+                                                                <DropdownMenuRadioGroup value={u.status} onValueChange={v => handleStatusUpdate(u, v)}>
+                                                                    <DropdownMenuRadioItem value="Active" className="font-bold text-xs p-3 rounded-xl text-emerald-600">Operational Active</DropdownMenuRadioItem>
+                                                                    <DropdownMenuRadioItem value="Inactive" className="font-bold text-xs p-3 rounded-xl text-destructive">Account Disabled</DropdownMenuRadioItem>
+                                                                </DropdownMenuRadioGroup>
+                                                            </DropdownMenuSubContent>
+                                                        </DropdownMenuPortal>
+                                                    </DropdownMenuSub>
+                                                    {canDelete && (
+                                                        <>
                                                             <DropdownMenuSeparator className="my-1.5 opacity-10" />
-                                                            <DropdownMenuSub>
-                                                                <DropdownMenuSubTrigger className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><UserCheck className="mr-3 h-4 w-4 opacity-40"/> Authentication State</DropdownMenuSubTrigger>
-                                                                <DropdownMenuPortal>
-                                                                    <DropdownMenuSubContent className="rounded-2xl shadow-dropdown border-primary/10 p-1.5 min-w-[180px]">
-                                                                        <DropdownMenuRadioGroup value={u.status} onValueChange={v => handleStatusUpdate(u, v)}>
-                                                                            <DropdownMenuRadioItem value="Active" className="font-bold text-xs p-3 rounded-xl text-emerald-600">Operational Active</DropdownMenuRadioItem>
-                                                                            <DropdownMenuRadioItem value="Inactive" className="font-bold text-xs p-3 rounded-xl text-destructive">Account Disabled</DropdownMenuRadioItem>
-                                                                        </DropdownMenuRadioGroup>
-                                                                    </DropdownMenuSubContent>
-                                                                </DropdownMenuPortal>
-                                                            </DropdownMenuSub>
-                                                            {canDelete && (
-                                                                <>
-                                                                    <DropdownMenuSeparator className="my-1.5 opacity-10" />
-                                                                    <DropdownMenuItem onClick={()=>{ setUserToDelete(u.id); setIsDeleteDialogOpen(true); }} className="text-destructive font-black text-xs p-3 rounded-xl hover:bg-destructive/10"><Trash2 className="mr-3 h-4 w-4 opacity-80"/> Hard Purge Account</DropdownMenuItem>
-                                                                </>
-                                                            )}
-                                                        </DropdownMenuContent>
-                                                    </DropdownMenu>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
+                                                            <DropdownMenuItem onClick={()=>{ setUserToDelete(u.id); setIsDeleteDialogOpen(true); }} className="text-destructive font-black text-xs p-3 rounded-xl hover:bg-destructive/10"><Trash2 className="mr-3 h-4 w-4 opacity-80"/> Hard Purge Account</DropdownMenuItem>
+                                                        </>
+                                                    )}
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
+                                        </div>
+                                    </div>
+                                ))}
                             </div>
 
                             <div className="md:hidden flex flex-col">
@@ -556,8 +553,7 @@ export default function UsersPage() {
                                 ))}
                             </div>
                         </div>
-                        <ScrollBar orientation="horizontal" />
-                    </ScrollArea>
+                    </div>
                 </CardContent>
                 
                 {totalPages > 1 && (

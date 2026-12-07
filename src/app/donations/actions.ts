@@ -1179,7 +1179,7 @@ export async function bulkRecalculateInitiativeTotalsAction(): Promise<{ success
             ...leadsSnap.docs.map((d: any) => ({ ref: d.ref, id: d.id, type: 'lead', data: d.data() as Lead }))
         ];
 
-        const updates: { ref: any; finalCollected: number }[] = [];
+        const updates: { ref: any; finalCollected: number; zakatAllocatedSum: number }[] = [];
 
         for (const init of allInitiatives) {
             const allowedTypes = (init.data as any).allowedDonationTypes && (init.data as any).allowedDonationTypes.length > 0
@@ -1211,9 +1211,8 @@ export async function bulkRecalculateInitiativeTotalsAction(): Promise<{ success
                     typeSplits.forEach((s: any) => {
                         const cat = (s.category as any) === 'General' || (s.category as any) === 'Sadqa' ? 'Sadaqah' : s.category;
                         const isAllowed = allowedTypes.some((t: string) => t.toLowerCase() === String(cat).toLowerCase());
-                        const isForGoal = String(cat).toLowerCase() !== 'zakat' || s.forFundraising !== false;
                         
-                        if (isAllowed && isForGoal) {
+                        if (isAllowed) {
                             const amount = (Number(s.amount) || 0) * prop;
                             if (String(cat).toLowerCase() === 'zakat') zakatSumForGoal += amount;
                             else otherEligibleSum += amount;
@@ -1224,7 +1223,7 @@ export async function bulkRecalculateInitiativeTotalsAction(): Promise<{ success
 
             const zakatSurplus = Math.max(0, zakatSumForGoal - zakatAllocatedSum);
             const finalCollected = otherEligibleSum + zakatSurplus;
-            updates.push({ ref: init.ref, finalCollected });
+            updates.push({ ref: init.ref, finalCollected, zakatAllocatedSum });
         }
 
         const CHUNK_SIZE = 400;
@@ -1232,7 +1231,7 @@ export async function bulkRecalculateInitiativeTotalsAction(): Promise<{ success
             const batch = adminDb.batch();
             const chunk = updates.slice(i, i + CHUNK_SIZE);
             chunk.forEach(u => {
-                batch.update(u.ref, { collectedAmount: u.finalCollected, updatedAt: FieldValue.serverTimestamp() });
+                batch.update(u.ref, { collectedAmount: u.finalCollected, zakatAllocatedAmount: u.zakatAllocatedSum, updatedAt: FieldValue.serverTimestamp() });
             });
             await batch.commit();
         }

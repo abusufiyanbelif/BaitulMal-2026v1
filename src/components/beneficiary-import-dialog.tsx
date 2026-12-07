@@ -182,19 +182,18 @@ export function BeneficiaryImportDialog({
                     </div>
                 </div>
 
-                <div className="flex-1 border rounded-xl overflow-hidden bg-white shadow-inner relative">
-                    <ScrollArea className="h-full w-full">
-                        <Table>
-                            <TableHeader className="bg-primary/5 sticky top-0 z-10 shadow-sm">
-                                <TableRow>
-                                    <TableHead className="w-[60px] pl-4 text-[10px] font-bold uppercase tracking-widest">Row</TableHead>
-                                    <TableHead className="w-[120px] text-[10px] font-bold uppercase tracking-widest">Sync Status</TableHead>
-                                    <TableHead className="text-[10px] font-bold uppercase tracking-widest">Full Name</TableHead>
-                                    <TableHead className="text-[10px] font-bold uppercase tracking-widest">Contact</TableHead>
-                                    <TableHead className="text-[10px] font-bold uppercase tracking-widest">Unique ID</TableHead>
-                                    <TableHead className="text-right pr-4 text-[10px] font-bold uppercase tracking-widest">Action</TableHead>
-                                </TableRow>
-                            </TableHeader>
+                <div className="flex-1 min-h-0 max-h-[45vh] overflow-auto border rounded-xl bg-white shadow-inner relative">
+                    <Table containerClassName="overflow-visible">
+                        <TableHeader className="sticky top-0 z-10 shadow-sm">
+                            <TableRow className="bg-[hsl(var(--table-header-bg))]">
+                                <TableHead className="w-[60px] pl-4 text-[10px] font-bold uppercase tracking-widest">Row</TableHead>
+                                <TableHead className="w-[120px] text-[10px] font-bold uppercase tracking-widest">Sync Status</TableHead>
+                                <TableHead className="text-[10px] font-bold uppercase tracking-widest">Full Name</TableHead>
+                                <TableHead className="text-[10px] font-bold uppercase tracking-widest">Contact</TableHead>
+                                <TableHead className="text-[10px] font-bold uppercase tracking-widest">Unique ID</TableHead>
+                                <TableHead className="text-right pr-4 text-[10px] font-bold uppercase tracking-widest">Action</TableHead>
+                            </TableRow>
+                        </TableHeader>
                             <TableBody>
                                 {processedRecords.map((record) => (
                                     <TableRow key={record.row} className={cn("border-b border-primary/5 transition-colors", !record.isValid ? "bg-red-50/30" : "hover:bg-primary/[0.02]")}>
@@ -218,9 +217,6 @@ export function BeneficiaryImportDialog({
                                 ))}
                             </TableBody>
                         </Table>
-                        <ScrollBar orientation="horizontal" />
-                        <ScrollBar orientation="vertical" />
-                    </ScrollArea>
                 </div>
             </div>
           )}

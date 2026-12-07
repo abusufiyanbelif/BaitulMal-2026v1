@@ -506,14 +506,14 @@ export function RepeatBeneficiariesSection() {
                         <div className="overflow-x-auto">
                             <Table className="w-full">
                                 <TableHeader>
-                                    <TableRow className="border-b border-primary/10 bg-primary/[0.02]">
-                                        <TableHead className="w-[50px] font-black text-[10px] text-muted-foreground uppercase tracking-wider py-4 pl-6">#</TableHead>
-                                        <TableHead className="min-w-[200px] font-black text-[10px] text-muted-foreground uppercase tracking-wider py-4">Beneficiary Profile</TableHead>
-                                        <TableHead className="min-w-[120px] font-black text-[10px] text-muted-foreground uppercase tracking-wider py-4">Repeat Count</TableHead>
-                                        <TableHead className="min-w-[340px] font-black text-[10px] text-muted-foreground uppercase tracking-wider py-4">Which Causes It Repeats (Initiatives)</TableHead>
-                                        <TableHead className="min-w-[140px] font-black text-[10px] text-muted-foreground uppercase tracking-wider py-4 text-right">Total Assistance</TableHead>
-                                        <TableHead className="min-w-[100px] font-black text-[10px] text-muted-foreground uppercase tracking-wider py-4 text-center">Status</TableHead>
-                                        <TableHead className="w-[100px] font-black text-[10px] text-muted-foreground uppercase tracking-wider py-4 pr-6 text-right">Action</TableHead>
+                                    <TableRow className="border-b border-primary/15 bg-[hsl(var(--table-header-bg))] dark:bg-slate-900/95">
+                                        <TableHead className="w-[50px] font-bold text-[11px] text-[hsl(var(--table-header-fg))] dark:text-slate-100 uppercase tracking-wider py-4 pl-6">#</TableHead>
+                                        <TableHead className="min-w-[200px] font-bold text-[11px] text-[hsl(var(--table-header-fg))] dark:text-slate-100 uppercase tracking-wider py-4">Beneficiary Profile</TableHead>
+                                        <TableHead className="min-w-[120px] font-bold text-[11px] text-[hsl(var(--table-header-fg))] dark:text-slate-100 uppercase tracking-wider py-4">Repeat Count</TableHead>
+                                        <TableHead className="min-w-[340px] font-bold text-[11px] text-[hsl(var(--table-header-fg))] dark:text-slate-100 uppercase tracking-wider py-4">Which Causes It Repeats (Initiatives)</TableHead>
+                                        <TableHead className="min-w-[140px] font-bold text-[11px] text-[hsl(var(--table-header-fg))] dark:text-slate-100 uppercase tracking-wider py-4 text-right">Total Assistance</TableHead>
+                                        <TableHead className="min-w-[100px] font-bold text-[11px] text-[hsl(var(--table-header-fg))] dark:text-slate-100 uppercase tracking-wider py-4 text-center">Status</TableHead>
+                                        <TableHead className="w-[100px] font-bold text-[11px] text-[hsl(var(--table-header-fg))] dark:text-slate-100 uppercase tracking-wider py-4 pr-6 text-right">Action</TableHead>
                                     </TableRow>
                                 </TableHeader>
 

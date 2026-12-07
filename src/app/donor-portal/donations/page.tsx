@@ -222,14 +222,14 @@ export default function DonorDonationsPage() {
                     <CardContent className="p-0">
                         <div className="overflow-x-auto">
                             <Table>
-                                <TableHeader className="bg-slate-50/50">
+                                <TableHeader className="bg-slate-50">
                                     <TableRow className="border-slate-100 hover:bg-transparent">
-                                        <TableHead className="font-bold text-[10px] uppercase tracking-widest text-slate-400 pl-8 py-5">Date & Reference</TableHead>
-                                        <TableHead className="font-bold text-[10px] uppercase tracking-widest text-slate-400">Impact Area (Cause)</TableHead>
-                                        <TableHead className="font-bold text-[10px] uppercase tracking-widest text-slate-400">Categorization</TableHead>
-                                        <TableHead className="font-bold text-[10px] uppercase tracking-widest text-slate-400">Value</TableHead>
-                                        <TableHead className="font-bold text-[10px] uppercase tracking-widest text-slate-400">Audit State</TableHead>
-                                        <TableHead className="font-bold text-[10px] uppercase tracking-widest text-slate-400 text-right pr-8">Certificate</TableHead>
+                                        <TableHead className="bg-slate-50 font-bold text-[10px] uppercase tracking-widest text-slate-700 pl-8 py-5">Date & Reference</TableHead>
+                                        <TableHead className="bg-slate-50 font-bold text-[10px] uppercase tracking-widest text-slate-700">Impact Area (Cause)</TableHead>
+                                        <TableHead className="bg-slate-50 font-bold text-[10px] uppercase tracking-widest text-slate-700">Categorization</TableHead>
+                                        <TableHead className="bg-slate-50 font-bold text-[10px] uppercase tracking-widest text-slate-700">Value</TableHead>
+                                        <TableHead className="bg-slate-50 font-bold text-[10px] uppercase tracking-widest text-slate-700">Audit State</TableHead>
+                                        <TableHead className="bg-slate-50 font-bold text-[10px] uppercase tracking-widest text-slate-700 text-right pr-8">Certificate</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>

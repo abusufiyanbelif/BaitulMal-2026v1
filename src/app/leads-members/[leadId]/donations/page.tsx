@@ -844,7 +844,7 @@ function LeadDonationListContent() {
             />
         </div>
 
-        <Card className="animate-fade-in-zoom border-primary/10 shadow-sm overflow-hidden bg-white">
+        <Card className="p-0 animate-fade-in-zoom border-primary/10 shadow-sm overflow-hidden bg-white">
             <CardHeader className="bg-primary/5 border-b p-4 sm:p-6">
                 <div className="flex flex-col sm:flex-row justify-between items-start gap-4">
                     <div className="space-y-1.5">
@@ -965,8 +965,9 @@ function LeadDonationListContent() {
                 />
             </CardHeader>
             <CardContent className="p-0">
-                <ScrollArea className="w-full">
-                    <div className={cn("bg-[hsl(var(--table-header-bg))] border-b border-primary/10 text-[11px] font-bold text-[hsl(var(--table-header-fg))] tracking-tight", donationGridClass)}>
+                <div className="w-full overflow-x-auto overflow-y-auto max-h-[70vh]">
+                    <div className="min-w-[1150px]">
+                    <div className={cn("sticky top-0 z-10 shadow-sm bg-[hsl(var(--table-header-bg))] dark:bg-slate-900/95 border-b border-primary/15 text-[11px] font-bold text-[hsl(var(--table-header-fg))] dark:text-slate-100 tracking-tight", donationGridClass)}>
                         <div className="flex justify-center">
                             <Checkbox 
                                 checked={allPageSelected}
@@ -978,13 +979,13 @@ function LeadDonationListContent() {
                         <SortableHeader sortKey="donorName" sortConfig={sortConfig} handleSort={handleSort}>Donor</SortableHeader>
                         <SortableHeader sortKey="amountForThisLead" className="text-right" sortConfig={sortConfig} handleSort={handleSort}><Calculator className="mr-1 h-3 w-3 opacity-40"/> Amount</SortableHeader>
                         <SortableHeader sortKey="donationDate" sortConfig={sortConfig} handleSort={handleSort}>Date</SortableHeader>
-                        <div className="font-bold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight">Method</div>
-                        <div className="font-bold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight">Category</div>
-                        <div className="font-bold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight">Status</div>
-                        <div className="font-bold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight text-center">Initiative</div>
-                        <div className="text-right pr-4 font-bold text-[hsl(var(--table-header-fg))] text-[10px] tracking-tight">Actions</div>
+                        <div className="font-bold text-[hsl(var(--table-header-fg))] dark:text-slate-100 text-[10px] tracking-tight">Method</div>
+                        <div className="font-bold text-[hsl(var(--table-header-fg))] dark:text-slate-100 text-[10px] tracking-tight">Category</div>
+                        <div className="font-bold text-[hsl(var(--table-header-fg))] dark:text-slate-100 text-[10px] tracking-tight">Status</div>
+                        <div className="font-bold text-[hsl(var(--table-header-fg))] dark:text-slate-100 text-[10px] tracking-tight text-center">Initiative</div>
+                        <div className="text-right pr-4 font-bold text-[hsl(var(--table-header-fg))] dark:text-slate-100 text-[10px] tracking-tight">Actions</div>
                     </div>
-                    <div className="w-full max-h-[70vh]">
+                    <div className="w-full">
                         {filteredAndSortedDonations.length === 0 ? (
                             <div className="py-12 text-center space-y-3 px-4">
                                 <div className="w-12 h-12 rounded-full bg-primary/5 text-primary flex items-center justify-center mx-auto">
@@ -1106,9 +1107,8 @@ function LeadDonationListContent() {
                             </>
                         )}
                     </div>
-                    <ScrollBar orientation="horizontal" />
-                    <ScrollBar orientation="vertical" />
-                </ScrollArea>
+                    </div>
+                </div>
             </CardContent>
             {totalPages > 1 && (
                 <CardFooter className="flex items-center justify-between border-t bg-primary/5 px-4 py-4">

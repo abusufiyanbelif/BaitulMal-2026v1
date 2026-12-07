@@ -71,6 +71,12 @@ This error appears in the browser console when Firestore or Storage security rul
 -   **Cause**: `cmdk@1.0.0` sets `data-disabled="false"` on enabled `<CommandItem>` elements. Tailwind's `data-[disabled]:pointer-events-none` selector checks attribute presence rather than value, disabling pointer events across all `<CommandItem>` instances; attaching redundant `onPointerDown` + `onClick` + `onSelect` handlers can also double-toggle filters on a single tap.
 -   **Solution**: Ensure `src/components/ui/command.tsx` uses `data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50` and use the shared `MultiSelectFilter` (`src/components/multi-select-filter.tsx`) with `onSelect` only.
 
+## Table Column Headers Not Visible, Covered on Scroll, or Page Serves Old Layout
+
+-   **Cause 1 (Sticky & Scroll Layout)**: Wrapping tables inside `<ScrollArea>` with a non-scrolling `max-h-[...]` child, a sticky `CardHeader`, `animate-fade-in-zoom` / `backdrop-blur-md` on the table `Card`, or `<Table>`'s internal `overflow-auto` wrapper clips or covers `sticky top-0` table headers.
+-   **Cause 2 (Stale Service Worker `public/sw.js`)**: An older Workbox `/sw.js` with `CacheFirst` rules on `/_next/static/**/*.js` can serve cached JS/CSS chunks even after server updates.
+-   **Solution**: Use a unified `overflow-x-auto overflow-y-auto max-h-[68vh]` (or `70vh`) scroll container with CSS Grid `sticky top-0 z-20` headers (or `<Table containerClassName="overflow-visible">`) and high-contrast `bg-[hsl(var(--table-header-bg))] dark:bg-slate-900 text-[hsl(var(--table-header-fg))] dark:text-slate-100` tokens. Keep `public/sw.js` as a self-unregistering kill-switch (while preserving `public/firebase-messaging-sw.js`) and unregister `/sw.js` in `src/app/providers.tsx`.
+
 ---
 
 [**◄ Back to Index**](../README.md)

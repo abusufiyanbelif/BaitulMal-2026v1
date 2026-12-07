@@ -32,6 +32,19 @@ function ThemeSync() {
     }
   }, [theme, resolvedTheme]);
 
+  // Ensure any legacy Workbox /sw.js from older PWA builds is unregistered so updated JS/CSS chunks always load.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      registrations.forEach((reg) => {
+        const scriptUrl = reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || '';
+        if (scriptUrl.endsWith('/sw.js')) {
+          reg.unregister().catch(() => {});
+        }
+      });
+    }).catch(() => {});
+  }, []);
+
   return null;
 }
 

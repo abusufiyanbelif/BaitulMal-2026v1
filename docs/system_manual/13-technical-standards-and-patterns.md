@@ -25,14 +25,15 @@ We use a centralized `errorEmitter` to catch and surface security denials.
 - **How it works**: If a Security Rule blocks an action, the `.catch()` block emits a `FirestorePermissionError`.
 - **UI Feedback**: A global listener catches these and throws a Next.js error, ensuring the developer (or agent) can see the exact path and method that was denied.
 
-## 5. Mobile Alignment (The ScrollArea Hub)
-Every table or wide component must be wrapped in a `ScrollArea` with an explicit `min-width`.
-- **Standard**: Ensure that smartphone users can scroll horizontally to see financial totals or action buttons without the page layout breaking.
+## 5. Responsive Tables & Sticky Column Headers
+Tables and wide data grids must use a single unified `overflow-x-auto overflow-y-auto` scroll container with `sticky top-0 z-20` headers and crisp theme contrast (`bg-[hsl(var(--table-header-bg))] dark:bg-slate-900 text-[hsl(var(--table-header-fg))] dark:text-slate-100`).
+- **Standard**: Avoid wrapping sticky tables inside nested Radix `<ScrollArea>` viewports, `backdrop-blur-md` / `animate-fade-in-zoom` `Card` transforms, or sticky `CardHeader` bars that can overlap or clip column headers. When using `<Table>`, pass `containerClassName="overflow-visible"` (`src/components/ui/table.tsx`) so sticky `<TableHeader>` binds directly to the outer scroll container.
 
 ## 6. Accessible Touch, Pointer & Shared UI Patterns
 - **Filter & Command Lists**: Use the shared `MultiSelectFilter` (`src/components/multi-select-filter.tsx`) backed by `data-[disabled=true]` rules in `src/components/ui/command.tsx` with `onSelect` handlers only so mouse click, mobile touch tap, and keyboard `Enter` behave identically without double-toggling.
 - **No Hover-Only Primary Actions**: Critical actions (such as custom background upload triggers on create/edit forms) must remain visible without requiring pointer hover so touch devices have full discoverability.
 - **Motion Accessibility & Print**: Logo flip animations (`animate-logo-flip`) respect `@media (prefers-reduced-motion: reduce)` and disable cleanly on print (`print:animate-none`).
+- **Service Worker & Doc Tracing Hygiene**: Keep legacy `public/sw.js` disabled/self-unregistering so stale `CacheFirst` Workbox rules never override live Next.js chunks (while keeping `public/firebase-messaging-sw.js` active for push notifications), and keep runtime `docs/` reads backed by `outputFileTracingIncludes` in `next.config.js`.
 
 ---
 [**◄ Back to Index**](./README.md)

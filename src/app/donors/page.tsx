@@ -64,7 +64,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { cn, getNestedValue } from '@/lib/utils';
 import { SectionLoader } from '@/components/section-loader';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -437,8 +436,8 @@ export default function DonorRegistryPage() {
           />
       </div>
 
-      <Card className="rounded-[32px] border border-primary/5 bg-white/30 backdrop-blur-md overflow-hidden shadow-none animate-fade-in-zoom" style={{ animationDelay: '300ms' }}>
-        <CardHeader className="p-4 sm:p-6 border-b bg-white/80 backdrop-blur-md sticky top-[73px] z-20">
+      <Card className="p-0 rounded-[32px] border border-primary/10 bg-white/95 dark:bg-slate-950/90 overflow-hidden shadow-none">
+        <CardHeader className="p-4 sm:p-6 border-b bg-white dark:bg-slate-950">
             <ScrollArea className="w-full">
                 <div className="flex flex-nowrap items-center gap-4 pb-3">
                     <div className="relative w-[350px] shrink-0">
@@ -479,81 +478,78 @@ export default function DonorRegistryPage() {
         </CardHeader>
 
         <CardContent className="p-0">
-            <ScrollArea className="w-full">
-                <div className="max-h-[65vh]">
-                    <div className="hidden md:block">
-                        <Table className="min-w-[1000px]">
-                            <TableHeader>
-                                <TableRow className="bg-primary/[0.02] border-b border-primary/5">
-                                    <TableHead className="w-[80px] pl-8 text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14"># Index</TableHead>
-                                    <TableHead className="text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14">Donor Identity</TableHead>
-                                    <TableHead className="text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14">Primary Contact</TableHead>
-                                    <TableHead className="text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14">Financial Handles</TableHead>
-                                    <TableHead className="text-center text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14">Kyc Integrity</TableHead>
-                                    <TableHead className="text-center text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14">Registry Status</TableHead>
-                                    <TableHead className="text-right pr-8 text-[10px] font-black tracking-[0.15em] text-muted-foreground h-14">Audit</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {paginatedDonors.map((donor, idx) => (
-                                    <TableRow key={donor.id} onClick={() => router.push(`/donors/${donor.id}`)} className="cursor-pointer bg-white/40 border-b border-primary/5 last:border-0 hover:bg-primary/[0.01] transition-colors group">
-                                        <TableCell className="pl-8 font-mono text-[11px] font-bold opacity-30">{(currentPage - 1) * itemsPerPage + idx + 1}</TableCell>
-                                        <TableCell className="py-5">
-                                            <div className="font-bold text-sm text-primary tracking-tight group-hover:text-primary transition-colors">{donor.name}</div>
-                                            <div className="text-[10px] text-muted-foreground truncate max-w-[250px] font-bold opacity-50 flex items-center gap-1.5 mt-0.5">
-                                                <Mail className="h-3 w-3" /> {donor.email || 'No Email Logged'}
-                                            </div>
-                                        </TableCell>
-                                        <TableCell>
-                                             <div className="flex items-center gap-2 text-xs font-black text-primary/80 bg-primary/5 w-fit px-2.5 py-1 rounded-full border border-primary/5">
-                                                <Smartphone className="h-3.5 w-3.5 opacity-40"/> {donor.phone || 'N/A'}
-                                             </div>
-                                        </TableCell>
-                                        <TableCell>
-                                            <div className="flex flex-wrap gap-2">
-                                                {(donor.upiIds || []).slice(0, 2).map((upi, i) => (
-                                                    <Badge key={i} variant="outline" className="text-[9px] font-bold font-mono border-primary/10 bg-white/50 px-2 py-0.5 rounded-lg text-primary/60">{upi}</Badge>
-                                                ))}
-                                                {donor.upiIds && donor.upiIds.length > 2 && <span className="text-[9px] opacity-30 font-black tracking-widest">+{donor.upiIds.length - 2} More</span>}
-                                            </div>
-                                        </TableCell>
-                                         <TableCell className="text-center">
-                                             <div className="flex items-center justify-center gap-2">
-                                                 <Badge variant={donor.aadhaarNumber ? 'success' : 'outline'} className={cn("text-xs font-bold px-2.5 py-0.5 rounded-md border-primary/10", donor.aadhaarNumber ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" : "opacity-40")}>
-                                                     {donor.aadhaarNumber ? 'Aadhaar' : 'No Kyc'}
-                                                 </Badge>
-                                                 <Badge variant={donor.panNumber ? 'success' : 'outline'} className={cn("text-xs font-bold px-2.5 py-0.5 rounded-md border-primary/10", donor.panNumber ? "bg-blue-500/10 text-blue-600 border-blue-500/20" : "opacity-40")}>
-                                                     {donor.panNumber ? 'PAN' : 'No PAN'}
-                                                 </Badge>
-                                             </div>
-                                         </TableCell>
-                                        <TableCell className="text-center">
-                                            <Badge 
-                                                variant={donor.status === 'Active' ? 'active' : 'outline'} 
-                                                className={cn("text-xs font-black px-3 py-1 h-auto rounded-full tracking-wider border-0 shadow-sm", donor.status === 'Active' ? "bg-emerald-500 text-white" : "opacity-40")}
-                                            >
-                                                {donor.status}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell className="text-right pr-8" onClick={e => e.stopPropagation()}>
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 text-primary hover:bg-primary/5 rounded-xl transition-all active:scale-90"><MoreHorizontal className="h-5 w-5"/></Button></DropdownMenuTrigger>
-                                                <DropdownMenuContent align="end" className="rounded-2xl border-primary/10 shadow-dropdown p-1.5 w-56">
-                                                    <DropdownMenuItem onClick={() => router.push(`/donors/${donor.id}`)} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><Eye className="mr-3 h-4 w-4 opacity-40"/> Full Audit View</DropdownMenuItem>
-                                                    {canUpdate && <DropdownMenuItem onClick={() => router.push(`/donors/${donor.id}?edit=true`)} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><Edit className="mr-3 h-4 w-4 opacity-40"/> Modify Profile</DropdownMenuItem>}
-                                                    {canDelete && (
-                                                        <>
-                                                            <DropdownMenuSeparator className="my-1.5 opacity-10" />
-                                                            <DropdownMenuItem onClick={() => handleDelete(donor)} className="text-destructive font-black text-xs p-3 rounded-xl hover:bg-destructive/10"><Trash2 className="mr-3 h-4 w-4 opacity-80"/> Hard Delete</DropdownMenuItem>
-                                                        </>
-                                                    )}
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+            <div className="w-full overflow-x-auto overflow-y-auto max-h-[68vh]">
+                <div className="min-w-full md:min-w-[920px]">
+                    <div className="hidden md:grid grid-cols-[56px_minmax(180px,1.4fr)_minmax(140px,1fr)_minmax(150px,1.1fr)_minmax(150px,1fr)_120px_70px] items-center gap-4 px-6 py-3.5 sticky top-0 z-20 bg-[hsl(var(--table-header-bg))] dark:bg-slate-900 border-b border-primary/15 text-[11px] font-bold tracking-tight text-[hsl(var(--table-header-fg))] dark:text-slate-100 shadow-sm">
+                        <div># Index</div>
+                        <div>Donor Identity</div>
+                        <div>Primary Contact</div>
+                        <div>Financial Handles</div>
+                        <div className="text-center">Kyc Integrity</div>
+                        <div className="text-center">Registry Status</div>
+                        <div className="text-right pr-2">Audit</div>
+                    </div>
+
+                    <div className="hidden md:flex flex-col">
+                        {paginatedDonors.map((donor, idx) => (
+                            <div
+                                key={donor.id}
+                                onClick={() => router.push(`/donors/${donor.id}`)}
+                                className="grid grid-cols-[56px_minmax(180px,1.4fr)_minmax(140px,1fr)_minmax(150px,1.1fr)_minmax(150px,1fr)_120px_70px] items-center gap-4 px-6 py-4 cursor-pointer bg-white/80 dark:bg-slate-900/60 border-b border-primary/5 last:border-0 hover:bg-primary/[0.03] transition-colors group"
+                            >
+                                <div className="font-mono text-[11px] font-bold opacity-40">{(currentPage - 1) * itemsPerPage + idx + 1}</div>
+                                <div className="min-w-0">
+                                    <div className="font-bold text-sm text-primary tracking-tight group-hover:text-primary transition-colors truncate">{donor.name}</div>
+                                    <div className="text-[10px] text-muted-foreground truncate font-bold opacity-60 flex items-center gap-1.5 mt-0.5">
+                                        <Mail className="h-3 w-3 shrink-0" /> <span className="truncate">{donor.email || 'No Email Logged'}</span>
+                                    </div>
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-2 text-xs font-black text-primary/80 bg-primary/5 w-fit max-w-full px-2.5 py-1 rounded-full border border-primary/5 truncate">
+                                        <Smartphone className="h-3.5 w-3.5 opacity-40 shrink-0"/> <span className="truncate">{donor.phone || 'N/A'}</span>
+                                    </div>
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {(donor.upiIds || []).slice(0, 2).map((upi, i) => (
+                                            <Badge key={i} variant="outline" className="text-[9px] font-bold font-mono border-primary/10 bg-white/70 px-2 py-0.5 rounded-lg text-primary/70 truncate max-w-[140px]">{upi}</Badge>
+                                        ))}
+                                        {donor.upiIds && donor.upiIds.length > 2 && <span className="text-[9px] opacity-40 font-black tracking-widest">+{donor.upiIds.length - 2} More</span>}
+                                    </div>
+                                </div>
+                                <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                                    <Badge variant={donor.aadhaarNumber ? 'success' : 'outline'} className={cn("text-xs font-bold px-2.5 py-0.5 rounded-md border-primary/10", donor.aadhaarNumber ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" : "opacity-50")}>
+                                        {donor.aadhaarNumber ? 'Aadhaar' : 'No Kyc'}
+                                    </Badge>
+                                    <Badge variant={donor.panNumber ? 'success' : 'outline'} className={cn("text-xs font-bold px-2.5 py-0.5 rounded-md border-primary/10", donor.panNumber ? "bg-blue-500/10 text-blue-600 border-blue-500/20" : "opacity-50")}>
+                                        {donor.panNumber ? 'PAN' : 'No PAN'}
+                                    </Badge>
+                                </div>
+                                <div className="flex justify-center">
+                                    <Badge 
+                                        variant={donor.status === 'Active' ? 'active' : 'outline'} 
+                                        className={cn("text-xs font-black px-3 py-1 h-auto rounded-full tracking-wider border-0 shadow-sm", donor.status === 'Active' ? "bg-emerald-500 text-white" : "opacity-50")}
+                                    >
+                                        {donor.status}
+                                    </Badge>
+                                </div>
+                                <div className="flex justify-end pr-2" onClick={e => e.stopPropagation()}>
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 text-primary hover:bg-primary/5 rounded-xl transition-all active:scale-90"><MoreHorizontal className="h-5 w-5"/></Button></DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end" className="rounded-2xl border-primary/10 shadow-dropdown p-1.5 w-56">
+                                            <DropdownMenuItem onClick={() => router.push(`/donors/${donor.id}`)} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><Eye className="mr-3 h-4 w-4 opacity-40"/> Full Audit View</DropdownMenuItem>
+                                            {canUpdate && <DropdownMenuItem onClick={() => router.push(`/donors/${donor.id}?edit=true`)} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><Edit className="mr-3 h-4 w-4 opacity-40"/> Modify Profile</DropdownMenuItem>}
+                                            {canDelete && (
+                                                <>
+                                                    <DropdownMenuSeparator className="my-1.5 opacity-10" />
+                                                    <DropdownMenuItem onClick={() => handleDelete(donor)} className="text-destructive font-black text-xs p-3 rounded-xl hover:bg-destructive/10"><Trash2 className="mr-3 h-4 w-4 opacity-80"/> Hard Delete</DropdownMenuItem>
+                                                </>
+                                            )}
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </div>
+                            </div>
+                        ))}
                     </div>
 
                     <div className="md:hidden flex flex-col">
@@ -605,8 +601,7 @@ export default function DonorRegistryPage() {
                         </div>
                     )}
                 </div>
-                <ScrollBar orientation="horizontal" className="h-2" />
-            </ScrollArea>
+            </div>
         </CardContent>
       </Card>
 

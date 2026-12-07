@@ -399,9 +399,19 @@ export async function cleanupPendingVerificationsAction(targetId: string) {
                  await bulkRecalculateInitiativeTotalsAction();
              }
 
-             // Special handling for campaigns & leads: sync linked donation metadata & recalculate collected totals
+             // Special handling for campaigns & leads: sync linked donation metadata, storage folder if Case ID changed & recalculate collected totals
              if (request.module === 'campaigns' || request.module === 'leads') {
                  const initType = request.module === 'campaigns' ? 'campaign' : 'lead';
+                 const oldCaseId = typeof (request.originalValue as any)?.caseId === 'string' ? (request.originalValue as any).caseId.trim() : '';
+                 const newCaseId = typeof (request.newValue as any)?.caseId === 'string' ? (request.newValue as any).caseId.trim() : '';
+                 if (newCaseId && newCaseId !== oldCaseId) {
+                     try {
+                         const { renameStorageFolderAction } = await import('@/app/settings/data-health/actions');
+                         await renameStorageFolderAction(request.module, request.targetId, oldCaseId || undefined, newCaseId);
+                     } catch (storageSyncErr) {
+                         console.error(`Storage folder rename failed on verification approval for ${request.targetId}:`, storageSyncErr);
+                     }
+                 }
                  await syncInitiativeLinkMetadataAdmin(adminDb, initType, request.targetId);
                  await syncInitiativeCollectedTotals(adminDb, [{ linkId: request.targetId, linkType: initType, linkName: '', amount: 0 }]);
                  revalidatePath('/campaign-members');

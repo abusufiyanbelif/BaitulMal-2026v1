@@ -1,7 +1,7 @@
 # 📘 User Guide: /registry-index
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 7/12/2026, 10:46:58 pm
+**Last Updated:** 8/12/2026, 2:30:20 am
 **Internal Route:** `/registry-index`
 
 ---
@@ -26,11 +26,13 @@ The following fields are mapped within this interface:
 ## ⚡ Interactive Action Items
 - **Return to Home**: Interactive button to initiate return to home operation.
 - **Home**: Interactive button to initiate home operation.
-- **Open Spec**: Interactive button to initiate open spec operation.
-- **Dynamic Route**: Interactive button to initiate dynamic route operation.
-- **Go to Live View**: Interactive button to initiate go to live view operation.
+- **Live View**: Interactive button to initiate live view operation.
 - **Prev**: Interactive button to initiate prev operation.
 - **Next**: Interactive button to initiate next operation.
+- **{isCopied ?  Copied :  Copy}**: Interactive button to initiate {iscopied ?  copied :  copy} operation (Triggers handleCopyDoc).
+- **Open Page**: Interactive button to initiate open page operation.
+- **handleOpenDoc**: Internal logic handler for OpenDoc workflow.
+- **handleCopyDoc**: Internal logic handler for CopyDoc workflow.
 
 ## 🛡️ Security & Access
 Access to this module is restricted based on organization roles (Admin, Staff, or Portal User). Ensure you have the necessary clearance before attempting modifications.

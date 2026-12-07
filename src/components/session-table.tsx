@@ -71,10 +71,10 @@ export function SessionTable({ userId, refreshKey }: SessionTableProps) {
                 <Table>
                     <TableHeader className="bg-white/5">
                         <TableRow className="border-white/10 hover:bg-transparent">
-                            <TableHead className="text-[10px] font-black uppercase tracking-widest text-white/40 h-10 px-4">Device</TableHead>
-                            <TableHead className="text-[10px] font-black uppercase tracking-widest text-white/40 h-10 px-4">Location/IP</TableHead>
-                            <TableHead className="text-[10px] font-black uppercase tracking-widest text-white/40 h-10 px-4">Last Active</TableHead>
-                            <TableHead className="text-[10px] font-black uppercase tracking-widest text-white/40 h-10 px-4 text-right">Status</TableHead>
+                            <TableHead className="bg-transparent text-[10px] font-black uppercase tracking-widest text-white/75 h-10 px-4">Device</TableHead>
+                            <TableHead className="bg-transparent text-[10px] font-black uppercase tracking-widest text-white/75 h-10 px-4">Location/IP</TableHead>
+                            <TableHead className="bg-transparent text-[10px] font-black uppercase tracking-widest text-white/75 h-10 px-4">Last Active</TableHead>
+                            <TableHead className="bg-transparent text-[10px] font-black uppercase tracking-widest text-white/75 h-10 px-4 text-right">Status</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>

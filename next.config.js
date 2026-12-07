@@ -34,6 +34,9 @@ const nextConfig = {
   },
   experimental: {
     serverComponentsExternalPackages: ['genkit', '@genkit-ai/google-genai', '@genkit-ai/core', '@genkit-ai/ai', '@genkit-ai/flow'],
+    outputFileTracingIncludes: {
+      '/registry-index': ['./docs/**/*'],
+    },
     serverActions: {
       allowedOrigins: [
         'baitulmalsamajiksanstha-solapur.org',

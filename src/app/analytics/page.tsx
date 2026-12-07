@@ -386,12 +386,12 @@ export default function AnalyticsPage() {
                                 </h3>
                                 <p className="text-[10px] font-normal text-primary/40 tracking-widest">Campaigns with most donations</p>
                             </div>
-                            <ScrollArea className="h-[400px]">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow className="bg-primary/5 border-b border-primary/5 h-12">
-                                            <TableHead className="pl-10 text-[10px] font-black tracking-widest">Campaign Name</TableHead>
-                                            <TableHead className="text-right pr-10 text-[10px] font-black tracking-widest">Collected</TableHead>
+                            <div className="h-[400px] overflow-auto">
+                                <Table containerClassName="overflow-visible">
+                                    <TableHeader className="sticky top-0 z-10 shadow-sm">
+                                        <TableRow className="bg-[hsl(var(--table-header-bg))] border-b border-primary/15 h-12">
+                                            <TableHead className="pl-10 text-[11px] font-bold tracking-tight bg-[hsl(var(--table-header-bg))] text-[hsl(var(--table-header-fg))]">Campaign Name</TableHead>
+                                            <TableHead className="text-right pr-10 text-[11px] font-bold tracking-tight bg-[hsl(var(--table-header-bg))] text-[hsl(var(--table-header-fg))]">Collected</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
@@ -406,7 +406,7 @@ export default function AnalyticsPage() {
                                         ))}
                                     </TableBody>
                                 </Table>
-                            </ScrollArea>
+                            </div>
                         </Card>
 
                         <Card className="lg:col-span-1 rounded-[40px] border border-primary/5 bg-white/40 backdrop-blur-md p-0 space-y-8 animate-fade-in-up shadow-none hover:shadow-2xl transition-all duration-500 overflow-hidden">
@@ -416,12 +416,12 @@ export default function AnalyticsPage() {
                                 </h3>
                                 <p className="text-[10px] font-normal text-primary/40 tracking-widest">Page View Engagement</p>
                             </div>
-                            <ScrollArea className="h-[400px]">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow className="bg-primary/5 border-b border-primary/5 h-12">
-                                            <TableHead className="pl-10 text-[10px] font-black tracking-widest">Page Name</TableHead>
-                                            <TableHead className="text-right pr-10 text-[10px] font-black tracking-widest">Views</TableHead>
+                            <div className="h-[400px] overflow-auto">
+                                <Table containerClassName="overflow-visible">
+                                    <TableHeader className="sticky top-0 z-10 shadow-sm">
+                                        <TableRow className="bg-[hsl(var(--table-header-bg))] border-b border-primary/15 h-12">
+                                            <TableHead className="pl-10 text-[11px] font-bold tracking-tight bg-[hsl(var(--table-header-bg))] text-[hsl(var(--table-header-fg))]">Page Name</TableHead>
+                                            <TableHead className="text-right pr-10 text-[11px] font-bold tracking-tight bg-[hsl(var(--table-header-bg))] text-[hsl(var(--table-header-fg))]">Views</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
@@ -436,7 +436,7 @@ export default function AnalyticsPage() {
                                         ))}
                                     </TableBody>
                                 </Table>
-                            </ScrollArea>
+                            </div>
                         </Card>
                     </div>
                 </TabsContent>

@@ -84,7 +84,7 @@ import { DateRange } from "react-day-picker";
 import { Calendar } from "@/components/ui/calendar";
 import { format, parseISO, startOfDay, endOfDay } from 'date-fns';
 
-const gridClass = "grid grid-cols-[40px_40px_50px_200px_120px_140px_140px_100px_200px_60px] items-center gap-4 px-6 py-4 min-w-[1200px]";
+const gridClass = "grid-cols-[40px_40px_50px_200px_120px_140px_140px_100px_200px_60px] items-center gap-4 px-6 py-4 min-w-[1200px]";
 
 function StatCard({ title, count, description, icon: Icon, colorClass, delay, onClick }: { title: string, count: number, description: string, icon: any, colorClass?: string, delay: string, onClick?: () => void }) {
     return (
@@ -119,9 +119,9 @@ function StatCard({ title, count, description, icon: Icon, colorClass, delay, on
 function SortableHeader({ sortKey, children, className, sortConfig, handleSort }: { sortKey: any, children: React.ReactNode, className?: string, sortConfig: any, handleSort: (key: any) => void }) {
     const isSorted = sortConfig?.key === sortKey;
     return (
-        <div className={cn("cursor-pointer hover:text-primary transition-colors flex items-center gap-2 font-black text-[10px] text-muted-foreground tracking-[0.1em]", className)} onClick={() => handleSort(sortKey)}>
+        <div className={cn("cursor-pointer hover:text-primary transition-colors flex items-center gap-2 font-bold text-[11px] text-[hsl(var(--table-header-fg))] dark:text-slate-100 tracking-wide whitespace-nowrap", className)} onClick={() => handleSort(sortKey)}>
             {children}
-            <div className="flex flex-col opacity-30">
+            <div className="flex flex-col opacity-50">
                 <ArrowUp className={cn("h-2.5 w-2.5 -mb-0.5 transition-all", isSorted && sortConfig.direction === 'ascending' && "text-primary opacity-100 scale-125")} />
                 <ArrowDown className={cn("h-2.5 w-2.5 transition-all", isSorted && sortConfig.direction === 'descending' && "text-primary opacity-100 scale-125")} />
             </div>
@@ -450,8 +450,8 @@ function BeneficiariesPageContent() {
                       <StatCard title="Zakat Quota" count={stats.zakat} description="Eligible Fund Recipients" icon={Coins} delay="350ms" onClick={() => setZakatFilter(['Eligible'])} />
                   </div>
 
-      <Card className="rounded-[32px] border border-primary/5 bg-white/30 backdrop-blur-md overflow-hidden shadow-none animate-fade-in-zoom" style={{ animationDelay: '400ms' }}>
-        <CardHeader className="p-4 sm:p-6 border-b bg-white/80 backdrop-blur-md sticky top-[73px] z-20">
+      <Card className="rounded-[32px] border border-primary/10 bg-white/80 dark:bg-slate-950/60 backdrop-blur-md overflow-hidden shadow-none animate-fade-in-zoom p-0" style={{ animationDelay: '400ms' }}>
+        <CardHeader className="p-4 sm:p-6 border-b bg-white/95 dark:bg-slate-950/90 backdrop-blur-md">
             <ScrollArea className="w-full">
                 <div className="flex flex-nowrap items-center gap-4 pb-3">
                     <div className="flex items-center gap-2 shrink-0">
@@ -602,25 +602,25 @@ function BeneficiariesPageContent() {
         </CardHeader>
 
         <CardContent className="p-0">
-            <ScrollArea className="w-full">
-                <div className="max-h-[65vh]">
-                    <div className={cn("hidden md:grid bg-primary/[0.02] border-b border-primary/5 text-[10px] font-black tracking-[0.15em] text-muted-foreground", gridClass)}>
+            <div className="w-full overflow-x-auto overflow-y-auto max-h-[68vh]">
+                <div className="min-w-full md:min-w-[1200px]">
+                    <div className={cn("hidden md:grid sticky top-0 z-10 bg-[hsl(var(--table-header-bg))] dark:bg-slate-900/95 border-b border-primary/15 text-[11px] font-bold tracking-wide text-[hsl(var(--table-header-fg))] dark:text-slate-100 shadow-sm", gridClass)}>
                         <div className="flex justify-center">
                             <Checkbox 
-                                checked={paginatedBeneficiaries.length > 0 && selectedIds.length === paginatedBeneficiaries.length}
+                                checked={paginatedBeneficiaries.length > 0 && paginatedBeneficiaries.every(b => selectedIds.includes(b.id))}
                                 onCheckedChange={toggleSelectAll}
-                                className="h-5 w-5 rounded-md border-primary/20 data-[state=checked]:bg-primary"
+                                className="h-5 w-5 rounded-md border-primary/30 data-[state=checked]:bg-primary"
                             />
                         </div>
                         <div></div>
                         <SortableHeader sortKey="srNo" sortConfig={sortConfig} handleSort={handleSort}># Index</SortableHeader>
                         <SortableHeader sortKey="name" sortConfig={sortConfig} handleSort={handleSort}>Identity Name</SortableHeader>
                         <SortableHeader sortKey="phone" sortConfig={sortConfig} handleSort={handleSort}>Contact</SortableHeader>
-                        <SortableHeader sortKey="status" sortConfig={sortConfig} handleSort={handleSort} className="text-center">Verification</SortableHeader>
-                        <div className="text-center font-black tracking-[0.1em] text-[10px]">Disbursement</div>
-                        <SortableHeader sortKey="isEligibleForZakat" sortConfig={sortConfig} handleSort={handleSort} className="text-center">Zakat</SortableHeader>
+                        <SortableHeader sortKey="status" sortConfig={sortConfig} handleSort={handleSort} className="justify-center">Verification</SortableHeader>
+                        <div className="text-center font-bold tracking-wide text-[11px] whitespace-nowrap">Disbursement</div>
+                        <SortableHeader sortKey="isEligibleForZakat" sortConfig={sortConfig} handleSort={handleSort} className="justify-center">Zakat</SortableHeader>
                         <SortableHeader sortKey="referralBy" sortConfig={sortConfig} handleSort={handleSort} className="pl-6">Referral</SortableHeader>
-                        <div className="text-right pr-6 font-black tracking-[0.1em] text-[10px]">Audit</div>
+                        <div className="text-right pr-6 font-bold tracking-wide text-[11px] whitespace-nowrap">Audit</div>
                     </div>
 
                     <div className="flex flex-col">
@@ -795,8 +795,7 @@ function BeneficiariesPageContent() {
                     )))}
                     </div>
                 </div>
-                <ScrollBar orientation="horizontal" className="h-2" />
-            </ScrollArea>
+            </div>
         </CardContent>
       </Card>
 

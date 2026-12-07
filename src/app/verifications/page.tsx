@@ -311,16 +311,10 @@ export default function VerificationsPage() {
 
                 <TabsContent value="history" className="space-y-6 outline-none">
                     {historyRequests.length > 0 ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                            {historyRequests.map((v, idx) => (
-                                <VerificationCard 
-                                    key={v.id} 
-                                    request={v} 
-                                    index={idx}
-                                    onView={() => { setSelectedRequest(v); setIsDetailOpen(true); }} 
-                                />
-                            ))}
-                        </div>
+                        <AuditHistoryTable
+                            requests={historyRequests}
+                            onView={(v) => { setSelectedRequest(v); setIsDetailOpen(true); }}
+                        />
                     ) : (
                         <div className="flex flex-col items-center justify-center py-24 text-center bg-primary/5 rounded-[32px] border-2 border-dashed border-primary/10">
                             <History className="h-12 w-12 text-primary/30 mb-4" />
@@ -658,7 +652,7 @@ export default function VerificationsPage() {
     );
 }
 
-function VerificationCard({ request, index, onView, onWithdraw }: { request: PendingVerification, index: number, onView: () => void, onWithdraw?: () => void }) {
+function getVerificationMeta(request: PendingVerification) {
     const statusColor = {
         'Pending': 'bg-amber-100 text-amber-800 border-amber-200',
         'Partially Approved': 'bg-blue-100 text-blue-800 border-blue-200',
@@ -666,7 +660,7 @@ function VerificationCard({ request, index, onView, onWithdraw }: { request: Pen
         'Rejected': 'bg-red-100 text-red-800 border-red-200'
     }[request.status];
 
-    const moduleIcon = {
+    const Icon = {
         'donations': IndianRupee,
         'beneficiaries': Users,
         'campaigns': FolderKanban,
@@ -675,9 +669,179 @@ function VerificationCard({ request, index, onView, onWithdraw }: { request: Pen
         'users': User,
     }[request.module] || Info;
 
-    const Icon = moduleIcon;
     const approvedCount = request.assignedVerifiers?.filter(v => v.status === 'Approved').length || 0;
     const totalCount = request.assignedVerifiers?.length || 0;
+    const hasComments = Boolean(request.requesterComment || (request.approverComments && request.approverComments.length > 0));
+
+    return { statusColor, Icon, approvedCount, totalCount, hasComments };
+}
+
+function QuorumProgressSegments({ verifiers }: { verifiers?: PendingVerification['assignedVerifiers'] }) {
+    return (
+        <div className="h-1.5 w-full bg-primary/5 rounded-full overflow-hidden flex gap-0.5">
+            {verifiers?.map((av, i) => (
+                <div 
+                    key={i} 
+                    className={cn(
+                        "h-full flex-1 transition-all duration-500",
+                        av.status === 'Approved' ? "bg-emerald-500" :
+                        av.status === 'Rejected' ? "bg-red-500" : "bg-primary/10"
+                    )}
+                />
+            ))}
+        </div>
+    );
+}
+
+const historyGridClass = "grid-cols-[44px_minmax(220px,2fr)_minmax(150px,1.1fr)_130px_minmax(140px,1fr)_110px_145px] items-center gap-4 px-6";
+
+function AuditHistoryTable({ requests, onView }: { requests: PendingVerification[], onView: (request: PendingVerification) => void }) {
+    return (
+        <Card className="p-0 rounded-[28px] border border-primary/10 bg-white/95 dark:bg-slate-950/90 overflow-hidden shadow-none">
+            <div className="w-full overflow-x-auto overflow-y-auto max-h-[68vh]">
+                <div className="min-w-full md:min-w-[980px]">
+                    <div className={cn("hidden md:grid py-3.5 sticky top-0 z-20 bg-[hsl(var(--table-header-bg))] dark:bg-slate-900 border-b border-primary/15 text-[11px] font-bold tracking-tight text-[hsl(var(--table-header-fg))] dark:text-slate-100 shadow-sm", historyGridClass)}>
+                        <div>#</div>
+                        <div>Audit Summary</div>
+                        <div>Requester</div>
+                        <div>Date</div>
+                        <div>Quorum Status</div>
+                        <div className="text-center">Status</div>
+                        <div className="text-right">Action</div>
+                    </div>
+
+                    <div className="hidden md:flex flex-col">
+                        {requests.map((request, index) => {
+                            const { statusColor, Icon, approvedCount, totalCount, hasComments } = getVerificationMeta(request);
+                            return (
+                                <div
+                                    key={request.id}
+                                    onClick={() => onView(request)}
+                                    className={cn("grid py-4 cursor-pointer bg-white/80 dark:bg-slate-900/60 border-b border-primary/5 last:border-0 hover:bg-primary/[0.03] transition-colors group", historyGridClass)}
+                                >
+                                    <div className="font-mono text-[11px] font-bold opacity-40">{index + 1}</div>
+
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className="p-2.5 bg-primary/5 rounded-xl text-primary shrink-0 border border-primary/10">
+                                            <Icon className="h-4 w-4" />
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <div className="font-bold text-sm text-primary truncate leading-snug">
+                                                {request.description || `${request.module} Modification`}
+                                            </div>
+                                            <div className="flex items-center gap-2 mt-0.5 text-[10px] font-bold text-muted-foreground capitalize">
+                                                <span>{request.module}</span>
+                                                {hasComments && (
+                                                    <span className="inline-flex items-center gap-1 text-primary/60" title="Has Comments">
+                                                        <MessageSquare className="h-3 w-3" /> Notes
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-[10px] shrink-0">
+                                            {request.requestedBy.name.charAt(0)}
+                                        </div>
+                                        <span className="text-xs font-bold text-primary/80 truncate">{request.requestedBy.name}</span>
+                                    </div>
+
+                                    <div className="text-xs font-bold text-muted-foreground flex items-center gap-1.5 whitespace-nowrap">
+                                        <Clock className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                                        {formatDate(request.createdAt, { day: 'numeric', month: 'short', year: 'numeric' })}
+                                    </div>
+
+                                    <div className="space-y-1.5 min-w-0">
+                                        <div className="flex justify-between items-center text-[10px] font-bold text-muted-foreground">
+                                            <span>Verified</span>
+                                            <span className="text-primary">{approvedCount} / {totalCount}</span>
+                                        </div>
+                                        <QuorumProgressSegments verifiers={request.assignedVerifiers} />
+                                    </div>
+
+                                    <div className="flex justify-center">
+                                        <Badge className={cn("font-bold text-[10px] border-0 px-3 h-6 rounded-full shadow-sm tracking-wider", statusColor)}>
+                                            {request.status}
+                                        </Badge>
+                                    </div>
+
+                                    <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            className="font-bold text-xs h-9 px-3.5 border-primary/15 text-primary hover:bg-primary hover:text-white transition-all rounded-xl group/btn whitespace-nowrap"
+                                            onClick={() => onView(request)}
+                                        >
+                                            Review Audit
+                                            <ChevronRight className="ml-1.5 h-3.5 w-3.5 group-hover/btn:translate-x-0.5 transition-transform" />
+                                        </Button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    <div className="md:hidden flex flex-col divide-y divide-primary/10">
+                        {requests.map((request) => {
+                            const { statusColor, Icon, approvedCount, totalCount, hasComments } = getVerificationMeta(request);
+                            return (
+                                <div key={request.id} onClick={() => onView(request)} className="p-4 bg-white/80 dark:bg-slate-900/60 space-y-3 cursor-pointer">
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <div className="p-2 bg-primary/5 rounded-xl text-primary shrink-0">
+                                                <Icon className="h-4 w-4" />
+                                            </div>
+                                            <p className="font-bold text-sm text-primary line-clamp-2 leading-snug">
+                                                {request.description || `${request.module} Modification`}
+                                            </p>
+                                        </div>
+                                        <Badge className={cn("font-bold text-[10px] border-0 px-2.5 h-6 rounded-full shrink-0", statusColor)}>
+                                            {request.status}
+                                        </Badge>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground font-bold">
+                                        <span className="flex items-center gap-1.5 text-primary/70">
+                                            <span className="h-5 w-5 rounded-full bg-primary/10 inline-flex items-center justify-center text-primary text-[10px]">{request.requestedBy.name.charAt(0)}</span>
+                                            {request.requestedBy.name}
+                                        </span>
+                                        <span className="flex items-center gap-2">
+                                            <span className="flex items-center gap-1"><Clock className="h-3 w-3" /> {formatDate(request.createdAt, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                                            {hasComments && <MessageSquare className="h-3.5 w-3.5 text-primary/50" />}
+                                        </span>
+                                    </div>
+
+                                    <div className="flex items-center justify-between gap-4 pt-1">
+                                        <div className="flex-1 space-y-1">
+                                            <div className="flex justify-between text-[10px] font-bold text-muted-foreground">
+                                                <span>Quorum</span>
+                                                <span className="text-primary">{approvedCount} / {totalCount} Verified</span>
+                                            </div>
+                                            <QuorumProgressSegments verifiers={request.assignedVerifiers} />
+                                        </div>
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            className="font-bold text-xs h-9 px-3 border-primary/15 text-primary hover:bg-primary hover:text-white rounded-xl shrink-0"
+                                            onClick={(e) => { e.stopPropagation(); onView(request); }}
+                                        >
+                                            Review Audit
+                                            <ChevronRight className="ml-1 h-3.5 w-3.5" />
+                                        </Button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            </div>
+        </Card>
+    );
+}
+
+function VerificationCard({ request, index, onView, onWithdraw }: { request: PendingVerification, index: number, onView: () => void, onWithdraw?: () => void }) {
+    const { statusColor, Icon, approvedCount, totalCount, hasComments } = getVerificationMeta(request);
 
     return (
         <Card 
@@ -712,7 +876,7 @@ function VerificationCard({ request, index, onView, onWithdraw }: { request: Pen
                             <Clock className="h-3 w-3" />
                             {formatDate(request.createdAt, { day: 'numeric', month: 'short', year: 'numeric' })}
                         </span>
-                        {(request.requesterComment || (request.approverComments && request.approverComments.length > 0)) && (
+                        {hasComments && (
                             <div className="h-5 w-5 rounded-full bg-primary/5 flex items-center justify-center text-primary/40" title="Has Comments">
                                 <MessageSquare className="h-3 w-3" />
                             </div>
@@ -726,18 +890,7 @@ function VerificationCard({ request, index, onView, onWithdraw }: { request: Pen
                         <span>Quorum Status</span>
                         <span className="text-primary">{approvedCount} / {totalCount} Verified</span>
                     </div>
-                    <div className="h-1.5 w-full bg-primary/5 rounded-full overflow-hidden flex gap-0.5">
-                        {request.assignedVerifiers?.map((av, i) => (
-                            <div 
-                                key={i} 
-                                className={cn(
-                                    "h-full flex-1 transition-all duration-500",
-                                    av.status === 'Approved' ? "bg-emerald-500" :
-                                    av.status === 'Rejected' ? "bg-red-500" : "bg-primary/10"
-                                )}
-                            />
-                        ))}
-                    </div>
+                    <QuorumProgressSegments verifiers={request.assignedVerifiers} />
                 </div>
 
                 <div className="flex gap-2">
