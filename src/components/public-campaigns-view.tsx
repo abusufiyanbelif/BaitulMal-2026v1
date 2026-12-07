@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { cn, getImageSrc } from '@/lib/utils';
 import { PurposePlaceholder } from '@/components/purpose-placeholder';
 import { CauseProgressBar } from '@/components/cause-progress-bar';
+import { InitiativeYearMonthGroups } from '@/components/initiative-year-month-groups';
 import { LoadingProgressBar } from './loading-progress-bar';
 import { getDefaultImage } from '@/lib/default-images';
 import { DateRange } from "react-day-picker";
@@ -51,6 +52,96 @@ const priorityWeight: Record<string, number> = {
   'Low': 1
 };
 
+function PublicCampaignCard({
+    campaign,
+    index,
+    router,
+}: {
+    campaign: Campaign & { collected: number; progress: number; };
+    index: number;
+    router: ReturnType<typeof useRouter>;
+}) {
+    const priorityLabel = campaign.priority || 'Medium';
+    const isCompleted = campaign.status === 'Completed';
+    const isUrgent = priorityLabel === 'Urgent' && !isCompleted;
+    const isHigh = priorityLabel === 'High' && !isCompleted;
+
+    return (
+        <Card 
+            className={cn(
+                "flex flex-col hover:shadow-xl transition-all duration-500 ease-in-out hover:-translate-y-1 cursor-pointer animate-fade-in-up overflow-hidden active:scale-[0.98] h-full border-primary/20 bg-white shadow-sm",
+                isUrgent && "animate-urgent-pulse border-red-500/50",
+                isHigh && "animate-high-pulse border-orange-500/50",
+                isCompleted && "opacity-80 grayscale-[0.5] hover:grayscale-0 hover:opacity-100"
+            )}
+            style={{ animationDelay: `${50 + index * 30}ms` }}
+            onClick={() => router.push(`/campaign-public/${campaign.id}/summary`)}
+        >
+            <div className="relative aspect-video w-full overflow-hidden">
+                {campaign.imageUrl && campaign.showCustomImage !== false ? (
+                    <Image 
+                        src={getImageSrc(campaign.imageUrl)} 
+                        alt={campaign.name} 
+                        fill 
+                        className="object-cover transition-transform duration-500 group-hover:scale-110" 
+                    />
+                ) : (
+                    <PurposePlaceholder purpose={campaign.category} />
+                )}
+            </div>
+            <CardHeader className="p-4">
+                <CardTitle className="w-full break-words text-sm sm:text-base font-bold line-clamp-2 text-primary">
+                    {campaign.name}
+                </CardTitle>
+                <CardDescription className="text-[10px] font-bold tracking-tight text-muted-foreground capitalize">{campaign.startDate} To {campaign.endDate}</CardDescription>
+            </CardHeader>
+            <CardContent className="flex-grow space-y-3 p-4 pt-0">
+                <div className="flex flex-wrap gap-2 items-center text-xs">
+                    {campaign.caseId && <Badge variant="outline" className="text-[10px] border-primary/20 text-primary font-bold">Case ID: {campaign.caseId}</Badge>}
+                    <Badge variant="outline" className="text-[10px] border-primary/20 text-primary font-bold capitalize">{campaign.category}</Badge>
+                    <Badge 
+                      variant={campaign.status === 'Active' ? 'success' : 'outline'}
+                      className={cn("text-[10px] font-bold capitalize", campaign.status === 'Active' && "animate-status-pulse")}
+                    >
+                      {campaign.status}
+                    </Badge>
+                    <Badge variant="eligible" className="text-[10px] font-bold flex items-center gap-1 capitalize">
+                        <ShieldCheck className="h-3 w-3" />
+                        {campaign.authenticityStatus === 'Verified' ? 'Verified' : campaign.authenticityStatus}
+                    </Badge>
+                </div>
+                {!isCompleted && (
+                    <div className={cn(
+                        "text-[10px] font-bold tracking-tight flex items-center gap-1.5 capitalize", 
+                        isUrgent ? 'text-red-600' : isHigh ? 'text-orange-600' : 'text-primary'
+                    )}>
+                        {getPriorityIcon(priorityLabel)}
+                        {priorityLabel} Priority
+                    </div>
+                )}
+                {(campaign.targetAmount || 0) > 0 && (
+                    <div className="border-t border-primary/5 pt-3">
+                        <CauseProgressBar 
+                            targetAmount={campaign.targetAmount || 0}
+                            collectedAmount={campaign.collected || 0}
+                            pendingAmount={(campaign as any).pendingAmount || 0}
+                            size="md"
+                            showDetails={true}
+                        />
+                    </div>
+                )}
+            </CardContent>
+            <CardFooter className="p-2 border-t bg-primary/5">
+                <Button asChild className="w-full transition-transform active:scale-95 text-xs font-bold tracking-tight hover:bg-primary hover:text-white text-primary capitalize shadow-none" size="sm" variant="ghost">
+                    <Link href={`/campaign-public/${campaign.id}/summary`}>
+                        View Detailed Summary
+                    </Link>
+                </Button>
+            </CardFooter>
+        </Card>
+    );
+}
+
 const CampaignGrid = ({ campaigns }: { campaigns: (Campaign & { collected: number; progress: number; })[] }) => {
     const router = useRouter();
     const autoplayPlugin = useRef(Autoplay({ delay: 5000, stopOnInteraction: false }));
@@ -61,89 +152,11 @@ const CampaignGrid = ({ campaigns }: { campaigns: (Campaign & { collected: numbe
             className="w-full relative"
         >
             <CarouselContent className="-ml-4">
-                {campaigns.map((campaign, index) => {
-                    const priorityLabel = campaign.priority || 'Medium';
-                    const isCompleted = campaign.status === 'Completed';
-                    const isUrgent = priorityLabel === 'Urgent' && !isCompleted;
-                    const isHigh = priorityLabel === 'High' && !isCompleted;
-                    
-                    return (
-                        <CarouselItem key={campaign.id} className="pl-4 basis-full sm:basis-1/2 lg:basis-1/3">
-                            <Card 
-                                className={cn(
-                                    "flex flex-col hover:shadow-xl transition-all duration-500 ease-in-out hover:-translate-y-1 cursor-pointer animate-fade-in-up overflow-hidden active:scale-[0.98] h-full border-primary/20 bg-white shadow-sm",
-                                    isUrgent && "animate-urgent-pulse border-red-500/50",
-                                    isHigh && "animate-high-pulse border-orange-500/50",
-                                    isCompleted && "opacity-80 grayscale-[0.5] hover:grayscale-0 hover:opacity-100"
-                                )}
-                                style={{ animationDelay: `${50 + index * 30}ms` }}
-                                onClick={() => router.push(`/campaign-public/${campaign.id}/summary`)}
-                            >
-                                <div className="relative aspect-video w-full overflow-hidden">
-                                    {campaign.imageUrl && campaign.showCustomImage !== false ? (
-                                        <Image 
-                                            src={getImageSrc(campaign.imageUrl)} 
-                                            alt={campaign.name} 
-                                            fill 
-                                            className="object-cover transition-transform duration-500 group-hover:scale-110" 
-                                        />
-                                    ) : (
-                                        <PurposePlaceholder purpose={campaign.category} />
-                                    )}
-                                </div>
-                                <CardHeader className="p-4">
-                                    <CardTitle className="w-full break-words text-sm sm:text-base font-bold line-clamp-2 text-primary">
-                                        {campaign.name}
-                                    </CardTitle>
-                                    <CardDescription className="text-[10px] font-bold tracking-tight text-muted-foreground capitalize">{campaign.startDate} To {campaign.endDate}</CardDescription>
-                                </CardHeader>
-                                <CardContent className="flex-grow space-y-3 p-4 pt-0">
-                                    <div className="flex flex-wrap gap-2 items-center text-xs">
-                                        {campaign.caseId && <Badge variant="outline" className="text-[10px] border-primary/20 text-primary font-bold">Case ID: {campaign.caseId}</Badge>}
-                                        <Badge variant="outline" className="text-[10px] border-primary/20 text-primary font-bold capitalize">{campaign.category}</Badge>
-                                        <Badge 
-                                          variant={campaign.status === 'Active' ? 'success' : 'outline'}
-                                          className={cn("text-[10px] font-bold capitalize", campaign.status === 'Active' && "animate-status-pulse")}
-                                        >
-                                          {campaign.status}
-                                        </Badge>
-                                        <Badge variant="eligible" className="text-[10px] font-bold flex items-center gap-1 capitalize">
-                                            <ShieldCheck className="h-3 w-3" />
-                                            {campaign.authenticityStatus === 'Verified' ? 'Verified' : campaign.authenticityStatus}
-                                        </Badge>
-                                    </div>
-                                    {!isCompleted && (
-                                        <div className={cn(
-                                            "text-[10px] font-bold tracking-tight flex items-center gap-1.5 capitalize", 
-                                            isUrgent ? 'text-red-600' : isHigh ? 'text-orange-600' : 'text-primary'
-                                        )}>
-                                            {getPriorityIcon(priorityLabel)}
-                                            {priorityLabel} Priority
-                                        </div>
-                                    )}
-                                    {(campaign.targetAmount || 0) > 0 && (
-                                        <div className="border-t border-primary/5 pt-3">
-                                            <CauseProgressBar 
-                                                targetAmount={campaign.targetAmount || 0}
-                                                collectedAmount={campaign.collected || 0}
-                                                pendingAmount={(campaign as any).pendingAmount || 0}
-                                                size="md"
-                                                showDetails={true}
-                                            />
-                                        </div>
-                                    )}
-                                </CardContent>
-                                <CardFooter className="p-2 border-t bg-primary/5">
-                                    <Button asChild className="w-full transition-transform active:scale-95 text-xs font-bold tracking-tight hover:bg-primary hover:text-white text-primary capitalize shadow-none" size="sm" variant="ghost">
-                                        <Link href={`/campaign-public/${campaign.id}/summary`}>
-                                            View Detailed Summary
-                                        </Link>
-                                    </Button>
-                                </CardFooter>
-                            </Card>
-                        </CarouselItem>
-                    );
-                })}
+                {campaigns.map((campaign, index) => (
+                    <CarouselItem key={campaign.id} className="pl-4 basis-full sm:basis-1/2 lg:basis-1/3">
+                        <PublicCampaignCard campaign={campaign} index={index} router={router} />
+                    </CarouselItem>
+                ))}
             </CarouselContent>
             <div className="flex items-center justify-center gap-4 mt-8">
                 <CarouselPrevious className="static translate-y-0 h-10 w-10 border-primary/20 text-primary hover:bg-primary hover:text-white transition-all duration-300" />
@@ -258,7 +271,8 @@ export function PublicCampaignsView() {
     ].filter(s => s.items.length > 0);
   }, [filteredCampaigns]);
 
-  const [expandedSections, setExpandedSections] = useState<string[]>([]);
+  const router = useRouter();
+  const [expandedSections, setExpandedSections] = useState<string[]>(['priority', 'ongoing_upcoming', 'completed']);
 
   return (
     <div className="space-y-8">
@@ -317,7 +331,17 @@ export function PublicCampaignsView() {
                 </div>
               </AccordionTrigger>
               <AccordionContent className="pt-6 px-2 sm:px-10">
-                <CampaignGrid campaigns={section.items} />
+                {section.id === 'completed' ? (
+                  <InitiativeYearMonthGroups
+                    items={section.items}
+                    itemLabel="Campaign"
+                    renderCard={(campaign, idx) => (
+                      <PublicCampaignCard key={campaign.id} campaign={campaign} index={idx} router={router} />
+                    )}
+                  />
+                ) : (
+                  <CampaignGrid campaigns={section.items} />
+                )}
               </AccordionContent>
             </AccordionItem>
           ))}

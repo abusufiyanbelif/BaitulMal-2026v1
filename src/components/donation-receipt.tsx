@@ -41,7 +41,9 @@ export const DonationReceipt = React.forwardRef<HTMLDivElement, DonationReceiptP
                     <div className="flex items-center gap-4 relative z-10">
                         {brandingSettings?.logoUrl ? (
                             <div className="relative h-14 w-14 bg-white p-1.5 rounded-2xl shadow-xs border border-white/20 shrink-0">
-                                <Image src={`/api/image-proxy?url=${encodeURIComponent(brandingSettings.logoUrl)}`} alt="Logo" fill className="object-contain p-1" unoptimized />
+                                <div className="relative h-full w-full animate-logo-flip print:animate-none">
+                                    <Image src={`/api/image-proxy?url=${encodeURIComponent(brandingSettings.logoUrl)}`} alt="Logo" fill className="object-contain p-1" unoptimized />
+                                </div>
                             </div>
                         ) : (
                             <div className="h-12 w-12 bg-primary-foreground/15 rounded-xl flex items-center justify-center shrink-0">

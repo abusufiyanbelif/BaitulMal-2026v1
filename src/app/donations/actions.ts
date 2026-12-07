@@ -173,9 +173,8 @@ export async function syncInitiativeCollectedTotals(db: any, links: DonationLink
                     const amount = (Number(s.amount) || 0) * prop;
                     if (isZakat) totalZakatReceived += amount;
                     const isAllowed = allowedTypes.some(t => t.toLowerCase() === String(cat).toLowerCase());
-                    const isForGoal = !isZakat || s.forFundraising !== false;
                     
-                    if (isAllowed && isForGoal) {
+                    if (isAllowed) {
                         if (isZakat) zakatSumForGoal += amount;
                         else otherEligibleSum += amount;
                     }
@@ -183,7 +182,7 @@ export async function syncInitiativeCollectedTotals(db: any, links: DonationLink
             }
         });
 
-        const zakatSurplus = Math.min(zakatSumForGoal, Math.max(0, totalZakatReceived - zakatAllocatedSum));
+        const zakatSurplus = Math.max(0, zakatSumForGoal - zakatAllocatedSum);
         const finalCollected = otherEligibleSum + zakatSurplus;
         const targetAmount = initiativeData.targetAmount || 0;
 

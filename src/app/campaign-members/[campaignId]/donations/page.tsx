@@ -103,11 +103,14 @@ import {
 } from "@/components/ui/select";
 import { cn, getNestedValue, getImageSrc, isDonationLinkedToInitiative, getDonationLinkForInitiative, computeInitiativeCollectedBreakdown } from '@/lib/utils';
 import { prepareDonationSubmissionWithUploads } from '@/lib/donation-client-utils';
-import { bulkUpdateDonationStatusAction, bulkImportDonationsAction, upsertDonationWithDonorAction, bulkMapDonorsAction, bulkUnmapDonorsAction, bulkManualMapDonorsAction, deallocateDonationFromInitiativeAction, bulkDeallocateFromInitiativeAction } from '@/app/donations/actions';
+import { bulkUpdateDonationStatusAction, bulkImportDonationsAction, upsertDonationWithDonorAction, bulkMapDonorsAction, bulkUnmapDonorsAction, bulkManualMapDonorsAction, bulkLinkInitiativeAction, deallocateDonationFromInitiativeAction, bulkDeallocateFromInitiativeAction } from '@/app/donations/actions';
+import { BulkLinkInitiativeDialog } from '@/components/bulk-link-initiative-dialog';
+import { DonationBatchBar } from '@/components/donation-batch-bar';
 import { donationCategories } from '@/lib/modules';
 import { BrandedLoader } from '@/components/branded-loader';
 import { DonationImportDialog } from '@/components/donation-import-dialog';
 import { DonorSearchDialog } from '@/components/donor-search-dialog';
+import { MultiSelectFilter } from '@/components/multi-select-filter';
 import { DateRange } from "react-day-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -120,74 +123,6 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-
-function MultiSelectFilter({ title, options, selected, onChange }: { title: string, options: readonly string[], selected: string[], onChange: (val: string[]) => void }) {
-    const handleToggle = (opt: string) => {
-        const next = selected.includes(opt) ? selected.filter(s => s !== opt) : [...selected, opt];
-        onChange(next);
-    };
-
-    return (
-        <Popover>
-            <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className="h-9 text-xs border-primary/10 text-primary rounded-[10px] bg-white font-bold transition-all hover:border-primary/30 min-w-[130px] justify-between shadow-sm">
-                    <div className="flex items-center gap-2 truncate">
-                        <Filter className={cn("h-3 w-3 shrink-0", selected.length > 0 ? "text-primary opacity-100" : "opacity-40")} />
-                        <span className="truncate">{selected.length === 0 ? `All ${title}s` : `${selected.length} ${title}${selected.length > 1 ? 's' : ''}`}</span>
-                    </div>
-                    <ChevronDown className="h-3 w-3 opacity-50 shrink-0" />
-                </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-[200px] p-0 rounded-[12px] shadow-dropdown border-primary/10 overflow-hidden" align="start">
-                <Command className="w-full">
-                    <CommandInput placeholder={`Search ${title}...`} className="h-9 text-xs font-normal px-3 outline-none w-full border-b" />
-                    <CommandList className="max-h-[300px] overflow-y-auto p-1 touch-auto">
-                        <CommandEmpty className="py-4 text-center text-xs text-muted-foreground font-normal">No results found.</CommandEmpty>
-                        <CommandGroup>
-                            <CommandItem 
-                                value={`all_${title}`}
-                                onSelect={() => onChange([])} 
-                                onPointerDown={(e) => { e.preventDefault(); onChange([]); }}
-                                onClick={(e) => { e.preventDefault(); onChange([]); }}
-                                className="flex items-center gap-2 px-2 py-2 rounded-md hover:bg-primary/5 cursor-pointer font-bold text-xs mb-1 select-none"
-                            >
-                                <div className={cn("flex h-4 w-4 items-center justify-center rounded border border-primary transition-colors pointer-events-none", selected.length === 0 ? "bg-primary text-white" : "bg-transparent")}>
-                                    {selected.length === 0 && <Check className="h-3 w-3 stroke-[3]" />}
-                                </div>
-                                <span className="flex-1 truncate pointer-events-none">All {title}s</span>
-                            </CommandItem>
-                            
-                            <div className="h-px bg-primary/5 my-1" />
-
-                            {options.map((opt) => (
-                                <CommandItem 
-                                    key={opt}
-                                    value={opt}
-                                    onSelect={() => handleToggle(opt)} 
-                                    onPointerDown={(e) => { e.preventDefault(); handleToggle(opt); }}
-                                    onClick={(e) => { e.preventDefault(); handleToggle(opt); }}
-                                    className="flex items-center gap-2 px-2 py-2 rounded-md hover:bg-primary/5 cursor-pointer font-medium text-xs select-none"
-                                >
-                                    <div className={cn("flex h-4 w-4 items-center justify-center rounded border border-primary transition-colors pointer-events-none", selected.includes(opt) ? "bg-primary text-white" : "bg-transparent")}>
-                                        {selected.includes(opt) && <Check className="h-3 w-3 stroke-[3]" />}
-                                    </div>
-                                    <span className="flex-1 truncate pointer-events-none">{opt}</span>
-                                </CommandItem>
-                            ))}
-                        </CommandGroup>
-                    </CommandList>
-                    {selected.length > 0 && (
-                        <div className="p-1 border-t bg-primary/[0.02]">
-                            <Button variant="ghost" size="sm" onClick={() => onChange([])} className="w-full h-8 text-[10px] font-bold text-primary hover:bg-primary/10 rounded-md">
-                                Clear All Selections
-                            </Button>
-                        </div>
-                    )}
-                </Command>
-            </PopoverContent>
-        </Popover>
-    );
-}
 
 const donationGridClass = "grid grid-cols-[40px_60px_180px_110px_110px_100px_100px_100px_120px_80px] items-center gap-4 px-4 py-3 min-w-[1150px]";
 
@@ -310,8 +245,13 @@ function DonationListContent() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
   const [isManualMapOpen, setIsManualMapOpen] = useState(false);
+  const [bulkLinkOpen, setBulkLinkOpen] = useState(false);
+  const [bulkLinkMode, setBulkLinkMode] = useState<'link' | 'unlink'>('link');
   
-  const canUpdate = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.donations.update', false);
+  const canUpdate =
+    userProfile?.role === 'Admin' ||
+    !!getNestedValue(userProfile, 'permissions.campaigns.donations.update', false) ||
+    !!getNestedValue(userProfile, 'permissions.donations.update', false);
 
   const resetAllFilters = () => {
     setSearchTerm('');
@@ -353,9 +293,8 @@ function DonationListContent() {
             const cat = s.category || '';
             const normalized = cat.toLowerCase() === 'sadqa' || cat.toLowerCase() === 'general' ? 'sadaqah' : cat.toLowerCase();
             const isAllowed = !campaign?.allowedDonationTypes || campaign.allowedDonationTypes.length === 0 || campaign.allowedDonationTypes.some(t => t.toLowerCase() === normalized);
-            const isForFundraising = normalized !== 'zakat' || (s as any).forFundraising !== false;
             
-            if (isAllowed && isForFundraising) {
+            if (isAllowed) {
                 amountIncludedInGoal += (s.amount * ratio);
             }
         });
@@ -510,12 +449,14 @@ function DonationListContent() {
     return filteredAndSortedDonations.reduce((sum, d) => sum + (d.amountForThisCampaign || 0), 0);
   }, [filteredAndSortedDonations]);
 
+  const allPageSelected = paginatedDonations.length > 0 && paginatedDonations.every(d => selectedIds.includes(d.id));
+
   const toggleSelectAll = (checked: boolean | string) => {
-    const isChecked = checked === true;
-    if (isChecked) {
-        setSelectedIds(paginatedDonations.map(d => d.id));
+    const pageIds = paginatedDonations.map(d => d.id);
+    if (checked === true) {
+        setSelectedIds(prev => Array.from(new Set([...prev, ...pageIds])));
     } else {
-        setSelectedIds([]);
+        setSelectedIds(prev => prev.filter(id => !pageIds.includes(id)));
     }
   };
 
@@ -585,6 +526,34 @@ function DonationListContent() {
               toast({ title: "Manual Mapping Failed", description: res.message, variant: "destructive" });
           }
       } finally { setIsBulkUpdating(false); setIsSubmitting(false); }
+  };
+
+  const handleBulkLinkConfirm = async (
+      initiativeContext?: { id: string; type: 'campaign' | 'lead'; name: string },
+      splitOptions?: { shouldSplit: boolean; fillAmount: number }
+  ) => {
+      if (selectedIds.length === 0) return;
+      setIsBulkUpdating(true);
+      setIsSubmitting(true);
+      try {
+          const res = await bulkLinkInitiativeAction(
+              selectedIds,
+              bulkLinkMode,
+              initiativeContext,
+              userProfile ? { id: userProfile.id, name: userProfile.name } : undefined,
+              splitOptions
+          );
+          if (res.success) {
+              toast({ title: bulkLinkMode === 'link' ? 'Allocation Complete' : 'Deallocation Complete', description: res.message, variant: 'success' });
+              setBulkLinkOpen(false);
+              setSelectedIds([]);
+          } else {
+              toast({ title: 'Operation Failed', description: res.message, variant: 'destructive' });
+          }
+      } finally {
+          setIsBulkUpdating(false);
+          setIsSubmitting(false);
+      }
   };
 
   const handleUnlinkConfirm = async () => {
@@ -694,7 +663,7 @@ function DonationListContent() {
   if (!campaign) return <div className="p-8 text-center text-primary font-bold"><p>Campaign Not Found.</p><Button asChild variant="outline" className="mt-4 border-primary/20 text-primary"><Link href="/campaign-members"><ArrowLeft className="mr-2"/>Back</Link></Button></div>;
 
   return (
-    <main className="container mx-auto p-4 md:p-8 space-y-6 text-primary font-normal relative overflow-hidden">
+    <main className="container mx-auto p-4 md:p-8 space-y-6 text-primary font-normal relative overflow-x-clip">
         {isSubmitting && <BrandedLoader message="Processing Campaign Records..." />}
         <div className="mb-4"><Button variant="outline" asChild className="font-bold border-primary/20 transition-transform active:scale-95 text-primary"><Link href="/campaign-members"><ArrowLeft className="mr-2 h-4 w-4" /> Back To Campaigns</Link></Button></div>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
@@ -845,53 +814,6 @@ function DonationListContent() {
             />
         </div>
 
-        {selectedIds.length > 0 && (
-            <div className="sticky top-[73px] z-40 animate-fade-in-up w-full">
-                <div className="flex items-center justify-start gap-4 px-4 py-2 bg-primary/5 border border-primary/20 backdrop-blur-md rounded-xl shadow-sm mb-4">
-                    <div className="flex items-center gap-2 pr-4 border-r border-primary/10">
-                        <CheckSquare className="h-4 w-4 text-primary" />
-                        <span className="text-xs font-bold tracking-tight whitespace-nowrap text-primary">{selectedIds.length} Selected</span>
-                    </div>
-                    
-                    <div className="flex items-center gap-1">
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="sm" className="text-primary hover:bg-primary/10 font-bold h-8 text-xs px-3" disabled={isBulkUpdating}>
-                                    Change Status
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="w-56 rounded-xl shadow-dropdown border-primary/10">
-                                <DropdownMenuItem onClick={() => handleBulkStatusChange('Verified')} className="font-normal text-primary">Set To Verified</DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => handleBulkStatusChange('Pending')} className="font-normal">Set To Pending</DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => handleBulkStatusChange('Canceled')} className="font-normal text-destructive">Set To Canceled</DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem onClick={handleBulkMapDonors} className="font-bold text-primary">
-                                    <RefreshCw className="mr-2 h-4 w-4 opacity-60" /> Auto-Map Identities
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => setIsManualMapOpen(true)} className="font-bold text-primary">
-                                    <Users className="mr-2 h-4 w-4 opacity-60" /> Manually Map to Donor
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={handleBulkUnmapDonors} className="font-bold text-destructive">
-                                    <XCircle className="mr-2 h-4 w-4" /> Unmap from Donor
-                                </DropdownMenuItem>
-                                {canUpdate && (
-                                    <DropdownMenuItem onClick={handleBulkDeallocate} className="font-bold text-amber-700">
-                                        <XCircle className="mr-2 h-4 w-4" /> Deallocate from Campaign
-                                    </DropdownMenuItem>
-                                )}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-                    </div>
-
-                    <div className="ml-auto">
-                        <Button variant="ghost" size="icon" className="h-7 w-7 text-primary/40 hover:text-primary rounded-full" onClick={() => setSelectedIds([])}>
-                            <X className="h-4 w-4" />
-                        </Button>
-                    </div>
-                </div>
-            </div>
-        )}
-
         <Card className="animate-fade-in-zoom border-primary/10 shadow-sm overflow-hidden bg-white">
             <CardHeader className="bg-primary/5 p-4 sm:p-6 border-b">
                 <div className="flex flex-col sm:flex-row items-start sm:justify-between gap-4">
@@ -982,13 +904,29 @@ function DonationListContent() {
                         onChange={setCategoryFilter} 
                     />
                 </div>
+
+                <DonationBatchBar
+                    selectedCount={selectedIds.length}
+                    isBulkUpdating={isBulkUpdating}
+                    onClearSelection={() => setSelectedIds([])}
+                    onAutoMapDonors={handleBulkMapDonors}
+                    onManualMapDonor={() => setIsManualMapOpen(true)}
+                    onUnmapDonors={handleBulkUnmapDonors}
+                    onAllocateToCause={() => { setBulkLinkMode('link'); setBulkLinkOpen(true); }}
+                    onDeallocateFromThisCause={handleBulkDeallocate}
+                    deallocateThisCauseLabel="Deallocate from This Campaign"
+                    onDeallocateAllCauses={() => { setBulkLinkMode('unlink'); setBulkLinkOpen(true); }}
+                    onStatusChange={handleBulkStatusChange}
+                    includeCanceledStatus={true}
+                    canAllocate={canUpdate}
+                />
             </CardHeader>
             <CardContent className="p-0">
                 <ScrollArea className="w-full">
                     <div className={cn("bg-[hsl(var(--table-header-bg))] border-b border-primary/10 text-[11px] font-bold text-[hsl(var(--table-header-fg))] tracking-tight", donationGridClass)}>
                         <div className="flex justify-center">
                             <Checkbox 
-                                checked={paginatedDonations.length > 0 && selectedIds.length === paginatedDonations.length}
+                                checked={allPageSelected}
                                 onCheckedChange={toggleSelectAll}
                                 className="border-primary/40 data-[state=checked]:bg-primary"
                             />
@@ -1170,6 +1108,18 @@ function DonationListContent() {
           open={isManualMapOpen} 
           onOpenChange={setIsManualMapOpen} 
           onSelectDonor={handleBulkManualMap} 
+      />
+
+      <BulkLinkInitiativeDialog
+          open={bulkLinkOpen}
+          onOpenChange={setBulkLinkOpen}
+          mode={bulkLinkMode}
+          selectedDonations={(allDonations || []).filter(d => selectedIds.includes(d.id))}
+          allDonations={allDonations || []}
+          campaigns={allCampaigns || []}
+          leads={allLeads || []}
+          onConfirm={handleBulkLinkConfirm}
+          isSubmitting={isBulkUpdating}
       />
 
       <Dialog open={isImageViewerOpen} onOpenChange={setIsImageViewerOpen}>

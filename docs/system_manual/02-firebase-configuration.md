@@ -69,7 +69,7 @@ The production Next.js application is deployed on **Firebase App Hosting** (`stu
 
 -   **Canonical Public Origin (`src/lib/app-url.ts`)**: Server Actions, WhatsApp/notification links, and OpenGraph metadata resolve the public URL via `resolveServerBaseUrl()` (checking Settings -> Resources `baseUrl`, `NEXT_PUBLIC_BASE_URL`, live `x-forwarded-host` / `host` headers, and falling back to `https://baitulmalsamajiksanstha-solapur.org`). Legacy placeholder hostnames (`baitulamalsolapur.com`) are ignored.
 -   **Server Actions Origins (`next.config.js`)**: `experimental.serverActions.allowedOrigins` explicitly permits `baitulmalsamajiksanstha-solapur.org`, `www.baitulmalsamajiksanstha-solapur.org`, `*.hosted.app`, and `localhost:3000`.
--   **DNS & Custom Domain Binding**: Custom domains (`baitulmalsamajiksanstha-solapur.org` and `www.baitulmalsamajiksanstha-solapur.org`) must be connected under **Firebase Console -> Build -> App Hosting -> `studio` -> Settings -> Domains** (not classic Firebase Hosting), with matching `A` (`35.219.200.2`) and `TXT` (`fah-claim=...`) records in Cloud DNS.
+-   **DNS & Custom Domain Binding**: Custom domains (`baitulmalsamajiksanstha-solapur.org` and `www.baitulmalsamajiksanstha-solapur.org`) must be connected under **Firebase Console -> Build -> App Hosting -> `studio` -> Settings -> Domains** (not classic Firebase Hosting), with the exact App Hosting `A` record (previously `35.219.200.2` — **do not** point the domain to Classic Firebase Hosting's `199.36.158.100`) and `TXT` (`fah-claim=...`) record in Cloud DNS.
 
 ---
 

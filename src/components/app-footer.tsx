@@ -130,22 +130,24 @@ export function AppFooter() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-12 items-start">
           
           <div className="space-y-6">
-            <Link href="/" className="flex items-center gap-3 transition-opacity hover:opacity-80">
+            <Link href="/" className="flex items-center gap-3 group transition-opacity hover:opacity-80">
               {validLogoUrl && (
                 <div 
-                    className="relative overflow-hidden bg-transparent border-0"
+                    className="relative overflow-hidden bg-transparent border-0 transition-transform duration-500 ease-out group-hover:scale-105"
                     style={{ 
                         width: brandingSettings?.logoWidth ? `${brandingSettings.logoWidth}px` : '48px',
                         height: brandingSettings?.logoHeight ? `${brandingSettings.logoHeight}px` : '48px'
                     }}
                 >
-                  <Image
-                    src={validLogoUrl.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(validLogoUrl)}` : validLogoUrl}
-                    alt="Logo"
-                    fill
-                    sizes="512px"
-                    className="object-contain"
-                  />
+                  <div className="relative h-full w-full animate-logo-flip">
+                    <Image
+                      src={validLogoUrl.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(validLogoUrl)}` : validLogoUrl}
+                      alt="Logo"
+                      fill
+                      sizes="512px"
+                      className="object-contain"
+                    />
+                  </div>
                 </div>
               )}
               <span className="text-2xl font-bold tracking-tight text-primary">

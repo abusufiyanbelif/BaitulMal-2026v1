@@ -1,7 +1,7 @@
 # 📘 User Guide: /campaign-members/[campaignId]/beneficiaries
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 6/12/2026, 5:14:13 am
+**Last Updated:** 7/12/2026, 10:46:58 pm
 **Internal Route:** `/campaign-members/[campaignId]/beneficiaries`
 
 ---
@@ -34,7 +34,6 @@ The following fields are mapped within this interface:
 - **Verification**: Interactive button to initiate verification operation.
 - **Zakat**: Interactive button to initiate zakat operation.
 - **setSelectedIds([])}>**: Interactive button to initiate setselectedids([])}> operation (Triggers () => setSelectedIds([])).
-- **handleToggle**: Internal logic handler for Toggle workflow.
 - **handleBulkDisbursementChange**: Internal logic handler for BulkDisbursementChange workflow.
 - **handleBulkVerificationChange**: Internal logic handler for BulkVerificationChange workflow.
 - **handleBulkZakatChange**: Internal logic handler for BulkZakatChange workflow.

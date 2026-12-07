@@ -1,7 +1,7 @@
 # 📘 User Guide: /leads-members/[leadId]/donations
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 6/12/2026, 5:14:13 am
+**Last Updated:** 7/12/2026, 10:46:58 pm
 **Internal Route:** `/leads-members/[leadId]/donations`
 
 ---
@@ -29,14 +29,11 @@ The following fields are mapped within this interface:
 ## ⚡ Interactive Action Items
 - **Back**: Interactive button to initiate back operation.
 - **Back To Leads**: Interactive button to initiate back to leads operation.
-- **Change Status**: Interactive button to initiate change status operation.
-- **setSelectedIds([])}>**: Interactive button to initiate setselectedids([])}> operation (Triggers () => setSelectedIds([])).
 - **Export CSV**: Interactive button to initiate export csv operation (Triggers handleExport).
 - **Clear Filters**: Interactive button to initiate clear filters operation (Triggers resetAllFilters).
 - **{ setDateRange(undefined); setCurrentPage(1); }}>**: Interactive button to initiate { setdaterange(undefined); setcurrentpage(1); }}> operation (Triggers () => { setDateRange(undefined); setCurrentPage(1); ).
 - **Reset All Filters**: Interactive button to initiate reset all filters operation (Triggers resetAllFilters).
 - **{isOpen ?  : }**: Interactive button to initiate {isopen ?  : } operation.
-- **handleToggle**: Internal logic handler for Toggle workflow.
 - **handleSort**: Internal logic handler for Sort workflow.
 - **handleUnlinkClick**: Internal logic handler for UnlinkClick workflow.
 - **handleUnlinkConfirm**: Internal logic handler for UnlinkConfirm workflow.
@@ -48,6 +45,7 @@ The following fields are mapped within this interface:
 - **handleBulkMapDonors**: Internal logic handler for BulkMapDonors workflow.
 - **handleBulkUnmapDonors**: Internal logic handler for BulkUnmapDonors workflow.
 - **handleBulkManualMap**: Internal logic handler for BulkManualMap workflow.
+- **handleBulkLinkConfirm**: Internal logic handler for BulkLinkConfirm workflow.
 - **handleExport**: Internal logic handler for Export workflow.
 - **handleImport**: Internal logic handler for Import workflow.
 

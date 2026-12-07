@@ -1,7 +1,7 @@
 # 📘 User Guide: /beneficiaries
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 6/12/2026, 5:14:13 am
+**Last Updated:** 7/12/2026, 10:46:58 pm
 **Internal Route:** `/beneficiaries`
 
 ---
@@ -36,7 +36,6 @@ The following fields are mapped within this interface:
 - **Reset All Filters**: Interactive button to initiate reset all filters operation (Triggers resetAllFilters).
 - **router.push(`/beneficiaries/${b.id}`)}>**: Interactive button to initiate router.push(`/beneficiaries/${b.id}`)}> operation (Triggers () => router.push(`/beneficiaries/${b.id).
 - **Audit Profile**: Interactive button to initiate audit profile operation.
-- **handleToggle**: Internal logic handler for Toggle workflow.
 - **handleSort**: Internal logic handler for Sort workflow.
 - **handleBulkStatusChange**: Internal logic handler for BulkStatusChange workflow.
 - **handleBulkZakatChange**: Internal logic handler for BulkZakatChange workflow.

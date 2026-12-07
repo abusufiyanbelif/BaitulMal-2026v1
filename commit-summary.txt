@@ -1,9 +1,11 @@
 Uncommitted Changes Summary - BaitulMal 2026
 
-Type: Feature, Bug Fixes, Financial Reconciliation, Storage & Domain Sync & Documentation Updates - Case ID Unification, Donation Deallocation & Storage Sync, Campaign Summary Zakat Separation, Allowed Types List Cards & Custom Domain Configuration
+Type: Feature, Bug Fixes, Financial Reconciliation, UI/UX & Touch Accessibility, Storage & Domain Sync, Documentation Updates - Case ID Unification, Donation Batch & Deallocation Sync, Zakat Separation, Year/Month Groupings, App-Wide Click/Tap Filter Fix & Logo Flip Motion
 
 Summary of Modifications:
-1. Donation Deallocation, Link/Relink & Multi-View Sync:
+1. Donation Batch Operations Parity, Deallocation, Link/Relink & Multi-View Sync:
+   - Extracted shared `DonationBatchBar` (`src/components/donation-batch-bar.tsx`) and brought `/leads-members/[leadId]/donations` and `/campaign-members/[campaignId]/donations` into full batch parity with `/donations` (Donation Registry), enabling multi-select Auto-Map/Manual Map/Unmap Donor, Allocate to Cause (`BulkLinkInitiativeDialog`), Deallocate from Current Cause or Unlink All Causes, and Authentication status changes (`Verified`, `Pending`, `Canceled`).
+   - Replaced `overflow-hidden` on Lead/Campaign donation pages with `overflow-x-clip`, fixed header page Select-All checkbox logic across pagination, and respected `permissions.donations.update` fallback alongside module donation permissions.
    - Added complete donation deallocation back to the unallocated pool and relinking across initiatives with synchronous updates across donations tables, Linked & Unlinked Donations Board, progress bars, summary pages, and dashboards.
    - Normalized prefixed linkId handling (`campaign_*`, `lead_*`) when `linkType` is absent inside `getAllocatedLinks` (`src/lib/utils.ts`) and `syncInitiativeCollectedTotals` (`src/lib/financial-sync.ts`, `src/app/donations/actions.ts`).
    - Synchronized `zakatAllocatedAmount` alongside `collectedAmount` on Campaign and Lead documents (`src/lib/types.ts`, `src/lib/financial-sync.ts`, `src/app/donations/actions.ts`).
@@ -21,21 +23,29 @@ Summary of Modifications:
    - Added `src/lib/app-url.ts` (`resolveServerBaseUrl` supporting `https://baitulmalsamajiksanstha-solapur.org`, `*.hosted.app`, and request `x-forwarded-host` headers while ignoring legacy `baitulamalsolapur.com`).
    - Updated `next.config.js` (`experimental.serverActions.allowedOrigins`), `src/app/layout.tsx`, and server/notification actions to use the canonical domain.
 
-5. Campaign Summary (`WVe4ci8nBcxCZ0b2SIBn`), Zakat Surplus & List Card Visibility:
+5. Campaign & Lead Summary Reconciliation, Zakat Surplus & Year/Month Groupings:
+   - Synchronized Lead goal collection calculations (`in2dcNxN6Sw8oRGllf5T`, `5B9mm20dMa3VBK83seKu`, `jYtOMADlHnAhGZGjmkrh`, etc.) with Campaign summary breakdown logic across member/public summary views (`src/lib/financial-sync.ts`, `src/lib/utils.ts`).
    - Fixed `zakatSurplus` calculation across `src/lib/utils.ts`, `src/lib/financial-sync.ts`, `src/app/donations/actions.ts`, and member/public campaign and lead summary pages to deduct family Zakat disbursements from total received Zakat first (`Math.min(zakatForGoal, Math.max(0, totalZakatReceived - zakatAllocated))`), respecting `allowedDonationTypes`.
    - Enhanced Campaign Summary (`src/app/campaign-members/[campaignId]/summary/page.tsx`, `src/app/campaign-public/[campaignId]/summary/page.tsx`) to clearly separate Ration Kit requirements (`₹96,795.5`), Separate Cash Zakat disbursed (`₹67,800`), Combined Aid Value (`₹1,64,595.5`), Goal-eligible collections (`₹77,125`), and Excluded/Non-Goal funds (`₹3,50,229` on `WVe4ci8nBcxCZ0b2SIBn`), plus uncategorized beneficiary fallbacks.
-   - Created shared `InitiativeGoalMeta` (`src/components/initiative-goal-meta.tsx`) and integrated it into `/campaign-members` and `/leads-members` cards so every card displays `allowedDonationTypes` used for the progress bar alongside `Total Collected (All Types)`, `Apart From Goal`, and `Separate Zakat Cash · Combined`.
+   - Created shared `InitiativeGoalMeta` (`src/components/initiative-goal-meta.tsx`) and integrated it into `/campaign-members` and `/leads-members` cards so every card displays `allowedDonationTypes`, `Total Collected (All Types)`, `Apart From Goal`, and `Separate Zakat Cash · Combined`.
+   - Created shared `InitiativeYearMonthGroups` (`src/components/initiative-year-month-groups.tsx`) across Public (`/campaign-public`, `/leads-public`), Member/Admin (`/campaign-members`, `/leads-members`), and Donor Portal (`/donor-portal/causes`) views, grouping archived initiatives by Year and Month with latest section/year/month expanded by default, manual collapse support, and both yearly and monthly `Goal Funded: ₹collected / ₹target` totals.
    - Reconciled Campaign Donations Hub (`src/app/campaign-members/[campaignId]/donations/page.tsx`), Beneficiaries stats (`src/app/campaign-members/[campaignId]/beneficiaries/page.tsx`), and Organization Donations Summary (`src/app/donations/summary/page.tsx` splitting `totalLinkedAmount` from `totalRaisedForGoals`).
 
-6. Documentation Suite & System Manuals Updates:
-   - Regenerated `src/lib/registry-index.json` (93 pages, 111 documents), `docs/user-guides/*.md`, and `docs/architecture/collection-map.md`.
-   - Updated `docs/system_manual/` chapters `02-firebase-configuration.md`, `06-common-issues-and-troubleshooting.md`, `07-storage-and-file-management.md`, `08-database-schema.md`, `09-page-mapping-and-logic.md`, `10-workflows-and-processes.md`, and `15-data-migration-guide.md`.
+6. App-Wide Filter Clickability, Upload Controls, Hero CTAs & Logo Flip Animation:
+   - Fixed root-cause `cmdk@1.0.0` `data-disabled="false"` pointer-events bug in `src/components/ui/command.tsx` (`data-[disabled=true]`) so mouse clicks and mobile taps work across all filter popovers and Referral Source lists without requiring the `Enter` key.
+   - Extracted shared `MultiSelectFilter` (`src/components/multi-select-filter.tsx`) using single-fire `onSelect` handlers across `donations`, `beneficiaries`, `campaign-members`, `campaign-members/[campaignId]/donations`, `campaign-members/[campaignId]/beneficiaries`, `leads-members`, `leads-members/[leadId]/donations`, and updated `leads-members/[leadId]/beneficiaries` Referral filter items.
+   - Expanded `buildRegistryGalleryOptions` (`src/lib/default-images.ts`) for Suggested Registry & Gallery Backgrounds on `/campaign-members/create` and `/leads-members/create`, and made custom background image upload pills/buttons always visible (without mouse hover) on Create and Summary edit views.
+   - Highlighted home hero **Campaigns** and **Appeals** CTA buttons (`src/app/page.tsx`) with high-contrast borders, gradients, icon badges, and hover transitions.
+   - Added 3-second 3D Y-axis logo flip animation (`animate-logo-flip` in `tailwind.config.js` and `src/app/globals.css`, honoring `prefers-reduced-motion` and `print:animate-none`) across Header, Footer, Watermark, BrandedLoader, TempLogo, Organization Members, and Receipts.
+
+7. Documentation Suite & System Manuals Updates:
+   - Regenerated `src/lib/registry-index.json`, `docs/user-guides/*.md`, and `docs/architecture/collection-map.md`.
+   - Updated `docs/system_manual/` chapters `02-firebase-configuration.md`, `06-common-issues-and-troubleshooting.md`, `07-storage-and-file-management.md`, `08-database-schema.md`, `09-page-mapping-and-logic.md`, `10-workflows-and-processes.md`, `13-technical-standards-and-patterns.md`, and `15-data-migration-guide.md`.
 
 Verification Steps:
-1. TypeScript Validation: Run `npx tsc --noEmit` to confirm 0 errors across all modified files.
-2. Live Firestore Audit (`campaigns/WVe4ci8nBcxCZ0b2SIBn`): Verified 70 beneficiaries (`kitAmount` total ₹96,795.5, `zakatAllocation` total ₹67,800) and 66 verified donations (₹4,27,354 total linked, ₹77,125 goal-eligible, ₹2,67,900 Zakat, ₹82,329 Interest) reconcile across card, summary, and Firestore (`collectedAmount: 77125`, `zakatAllocatedAmount: 67800`).
-3. Documentation Regeneration: Verified `generate-index.js`, `generate-user-guides.js`, and `generate-architecture.js` completed with exit code 0.
-4. Custom Domain Diagnostics: Confirmed App Hosting default origin (`studio--docuextract-q8vaa.us-central1.hosted.app`) returns HTTP 200 and DNS/TLS are provisioned on `35.219.200.2`, while Firebase Console Hosting/App Hosting domain binding completion resolves the `404 Site Not Found` response.
+1. TypeScript Validation: Ran `npx tsc --noEmit` across the workspace after final edits — exit code `0`.
+2. Custom Domain Route Verification: Verified live routes across `https://baitulmalsamajiksanstha-solapur.org` (`92/92` public and portal/member routes returning HTTP `200 OK` without server errors).
+3. Documentation Regeneration: Verified `generate-index.js`, `generate-user-guides.js`, and `generate-architecture.js` completed with exit code `0`.
 
 ---
-*Build Summary Updated: 06/12/2026*
+*Build Summary Updated: 07/12/2026*

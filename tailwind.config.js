@@ -124,6 +124,10 @@ const config = {
         'high-pulse': {
           '0%, 100%': { boxShadow: '0 4px 10px rgba(0, 0, 0, 0.05)', borderColor: 'hsl(var(--border))' },
           '50%': { boxShadow: '0 0 25px rgba(245, 158, 11, 0.4)', borderColor: 'rgba(245, 158, 11, 0.7)' },
+        },
+        'logo-flip': {
+          '0%': { transform: 'perspective(600px) rotateY(0deg)' },
+          '40%, 100%': { transform: 'perspective(600px) rotateY(360deg)' },
         }
       },
       animation: {
@@ -139,6 +143,7 @@ const config = {
         'ticker-fade-pulse': 'ticker-fade-pulse 2s ease-in-out infinite',
         'urgent-pulse': 'urgent-pulse 2s cubic-bezier(0.4, 0, 0.2, 1) infinite',
         'high-pulse': 'high-pulse 2.5s cubic-bezier(0.4, 0, 0.2, 1) infinite',
+        'logo-flip': 'logo-flip 3s ease-in-out infinite',
       },
     },
   },

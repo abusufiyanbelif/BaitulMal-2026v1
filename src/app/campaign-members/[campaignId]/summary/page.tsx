@@ -383,9 +383,9 @@ export default function CampaignSummaryPage() {
             : [...donationCategories];
         const isZakatAllowedInGoal = allowedTypes.some(t => t.toLowerCase() === 'zakat');
 
-        // Family Zakat disbursements are covered by total Zakat first (non-goal Zakat before goal-flagged Zakat)
+        // When Zakat is enabled in Campaign Goal Types, all Zakat beyond direct cash disbursements counts toward Goal
         const zakatSurplus = isZakatAllowedInGoal
-            ? Math.min(zakatForGoalAmount, Math.max(0, totalZakatReceived - zakatAllocated))
+            ? Math.max(0, totalZakatReceived - zakatAllocated)
             : 0;
 
         const rawTotalCollected = Object.entries(amountsByCategory)
@@ -811,16 +811,19 @@ export default function CampaignSummaryPage() {
                                                     <Trash2 className="h-4 w-4" />
                                                 </Button>
 
-                                                <div className="absolute bottom-2 left-2 right-2 text-center text-white/80 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity z-10 pointer-events-none drop-shadow-md">
+                                                <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/25 text-white text-[11px] font-bold shadow-lg whitespace-nowrap pointer-events-none">
+                                                    <UploadCloud className="h-3.5 w-3.5" />
                                                     Click To Upload Custom Background
                                                 </div>
                                             </> 
                                         ) : ( 
                                             <div className="w-full h-full relative group">
                                                 <PurposePlaceholder purpose={editableCampaign.category} className="rounded-lg" />
-                                                <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                    <UploadCloud className="w-8 h-8 mb-2 text-primary" />
-                                                    <p className="text-sm font-bold text-primary">Click To Upload</p>
+                                                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/25 group-hover:bg-black/35 transition-colors">
+                                                    <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/95 text-primary shadow-md text-xs font-bold">
+                                                        <UploadCloud className="w-4 h-4" />
+                                                        Click To Upload Custom Image
+                                                    </div>
                                                 </div>
                                             </div> 
                                         )}

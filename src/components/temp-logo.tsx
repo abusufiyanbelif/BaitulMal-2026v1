@@ -4,7 +4,7 @@ export function TempLogo() {
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 100 100"
-      className="h-full w-full object-contain"
+      className="h-full w-full object-contain animate-logo-flip"
     >
       {/* Stylized background shape - a rounded diamond/shield that looks like a crest */}
       <path

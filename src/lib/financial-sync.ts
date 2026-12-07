@@ -90,18 +90,15 @@ export async function syncInitiativeCollectedTotals(db: any, links: DonationLink
                     const amount = ts.amount * proportion;
                     if (isZakat) totalZakatReceived += amount;
                     if (allowedTypes.some(t => t.toLowerCase() === String(cat).toLowerCase())) {
-                        const isForGoal = !isZakat || ts.forFundraising !== false;
-                        if (isForGoal) {
-                            if (isZakat) zakatSumForGoal += amount;
-                            else otherEligibleSum += amount;
-                        }
+                        if (isZakat) zakatSumForGoal += amount;
+                        else otherEligibleSum += amount;
                     }
                 });
             }
         });
 
-        // Family Zakat disbursements draw from total Zakat first; goal-flagged surplus preserves up to zakatSumForGoal
-        const zakatSurplus = Math.min(zakatSumForGoal, Math.max(0, totalZakatReceived - zakatAllocatedSum));
+        // Allowed Zakat minus direct cash allocations counts toward Goal without being blocked by legacy forFundraising=false defaults
+        const zakatSurplus = Math.max(0, zakatSumForGoal - zakatAllocatedSum);
         const finalCollected = otherEligibleSum + zakatSurplus;
 
         // 5. Secure the reconciliation result

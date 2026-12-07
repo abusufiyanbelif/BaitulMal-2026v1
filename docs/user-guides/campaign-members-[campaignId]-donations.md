@@ -1,7 +1,7 @@
 # 📘 User Guide: /campaign-members/[campaignId]/donations
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 6/12/2026, 5:14:13 am
+**Last Updated:** 7/12/2026, 10:46:58 pm
 **Internal Route:** `/campaign-members/[campaignId]/donations`
 
 ---
@@ -28,12 +28,9 @@ The following fields are mapped within this interface:
 ## ⚡ Interactive Action Items
 - **Back**: Interactive button to initiate back operation.
 - **Back To Campaigns**: Interactive button to initiate back to campaigns operation.
-- **Change Status**: Interactive button to initiate change status operation.
-- **setSelectedIds([])}>**: Interactive button to initiate setselectedids([])}> operation (Triggers () => setSelectedIds([])).
 - **Clear Filters**: Interactive button to initiate clear filters operation (Triggers resetAllFilters).
 - **Reset All Filters**: Interactive button to initiate reset all filters operation (Triggers resetAllFilters).
 - **{isOpen ?  : }**: Interactive button to initiate {isopen ?  : } operation.
-- **handleToggle**: Internal logic handler for Toggle workflow.
 - **handleSort**: Internal logic handler for Sort workflow.
 - **handleUnlinkClick**: Internal logic handler for UnlinkClick workflow.
 - **handleViewImage**: Internal logic handler for ViewImage workflow.
@@ -41,6 +38,7 @@ The following fields are mapped within this interface:
 - **handleBulkMapDonors**: Internal logic handler for BulkMapDonors workflow.
 - **handleBulkUnmapDonors**: Internal logic handler for BulkUnmapDonors workflow.
 - **handleBulkManualMap**: Internal logic handler for BulkManualMap workflow.
+- **handleBulkLinkConfirm**: Internal logic handler for BulkLinkConfirm workflow.
 - **handleUnlinkConfirm**: Internal logic handler for UnlinkConfirm workflow.
 - **handleBulkDeallocate**: Internal logic handler for BulkDeallocate workflow.
 - **handleFormSubmit**: Internal logic handler for FormSubmit workflow.

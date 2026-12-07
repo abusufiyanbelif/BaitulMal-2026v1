@@ -15,8 +15,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
 import { CauseProgressBar } from '@/components/cause-progress-bar';
 import { InitiativeGoalMeta } from '@/components/initiative-goal-meta';
+import { InitiativeYearMonthGroups } from '@/components/initiative-year-month-groups';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu';
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { MultiSelectFilter } from '@/components/multi-select-filter';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { useToast } from '@/hooks/use-toast';
@@ -274,74 +275,6 @@ function LeadCard({ lead, index, router, canUpdate, canCreate, canDelete, handle
     );
 }
 
-function MultiSelectFilter({ title, options, selected, onChange }: { title: string, options: string[], selected: string[], onChange: (val: string[]) => void }) {
-    const handleToggle = (opt: string) => {
-        const next = selected.includes(opt) ? selected.filter(s => s !== opt) : [...selected, opt];
-        onChange(next);
-    };
-
-    return (
-        <Popover>
-            <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className="h-9 text-xs border-primary/10 text-primary rounded-[10px] bg-white font-bold transition-all hover:border-primary/30 min-w-[130px] justify-between shadow-sm">
-                    <div className="flex items-center gap-2 truncate">
-                        <Filter className={cn("h-3 w-3 shrink-0", selected.length > 0 ? "text-primary opacity-100" : "opacity-40")} />
-                        <span className="truncate">{selected.length === 0 ? `All ${title}s` : `${selected.length} ${title}${selected.length > 1 ? 's' : ''}`}</span>
-                    </div>
-                    <ChevronDown className="h-3 w-3 opacity-50 shrink-0" />
-                </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-[200px] p-0 rounded-[12px] shadow-dropdown border-primary/10 overflow-hidden" align="start">
-                <Command className="w-full">
-                    <CommandInput placeholder={`Search ${title}...`} className="h-9 text-xs font-normal px-3 outline-none w-full border-b" />
-                    <CommandList className="max-h-[300px] overflow-y-auto p-1 touch-auto">
-                        <CommandEmpty className="py-4 text-center text-xs text-muted-foreground font-normal">No results found.</CommandEmpty>
-                        <CommandGroup>
-                            <CommandItem 
-                                value={`all_${title}`}
-                                onSelect={() => onChange([])} 
-                                onPointerDown={(e) => { e.preventDefault(); onChange([]); }}
-                                onClick={(e) => { e.preventDefault(); onChange([]); }}
-                                className="flex items-center gap-2 px-2 py-2 rounded-md hover:bg-primary/5 cursor-pointer font-bold text-xs mb-1 select-none"
-                            >
-                                <div className={cn("flex h-4 w-4 items-center justify-center rounded border border-primary transition-colors pointer-events-none", selected.length === 0 ? "bg-primary text-white" : "bg-transparent")}>
-                                    {selected.length === 0 && <Check className="h-3 w-3 stroke-[3]" />}
-                                </div>
-                                <span className="flex-1 truncate pointer-events-none">All {title}s</span>
-                            </CommandItem>
-                            
-                            <div className="h-px bg-primary/5 my-1" />
-
-                            {options.map((opt) => (
-                                <CommandItem 
-                                    key={opt}
-                                    value={opt}
-                                    onSelect={() => handleToggle(opt)} 
-                                    onPointerDown={(e) => { e.preventDefault(); handleToggle(opt); }}
-                                    onClick={(e) => { e.preventDefault(); handleToggle(opt); }}
-                                    className="flex items-center gap-2 px-2 py-2 rounded-md hover:bg-primary/5 cursor-pointer font-medium text-xs select-none"
-                                >
-                                    <div className={cn("flex h-4 w-4 items-center justify-center rounded border border-primary transition-colors pointer-events-none", selected.includes(opt) ? "bg-primary text-white" : "bg-transparent")}>
-                                        {selected.includes(opt) && <Check className="h-3 w-3 stroke-[3]" />}
-                                    </div>
-                                    <span className="flex-1 truncate pointer-events-none">{opt}</span>
-                                </CommandItem>
-                            ))}
-                        </CommandGroup>
-                    </CommandList>
-                    {selected.length > 0 && (
-                        <div className="p-1 border-t bg-primary/[0.02]">
-                            <Button variant="ghost" size="sm" onClick={() => onChange([])} className="w-full h-8 text-[10px] font-bold text-primary hover:bg-primary/10 rounded-md">
-                                Clear All Selections
-                            </Button>
-                        </div>
-                    )}
-                </Command>
-            </PopoverContent>
-        </Popover>
-    );
-}
-
 function LeadSectionCarousel({ items, router, canUpdate, canCreate, canDelete, handleStatusUpdate, setLeadToCopy, setLeadToDelete }: any) {
   const autoplayPlugin = useRef(Autoplay({ delay: 5000, stopOnInteraction: false }));
   return (
@@ -519,7 +452,7 @@ export default function LeadPage() {
     ].filter(s => s.items.length > 0);
   }, [filteredLeads]);
 
-  const [expandedSections, setExpandedSections] = useState<string[]>([]);
+  const [expandedSections, setExpandedSections] = useState<string[]>(['published', 'internal', 'completed']);
 
   const isLoading = isProfileLoading || areLeadsLoading || areDonationsLoading;
   
@@ -654,16 +587,37 @@ export default function LeadPage() {
                   </div>
                 </AccordionTrigger>
                 <AccordionContent className="pt-2 pb-8 px-2 sm:px-6">
-                  <LeadSectionCarousel 
-                    items={section.items} 
-                    router={router} 
-                    canUpdate={canUpdate} 
-                    canCreate={canCreate} 
-                    canDelete={canDelete} 
-                    handleStatusUpdate={handleStatusUpdate} 
-                    setLeadToCopy={setLeadToCopy} 
-                    setLeadToDelete={setLeadToDelete}
-                  />
+                  {section.id === 'completed' ? (
+                    <InitiativeYearMonthGroups
+                      items={section.items}
+                      itemLabel="Appeal"
+                      renderCard={(lead: any, idx: number) => (
+                        <LeadCard
+                          key={lead.id}
+                          lead={lead}
+                          index={idx}
+                          router={router}
+                          canUpdate={canUpdate}
+                          canCreate={canCreate}
+                          canDelete={canDelete}
+                          handleStatusUpdate={handleStatusUpdate}
+                          handleCopyClick={setLeadToCopy}
+                          handleDeleteClick={setLeadToDelete}
+                        />
+                      )}
+                    />
+                  ) : (
+                    <LeadSectionCarousel 
+                      items={section.items} 
+                      router={router} 
+                      canUpdate={canUpdate} 
+                      canCreate={canCreate} 
+                      canDelete={canDelete} 
+                      handleStatusUpdate={handleStatusUpdate} 
+                      setLeadToCopy={setLeadToCopy} 
+                      setLeadToDelete={setLeadToDelete}
+                    />
+                  )}
                 </AccordionContent>
               </AccordionItem>
             ))}

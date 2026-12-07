@@ -23,14 +23,16 @@ export function Watermark() {
     return (
         <div className="fixed inset-0 -z-10 flex items-center justify-center pointer-events-none mix-blend-multiply overflow-hidden select-none">
             {validLogoUrl && (
-                <img
-                    src={validLogoUrl.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(validLogoUrl)}` : validLogoUrl}
-                    alt="BMS3 Watermark"
-                    className={cn(
-                        "w-auto h-auto max-w-[85vw] max-h-[85vh] object-contain transition-all duration-1000 ease-in-out pointer-events-none",
-                        isLoaded ? "opacity-[0.08] scale-100" : "opacity-0 scale-95 translate-y-4"
-                    )}
-                />
+                <div className="flex items-center justify-center animate-logo-flip pointer-events-none">
+                    <img
+                        src={validLogoUrl.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(validLogoUrl)}` : validLogoUrl}
+                        alt="BMS3 Watermark"
+                        className={cn(
+                            "w-auto h-auto max-w-[85vw] max-h-[85vh] object-contain transition-all duration-1000 ease-in-out pointer-events-none",
+                            isLoaded ? "opacity-[0.08] scale-100" : "opacity-0 scale-95 translate-y-4"
+                        )}
+                    />
+                </div>
             )}
         </div>
     );

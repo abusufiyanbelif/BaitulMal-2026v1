@@ -442,7 +442,6 @@ export function computeInitiativeCollectedBreakdown(
             const cat = rawCat === 'General' || rawCat === 'Sadqa' ? 'Sadaqah' : rawCat;
             const isZakat = cat.toLowerCase() === 'zakat';
             const isAllowed = allowedTypes.some(t => t.toLowerCase() === cat.toLowerCase());
-            const isForGoal = !isZakat || ts.forFundraising !== false;
             const amt = (Number(ts.amount) || 0) * proportion;
 
             if (d.status === 'Verified' && isZakat) {
@@ -450,7 +449,9 @@ export function computeInitiativeCollectedBreakdown(
                 if (ts.forFundraising !== false) zakatGoalFlaggedTotal += amt;
             }
 
-            if (isAllowed && isForGoal) {
+            // Allowed initiative categories count toward Goal regardless of legacy per-donation forFundraising=false defaults;
+            // Zakat cash allocations (zakatAllocatedSum) are subtracted below so Zakat is never double-counted.
+            if (isAllowed) {
                 if (d.status === 'Verified') {
                     if (isZakat) zakatForGoal += amt;
                     else otherEligible += amt;
@@ -461,12 +462,8 @@ export function computeInitiativeCollectedBreakdown(
         });
     });
 
-    // Family Zakat disbursements are paid from total Zakat first (non-goal Zakat covers cash disbursements before dipping into goal-flagged Zakat)
-    const remainingZakatAfterAllocations = zakatAllocatedSum !== undefined
-        ? Math.max(0, totalZakatReceived - zakatAllocatedSum)
-        : totalZakatReceived;
     const zakatSurplus = zakatAllocatedSum !== undefined
-        ? Math.min(zakatForGoal, remainingZakatAfterAllocations)
+        ? Math.max(0, zakatForGoal - zakatAllocatedSum)
         : zakatForGoal;
 
     return {

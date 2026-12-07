@@ -103,6 +103,7 @@ import { cn, getNestedValue, getAllocatedLinks, getDonationAllocatedAmount, getD
 import { prepareDonationSubmissionWithUploads } from '@/lib/donation-client-utils';
 import { bulkUpdateDonationStatusAction, bulkImportDonationsAction, upsertDonationWithDonorAction, deleteDonationAction, bulkMapDonorsAction, bulkUnmapDonorsAction, bulkManualMapDonorsAction, bulkLinkInitiativeAction, deallocateDonationFromInitiativeAction } from './actions';
 import { BulkLinkInitiativeDialog } from '@/components/bulk-link-initiative-dialog';
+import { DonationBatchBar } from '@/components/donation-batch-bar';
 import { donationCategories } from '@/lib/modules';
 import { BrandedLoader } from '@/components/branded-loader';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
@@ -110,87 +111,12 @@ import { SectionLoader } from '@/components/section-loader';
 import { DonationImportDialog } from '@/components/donation-import-dialog';
 import { DonorSearchDialog } from '@/components/donor-search-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
+import { MultiSelectFilter } from '@/components/multi-select-filter';
 import { DateRange } from "react-day-picker";
 import { Calendar } from "@/components/ui/calendar";
 import { format, parseISO, startOfDay, endOfDay } from 'date-fns';
 
 type SortKey = keyof Donation | 'srNo';
-
-function MultiSelectFilter({ title, options, selected, onChange }: { title: string, options: readonly string[], selected: string[], onChange: (val: string[]) => void }) {
-    const handleToggle = (opt: string) => {
-        const next = selected.includes(opt) ? selected.filter(s => s !== opt) : [...selected, opt];
-        onChange(next);
-    };
-
-    return (
-        <Popover>
-            <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className="h-11 text-xs border-primary/10 text-primary rounded-2xl bg-white font-bold transition-all hover:border-primary/30 min-w-[140px] justify-between shadow-sm group">
-                    <div className="flex items-center gap-2 truncate">
-                        <Filter className={cn("h-3.5 w-3.5 shrink-0 transition-transform group-hover:rotate-12", selected.length > 0 ? "text-primary opacity-100" : "opacity-40")} />
-                        <span className="truncate">{selected.length === 0 ? `All ${title}s` : `${selected.length} ${title}${selected.length > 1 ? 's' : ''}`}</span>
-                    </div>
-                    <ChevronDown className="h-3.5 w-3.5 opacity-50 shrink-0" />
-                </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-[220px] p-0 rounded-2xl shadow-dropdown border-primary/10 overflow-hidden" align="start">
-                <Command className="w-full">
-                    <CommandInput placeholder={`Search ${title}...`} className="h-10 text-xs font-normal px-4 outline-none w-full border-b" />
-                    <CommandList className="max-h-[300px] overflow-y-auto p-1.5 touch-auto">
-                        <CommandEmpty className="py-4 text-center text-xs text-muted-foreground font-bold opacity-60">No results found.</CommandEmpty>
-                        <CommandGroup>
-                            <CommandItem 
-                                value={`all_${title}`}
-                                onSelect={() => onChange([])} 
-                                onPointerDown={(e) => { e.preventDefault(); onChange([]); }}
-                                onClick={(e) => { e.preventDefault(); onChange([]); }}
-                                className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-primary/5 cursor-pointer font-bold text-xs mb-1 select-none"
-                            >
-                                <div className={cn("flex h-4 w-4 items-center justify-center rounded-md border border-primary transition-colors pointer-events-none", selected.length === 0 ? "bg-primary text-white" : "bg-transparent")}>
-                                    {selected.length === 0 && <Check className="h-3 w-3 stroke-[3]" />}
-                                </div>
-                                <span className="flex-1 truncate pointer-events-none">All {title}s</span>
-                            </CommandItem>
-                            
-                            <div className="h-px bg-primary/5 my-1.5" />
-
-                            {options.map((opt) => (
-                                <CommandItem 
-                                    key={opt}
-                                    value={opt}
-                                    onSelect={() => handleToggle(opt)} 
-                                    onPointerDown={(e) => { e.preventDefault(); handleToggle(opt); }}
-                                    onClick={(e) => { e.preventDefault(); handleToggle(opt); }}
-                                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-primary/5 cursor-pointer font-bold text-xs select-none"
-                                >
-                                    <div className={cn("flex h-4 w-4 items-center justify-center rounded-md border border-primary transition-colors pointer-events-none", selected.includes(opt) ? "bg-primary text-white" : "bg-transparent")}>
-                                        {selected.includes(opt) && <Check className="h-3 w-3 stroke-[3]" />}
-                                    </div>
-                                    <span className="flex-1 truncate pointer-events-none">{opt}</span>
-                                </CommandItem>
-                            ))}
-                        </CommandGroup>
-                    </CommandList>
-                    {selected.length > 0 && (
-                        <div className="p-1.5 border-t bg-primary/[0.02]">
-                            <Button variant="ghost" size="sm" onClick={() => onChange([])} className="w-full h-9 text-[10px] font-bold text-primary hover:bg-primary/10 rounded-xl">
-                                Clear Selections
-                            </Button>
-                        </div>
-                    )}
-                </Command>
-            </PopoverContent>
-        </Popover>
-    );
-}
 
 const donationGridClass = "grid grid-cols-[40px_60px_200px_120px_120px_100px_100px_100px_80px] items-center gap-6 px-6 py-4 min-w-[1100px]";
 
@@ -941,12 +867,14 @@ function DonationListContent() {
       }
   };
 
+  const allPageSelected = paginatedDonations.length > 0 && paginatedDonations.every(d => selectedIds.includes(d.id));
+
   const toggleSelectAll = (checked: boolean | string) => {
-    const isChecked = checked === true;
-    if (isChecked) {
-        setSelectedIds(paginatedDonations.map(d => d.id));
+    const pageIds = paginatedDonations.map(d => d.id);
+    if (checked === true) {
+        setSelectedIds(prev => Array.from(new Set([...prev, ...pageIds])));
     } else {
-        setSelectedIds([]);
+        setSelectedIds(prev => prev.filter(id => !pageIds.includes(id)));
     }
   };
 
@@ -1192,11 +1120,11 @@ function DonationListContent() {
                             </PopoverContent>
                         </Popover>
 
-                        <MultiSelectFilter title="Status" options={['Verified', 'Pending', 'Canceled']} selected={statusFilter} onChange={setStatusFilter} />
-                        <MultiSelectFilter title="Frequency" options={['One-Time', 'Monthly']} selected={frequencyFilter} onChange={setFrequencyFilter} />
-                        <MultiSelectFilter title="Category" options={donationCategories} selected={categoryFilter} onChange={setCategoryFilter} />
-                        <MultiSelectFilter title="Method" options={['Online Payment', 'Cash', 'Check', 'Other']} selected={methodFilter} onChange={setMethodFilter} />
-                        <MultiSelectFilter title="Identity" options={['Linked', 'Unlinked']} selected={identityFilter} onChange={setIdentityFilter} />
+                        <MultiSelectFilter title="Status" options={['Verified', 'Pending', 'Canceled']} selected={statusFilter} onChange={setStatusFilter} triggerClassName="h-11 rounded-2xl" />
+                        <MultiSelectFilter title="Frequency" options={['One-Time', 'Monthly']} selected={frequencyFilter} onChange={setFrequencyFilter} triggerClassName="h-11 rounded-2xl" />
+                        <MultiSelectFilter title="Category" options={donationCategories} selected={categoryFilter} onChange={setCategoryFilter} triggerClassName="h-11 rounded-2xl" />
+                        <MultiSelectFilter title="Method" options={['Online Payment', 'Cash', 'Check', 'Other']} selected={methodFilter} onChange={setMethodFilter} triggerClassName="h-11 rounded-2xl" />
+                        <MultiSelectFilter title="Identity" options={['Linked', 'Unlinked']} selected={identityFilter} onChange={setIdentityFilter} triggerClassName="h-11 rounded-2xl" />
                         <Select value={causeLinkFilter} onValueChange={(v: 'All' | 'Linked' | 'Unlinked') => { setCauseLinkFilter(v); setCurrentPage(1); }}>
                             <SelectTrigger className="w-[155px] h-11 text-xs border-primary/10 text-primary font-bold rounded-2xl bg-white shadow-sm shrink-0">
                                 <SelectValue placeholder="Cause Board" />
@@ -1211,75 +1139,22 @@ function DonationListContent() {
                     <ScrollBar orientation="horizontal" className="h-1.5" />
                 </ScrollArea>
 
-                {selectedIds.length > 0 && (
-                    <div className="mt-4 animate-fade-in-up w-full">
-                        <div className="flex items-center justify-between gap-4 px-6 py-3 bg-primary/10 border border-primary/20 backdrop-blur-xl rounded-[20px] shadow-xl">
-                            <div className="flex items-center gap-4 pr-6 border-r border-primary/10">
-                                <div className="h-8 w-8 rounded-full bg-primary text-white flex items-center justify-center font-black text-xs shadow-lg">
-                                    {selectedIds.length}
-                                </div>
-                                <span className="text-xs font-black tracking-tight text-primary">Batch Financial Operations</span>
-                            </div>
-                            
-                            <div className="flex items-center gap-3 flex-wrap">
-                                <Button 
-                                    variant="secondary" 
-                                    size="sm" 
-                                    onClick={handleBulkMapDonors} 
-                                    className="bg-white/80 hover:bg-white text-primary font-black h-10 text-[10px] px-5 rounded-xl tracking-widest shadow-sm"
-                                    disabled={isBulkUpdating}
-                                >
-                                    <RefreshCw className={cn("mr-2 h-3.5 w-3.5", isBulkUpdating && "animate-spin")} /> Auto-Map Profiles
-                                </Button>
-
-                                <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={() => { setBulkLinkMode('link'); setBulkLinkOpen(true); }}
-                                    className="bg-white/80 hover:bg-white text-primary font-black h-10 text-[10px] px-5 rounded-xl tracking-widest shadow-sm"
-                                    disabled={isBulkUpdating}
-                                >
-                                    <FolderKanban className="mr-2 h-3.5 w-3.5" /> Allocate to Cause
-                                </Button>
-
-                                <Button
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={() => { setBulkLinkMode('unlink'); setBulkLinkOpen(true); }}
-                                    className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-black h-10 text-[10px] px-5 rounded-xl tracking-widest shadow-sm"
-                                    disabled={isBulkUpdating}
-                                >
-                                    <Unlink className="mr-2 h-3.5 w-3.5" /> Deallocate / Unlink
-                                </Button>
-                                
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button variant="secondary" size="sm" className="bg-white/80 hover:bg-white text-primary font-black h-10 text-[10px] px-5 rounded-xl tracking-widest shadow-sm" disabled={isBulkUpdating}>
-                                            Authentication <ChevronDown className="ml-2 h-3.5 w-3.5" />
-                                        </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent align="start" className="w-56 rounded-2xl shadow-dropdown border-primary/10 p-1.5">
-                                        <DropdownMenuItem onClick={() => handleBulkStatusChange('Verified')} className="font-bold text-xs p-3 rounded-xl">Verify Selection</DropdownMenuItem>
-                                        <DropdownMenuItem onClick={() => handleBulkStatusChange('Pending')} className="font-bold text-xs p-3 rounded-xl">Revert to Pending</DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </div>
-
-                            <div className="ml-auto">
-                                <Button variant="ghost" size="icon" className="h-9 w-9 text-primary/40 hover:text-primary hover:bg-white/50 rounded-xl transition-all" onClick={() => setSelectedIds([])}>
-                                    <X className="h-5 w-5" />
-                                </Button>
-                            </div>
-                        </div>
-                    </div>
-                )}
+                <DonationBatchBar
+                    selectedCount={selectedIds.length}
+                    isBulkUpdating={isBulkUpdating}
+                    onClearSelection={() => setSelectedIds([])}
+                    onAutoMapDonors={handleBulkMapDonors}
+                    onAllocateToCause={() => { setBulkLinkMode('link'); setBulkLinkOpen(true); }}
+                    onDeallocateAllCauses={() => { setBulkLinkMode('unlink'); setBulkLinkOpen(true); }}
+                    onStatusChange={handleBulkStatusChange}
+                />
             </CardHeader>
             <CardContent className="p-0">
                 <ScrollArea className="w-full">
                     <div className={cn("hidden md:grid bg-primary/[0.02] border-b border-primary/5 text-[10px] font-black tracking-[0.15em] text-muted-foreground", donationGridClass)}>
                         <div className="flex justify-center">
                             <Checkbox 
-                                checked={paginatedDonations.length > 0 && selectedIds.length === paginatedDonations.length} 
+                                checked={allPageSelected} 
                                 onCheckedChange={toggleSelectAll} 
                                 className="h-5 w-5 rounded-md border-primary/20 data-[state=checked]:bg-primary" 
                             />

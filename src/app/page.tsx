@@ -150,17 +150,23 @@ export default function Home() {
                                 </Link>
                             </Button>
                         )}
-                        <div className="flex gap-3">
-                            <Button asChild variant="outline" size="lg" className="h-14 px-6 rounded-2xl border-primary/20 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md font-black text-xs tracking-wider transition-all hover:bg-white hover:border-primary/40 hover:shadow-lg active:scale-95">
+                        <div className="flex flex-wrap justify-center gap-3">
+                            <Button asChild variant="outline" size="lg" className="h-14 px-6 rounded-2xl border-2 border-primary/40 bg-gradient-to-r from-emerald-50 via-white to-primary/10 dark:from-emerald-950/60 dark:to-primary/20 text-primary font-black text-sm tracking-wide shadow-lg shadow-primary/10 transition-all hover:scale-105 hover:bg-primary hover:from-primary hover:to-primary hover:text-white hover:border-primary hover:shadow-xl hover:shadow-primary/25 active:scale-95 group">
                                 <Link href="/campaign-public">
-                                    <FolderKanban className="mr-2 h-4 w-4 opacity-60" />
+                                    <span className="mr-2.5 flex h-8 w-8 items-center justify-center rounded-xl bg-primary text-white shadow-sm transition-colors group-hover:bg-white group-hover:text-primary">
+                                        <FolderKanban className="h-4 w-4" />
+                                    </span>
                                     Campaigns
+                                    <ChevronRight className="ml-2 h-4 w-4 opacity-70 transition-transform group-hover:translate-x-1" />
                                 </Link>
                             </Button>
-                            <Button asChild variant="outline" size="lg" className="h-14 px-6 rounded-2xl border-primary/20 bg-white/70 dark:bg-slate-900/70 backdrop-blur-md font-black text-xs tracking-wider transition-all hover:bg-white hover:border-primary/40 hover:shadow-lg active:scale-95">
+                            <Button asChild variant="outline" size="lg" className="h-14 px-6 rounded-2xl border-2 border-amber-400/80 bg-gradient-to-r from-amber-50 via-white to-orange-50 dark:from-amber-950/60 dark:to-orange-950/40 text-amber-900 dark:text-amber-200 font-black text-sm tracking-wide shadow-lg shadow-amber-500/15 transition-all hover:scale-105 hover:bg-amber-500 hover:from-amber-500 hover:to-amber-500 hover:text-white hover:border-amber-500 hover:shadow-xl hover:shadow-amber-500/25 active:scale-95 group">
                                 <Link href="/leads-public">
-                                    <Lightbulb className="mr-2 h-4 w-4 opacity-60" />
+                                    <span className="mr-2.5 flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500 text-white shadow-sm transition-colors group-hover:bg-white group-hover:text-amber-600">
+                                        <Lightbulb className="h-4 w-4" />
+                                    </span>
                                     Appeals
+                                    <ChevronRight className="ml-2 h-4 w-4 opacity-70 transition-transform group-hover:translate-x-1" />
                                 </Link>
                             </Button>
                         </div>

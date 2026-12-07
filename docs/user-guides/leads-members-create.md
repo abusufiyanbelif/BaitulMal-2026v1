@@ -1,7 +1,7 @@
 # 📘 User Guide: /leads-members/create
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 6/12/2026, 5:14:13 am
+**Last Updated:** 7/12/2026, 10:46:58 pm
 **Internal Route:** `/leads-members/create`
 
 ---
@@ -23,7 +23,6 @@ Application Module
 
 ## ⌨️ Fields & Data Mapping
 The following fields are mapped within this interface:
-- Suggested Registry Backgrounds
 - Any
 - {type}
 - Input: e.g. 1202202601

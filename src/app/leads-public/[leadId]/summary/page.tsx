@@ -226,7 +226,7 @@ export default function PublicLeadSummaryPage() {
             zakatAllocated: 0, // Simplified for security fix
             zakatGiven: 0, 
             zakatPending: 0, 
-            zakatSurplus: 0, 
+            zakatSurplus: breakdown.zakatSurplus, 
             totalZakatBalance: amountsByCategory.Zakat || 0,
             totalBeneficiaries: stats.total,
             beneficiariesGiven: stats.given,

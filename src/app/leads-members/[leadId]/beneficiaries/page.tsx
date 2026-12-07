@@ -588,18 +588,18 @@ function LeadBeneficiaryListContent() {
                         <CommandList className="max-h-[300px] overflow-y-auto">
                             <CommandEmpty className="py-2 text-center text-xs text-muted-foreground font-normal">No Source Found.</CommandEmpty>
                             <CommandGroup className="p-1">
-                                <CommandItem onSelect={() => setSelectedReferrals([])} className="flex items-center px-2 py-1.5 rounded-md hover:bg-primary/5 cursor-pointer font-bold text-xs">
-                                    <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", selectedReferrals.length === 0 ? "bg-primary text-primary-foreground" : "opacity-50")}>
+                                <CommandItem value="all_referrals" onSelect={() => setSelectedReferrals([])} className="flex items-center px-2 py-2 min-h-[40px] sm:min-h-[34px] rounded-md hover:bg-primary/5 cursor-pointer font-bold text-xs touch-manipulation">
+                                    <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary pointer-events-none", selectedReferrals.length === 0 ? "bg-primary text-primary-foreground" : "opacity-50")}>
                                         {selectedReferrals.length === 0 && <Check className="h-3 w-3" />}
                                     </div>
-                                    <span>Show All Sources</span>
+                                    <span className="pointer-events-none">Show All Sources</span>
                                 </CommandItem>
                                 {uniqueReferrals.map((source) => (
-                                    <CommandItem key={source} onSelect={() => toggleReferral(source)} className="flex items-center px-2 py-1.5 rounded-md hover:bg-primary/5 cursor-pointer font-normal text-xs">
-                                        <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", selectedReferrals.includes(source) ? "bg-primary text-primary-foreground" : "opacity-50")}>
+                                    <CommandItem key={source} value={source} onSelect={() => toggleReferral(source)} className="flex items-center px-2 py-2 min-h-[40px] sm:min-h-[34px] rounded-md hover:bg-primary/5 cursor-pointer font-normal text-xs touch-manipulation">
+                                        <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary pointer-events-none", selectedReferrals.includes(source) ? "bg-primary text-primary-foreground" : "opacity-50")}>
                                             {selectedReferrals.includes(source) && <Check className="h-3 w-3" />}
                                         </div>
-                                        <span className="truncate">{source}</span>
+                                        <span className="truncate pointer-events-none">{source}</span>
                                     </CommandItem>
                                 ))}
                             </CommandGroup>

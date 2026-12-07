@@ -29,5 +29,10 @@ We use a centralized `errorEmitter` to catch and surface security denials.
 Every table or wide component must be wrapped in a `ScrollArea` with an explicit `min-width`.
 - **Standard**: Ensure that smartphone users can scroll horizontally to see financial totals or action buttons without the page layout breaking.
 
+## 6. Accessible Touch, Pointer & Shared UI Patterns
+- **Filter & Command Lists**: Use the shared `MultiSelectFilter` (`src/components/multi-select-filter.tsx`) backed by `data-[disabled=true]` rules in `src/components/ui/command.tsx` with `onSelect` handlers only so mouse click, mobile touch tap, and keyboard `Enter` behave identically without double-toggling.
+- **No Hover-Only Primary Actions**: Critical actions (such as custom background upload triggers on create/edit forms) must remain visible without requiring pointer hover so touch devices have full discoverability.
+- **Motion Accessibility & Print**: Logo flip animations (`animate-logo-flip`) respect `@media (prefers-reduced-motion: reduce)` and disable cleanly on print (`print:animate-none`).
+
 ---
 [**◄ Back to Index**](./README.md)

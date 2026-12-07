@@ -1,7 +1,7 @@
 # 📘 User Guide: /settings/beneficiary
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 6/12/2026, 5:14:13 am
+**Last Updated:** 7/12/2026, 10:46:58 pm
 **Internal Route:** `/settings/beneficiary`
 
 ---

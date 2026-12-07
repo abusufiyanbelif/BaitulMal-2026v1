@@ -93,3 +93,48 @@ export function getDefaultImage(purpose: string, subcategory?: string): string {
     // 3. Final fallback
     return '/defaults/images/zakat_charity.png';
 }
+
+export interface GalleryImageOption {
+    url: string;
+    label: string;
+}
+
+/**
+ * Returns all unique registry background options (all default images + existing uploaded
+ * campaign & lead backgrounds), placing the suggested default first.
+ */
+export function buildRegistryGalleryOptions(
+    suggestedUrl: string | null | undefined,
+    campaigns?: { imageUrl?: string; name?: string }[] | null,
+    leads?: { imageUrl?: string; name?: string }[] | null
+): GalleryImageOption[] {
+    const map = new Map<string, GalleryImageOption>();
+
+    if (suggestedUrl) {
+        const matchedDefault = defaultRegistryAssets.find(a => a.url === suggestedUrl);
+        map.set(suggestedUrl, {
+            url: suggestedUrl,
+            label: matchedDefault?.label || 'Suggested Background',
+        });
+    }
+
+    defaultRegistryAssets.forEach((asset) => {
+        if (!map.has(asset.url)) {
+            map.set(asset.url, { url: asset.url, label: asset.label });
+        }
+    });
+
+    (campaigns || []).forEach((c) => {
+        if (c.imageUrl && !c.imageUrl.startsWith('data:') && !map.has(c.imageUrl)) {
+            map.set(c.imageUrl, { url: c.imageUrl, label: c.name || 'Campaign Background' });
+        }
+    });
+
+    (leads || []).forEach((l) => {
+        if (l.imageUrl && !l.imageUrl.startsWith('data:') && !map.has(l.imageUrl)) {
+            map.set(l.imageUrl, { url: l.imageUrl, label: l.name || 'Appeal Background' });
+        }
+    });
+
+    return Array.from(map.values());
+}

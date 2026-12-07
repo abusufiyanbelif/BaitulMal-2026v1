@@ -329,13 +329,17 @@ export default function LeadSummaryPage() {
         const zakatAllocated = beneficiaries.filter(b => b.isEligibleForZakat && b.zakatAllocation).reduce((sum, b) => sum + (b.zakatAllocation || 0), 0);
         const zakatGiven = beneficiaries.filter(b => b.isEligibleForZakat && b.zakatAllocation && b.status === 'Given').reduce((sum, b) => sum + (b.zakatAllocation || 0), 0);
         const zakatPending = zakatAllocated - zakatGiven;
-        const totalZakatBalance = (amountsByCategory.Zakat || 0) - zakatAllocated;
+        const totalZakatReceived = amountsByCategory.Zakat || 0;
+        const totalZakatBalance = totalZakatReceived - zakatAllocated;
 
-        const zakatSurplus = Math.min(zakatForGoalAmount, Math.max(0, (amountsByCategory.Zakat || 0) - zakatAllocated));
-        
         const allowedTypes = lead.allowedDonationTypes && lead.allowedDonationTypes.length > 0
             ? lead.allowedDonationTypes
             : [...donationCategories];
+        const isZakatAllowedInGoal = allowedTypes.some(t => t.toLowerCase() === 'zakat');
+
+        const zakatSurplus = isZakatAllowedInGoal
+            ? Math.max(0, totalZakatReceived - zakatAllocated)
+            : 0;
 
         const rawTotalCollected = Object.entries(amountsByCategory)
             .filter(([category]) => allowedTypes.some(t => t.toLowerCase() === category.toLowerCase()))
@@ -347,11 +351,18 @@ export default function LeadSummaryPage() {
         const targetAmount = Math.max(lead.targetAmount || 0, calculatedRequirementTotal);
         const totalCollectedForGoal = rawTotalCollected;
         const fundingProgress = targetAmount > 0 ? (totalCollectedForGoal / targetAmount) * 100 : 0;
+        const goalShortfall = Math.max(0, targetAmount - totalCollectedForGoal);
+        const totalCombinedAidCost = calculatedRequirementTotal + zakatAllocated;
 
         return {
             totalCollectedForGoal,
             fundingProgress,
             targetAmount,
+            goalShortfall,
+            totalCombinedAidCost,
+            allowedTypes,
+            isZakatAllowedInGoal,
+            zakatForGoalAmount,
             amountsByCategory,
             paymentTypeStats,
             zakatAllocated, zakatGiven, zakatPending, zakatSurplus, totalZakatBalance,
@@ -767,16 +778,19 @@ export default function LeadSummaryPage() {
                                                         <Trash2 className="h-4 w-4" />
                                                     </Button>
 
-                                                    <div className="absolute bottom-2 left-2 right-2 text-center text-white/80 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity z-10 pointer-events-none drop-shadow-md">
+                                                    <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/25 text-white text-[11px] font-bold shadow-lg whitespace-nowrap pointer-events-none">
+                                                        <UploadCloud className="h-3.5 w-3.5" />
                                                         Click To Upload Custom Background
                                                     </div>
                                                 </> 
                                             ) : ( 
                                                 <div className="w-full h-full relative group">
                                                     <PurposePlaceholder purpose={editableLead.purpose} category={editableLead.category} className="rounded-lg" />
-                                                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                        <UploadCloud className="w-8 h-8 mb-2 text-primary" />
-                                                        <p className="text-sm font-bold text-primary">Click To Upload</p>
+                                                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/25 group-hover:bg-black/35 transition-colors">
+                                                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/95 text-primary shadow-md text-xs font-bold">
+                                                            <UploadCloud className="w-4 h-4" />
+                                                            Click To Upload Custom Image
+                                                        </div>
                                                     </div>
                                                 </div> 
                                             )}
@@ -1082,9 +1096,43 @@ export default function LeadSummaryPage() {
                                                 className="transition-transform hover:translate-x-1 cursor-pointer group duration-300"
                                                 onClick={() => router.push(`/leads-members/${leadId}/donations?status=Verified`)}
                                             >
-                                                <p className="text-[10px] font-bold text-muted-foreground tracking-tight capitalize group-hover:text-primary transition-colors opacity-60">Total Money Collected</p>
+                                                <p className="text-[10px] font-bold text-muted-foreground tracking-tight capitalize group-hover:text-primary transition-colors opacity-60">Total Money Collected (All Categories)</p>
                                                 <p className="text-2xl font-bold text-primary font-mono flex items-center justify-center md:justify-start gap-2">₹{(fundingData.grandTotal || 0).toLocaleString('en-IN')} <ChevronRight className="h-4 w-4 opacity-0 group-hover:opacity-100 transition-all"/></p>
                                             </div>
+                                        </div>
+                                    </div>
+                                    <div className="mt-6 pt-5 border-t border-primary/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-left">
+                                        <div className="rounded-lg border border-primary/10 bg-primary/[0.03] p-3">
+                                            <p className="text-[10px] font-bold text-muted-foreground tracking-tight">Target Goal Breakdown</p>
+                                            <p className="text-sm font-bold text-primary font-mono mt-1">₹{fundingData.totalCollectedForGoal.toLocaleString('en-IN')} / ₹{fundingData.targetAmount.toLocaleString('en-IN')}</p>
+                                            <p className="text-[10px] text-muted-foreground mt-0.5">
+                                                {fundingData.goalShortfall > 0
+                                                    ? `Shortfall: ₹${fundingData.goalShortfall.toLocaleString('en-IN')}`
+                                                    : 'Target Fully Funded'}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
+                                            <p className="text-[10px] font-bold text-emerald-800 tracking-tight">Separate Zakat Cash Disbursed</p>
+                                            <p className="text-sm font-bold text-emerald-900 font-mono mt-1">₹{fundingData.zakatAllocated.toLocaleString('en-IN')}</p>
+                                            <p className="text-[10px] text-emerald-800/80 mt-0.5">
+                                                From ₹{(fundingData.amountsByCategory.Zakat || 0).toLocaleString('en-IN')} Zakat ({fundingData.totalZakatBalance >= 0 ? `₹${fundingData.totalZakatBalance.toLocaleString('en-IN')} left` : `₹${Math.abs(fundingData.totalZakatBalance).toLocaleString('en-IN')} deficit`})
+                                            </p>
+                                        </div>
+                                        <div className="rounded-lg border border-primary/10 bg-white p-3">
+                                            <p className="text-[10px] font-bold text-muted-foreground tracking-tight">Total Combined Aid Value</p>
+                                            <p className="text-sm font-bold text-primary font-mono mt-1">₹{fundingData.totalCombinedAidCost.toLocaleString('en-IN')}</p>
+                                            <p className="text-[10px] text-muted-foreground mt-0.5">
+                                                Goal ₹{calculatedRequirementTotal.toLocaleString('en-IN')} + Cash ₹{fundingData.zakatAllocated.toLocaleString('en-IN')}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-3">
+                                            <p className="text-[10px] font-bold text-amber-800 tracking-tight">Excluded / Non-Goal Funds</p>
+                                            <p className="text-sm font-bold text-amber-900 font-mono mt-1">₹{Math.max(0, (fundingData.grandTotal || 0) - (fundingData.totalCollectedForGoal || 0)).toLocaleString('en-IN')}</p>
+                                            <p className="text-[10px] text-amber-800/80 mt-0.5">
+                                                {fundingData.isZakatAllowedInGoal
+                                                    ? 'Excluded categories / allocated Zakat'
+                                                    : 'Non-target pools (Zakat & excluded categories)'}
+                                            </p>
                                         </div>
                                     </div>
                                 </CardContent>
@@ -1258,6 +1306,12 @@ export default function LeadSummaryPage() {
                                             <div className="flex justify-between items-center text-sm font-bold text-primary px-2 transition-all hover:bg-primary/5 rounded">
                                                 <span className="text-muted-foreground tracking-tight font-normal capitalize text-[10px]">Money Left to Use</span>
                                                 <span className="font-bold text-primary font-mono">₹{fundingData.totalZakatBalance.toLocaleString('en-IN')}</span>
+                                            </div>
+                                            <div className="flex justify-between items-center text-xs font-bold text-primary/80 px-2 transition-all hover:bg-primary/5 rounded">
+                                                <span className="font-normal opacity-75">
+                                                    {fundingData.isZakatAllowedInGoal ? 'Zakat Surplus Applied To Goal' : 'Applied To Goal (Zakat Disabled In Settings)'}
+                                                </span>
+                                                <span className="font-mono">₹{fundingData.zakatSurplus.toLocaleString('en-IN')}</span>
                                             </div>
                                         </div>
                                     </CardContent>

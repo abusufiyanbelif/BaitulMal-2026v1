@@ -52,7 +52,7 @@ export function DocuExtractHeader() {
       <div className="container mx-auto flex justify-between items-center px-4 gap-4">
         <Link href={homeHref} className="flex items-center gap-4 group transition-all hover:scale-[1.01]">
           <div 
-            className="relative flex-shrink-0 flex items-center justify-center overflow-hidden bg-transparent border-0"
+            className="relative flex-shrink-0 flex items-center justify-center overflow-hidden bg-transparent border-0 transition-transform duration-500 ease-out group-hover:scale-105"
             style={{ 
                 width: brandingSettings?.logoWidth ? `${brandingSettings.logoWidth}px` : '64px',
                 height: brandingSettings?.logoHeight ? `${brandingSettings.logoHeight}px` : '64px',
@@ -62,16 +62,18 @@ export function DocuExtractHeader() {
                 <Skeleton className="h-full w-full rounded-lg" />
             ) : (
                 validLogoUrl ? (
-                  <Image
-                    src={validLogoUrl.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(validLogoUrl)}` : validLogoUrl}
-                    alt="Logo"
-                    fill
-                    sizes="512px"
-                    className="object-contain"
-                    priority
-                  />
+                  <div className="relative h-full w-full animate-logo-flip">
+                    <Image
+                      src={validLogoUrl.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(validLogoUrl)}` : validLogoUrl}
+                      alt="Logo"
+                      fill
+                      sizes="512px"
+                      className="object-contain"
+                      priority
+                    />
+                  </div>
                 ) : (
-                  <div className="h-full w-full bg-primary/10 rounded-lg flex items-center justify-center">
+                  <div className="h-full w-full bg-primary/10 rounded-lg flex items-center justify-center animate-logo-flip">
                     <ShieldCheck className="h-8 w-8 text-primary/40" />
                   </div>
                 )

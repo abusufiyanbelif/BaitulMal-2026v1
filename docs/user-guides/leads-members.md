@@ -1,7 +1,7 @@
 # 📘 User Guide: /leads-members
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 6/12/2026, 5:14:13 am
+**Last Updated:** 7/12/2026, 10:46:58 pm
 **Internal Route:** `/leads-members`
 
 ---
@@ -34,7 +34,6 @@ The following fields are mapped within this interface:
 - **New Appeal**: Interactive button to initiate new appeal operation.
 - **Search**: Interactive button to initiate search operation.
 - **Range**: Interactive button to initiate range operation.
-- **handleToggle**: Internal logic handler for Toggle workflow.
 - **handleDeleteConfirm**: Internal logic handler for DeleteConfirm workflow.
 - **handleStatusUpdate**: Internal logic handler for StatusUpdate workflow.
 

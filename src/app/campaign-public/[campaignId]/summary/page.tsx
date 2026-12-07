@@ -241,7 +241,7 @@ export default function PublicCampaignSummaryPage() {
         const isZakatAllowedInGoal = allowedTypes.some(t => t.toLowerCase() === 'zakat');
 
         const zakatSurplus = isZakatAllowedInGoal
-            ? Math.min(zakatForGoalAmount, Math.max(0, totalZakatReceived - zakatAllocated))
+            ? Math.max(0, totalZakatReceived - zakatAllocated)
             : 0;
 
         const rawTotalCollected = Object.entries(amountsByCategory)

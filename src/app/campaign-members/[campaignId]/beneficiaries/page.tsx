@@ -86,6 +86,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { MultiSelectFilter } from '@/components/multi-select-filter';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { BeneficiaryForm, type BeneficiaryFormData } from '@/components/beneficiary-form';
 import { BeneficiarySearchDialog } from '@/components/beneficiary-search-dialog';
@@ -103,74 +104,6 @@ import { BeneficiaryImportDialog } from '@/components/beneficiary-import-dialog'
 import { DateRange } from "react-day-picker";
 import { Calendar } from "@/components/ui/calendar";
 import { format, parseISO, startOfDay, endOfDay } from 'date-fns';
-
-function MultiSelectFilter({ title, options, selected, onChange }: { title: string, options: string[], selected: string[], onChange: (val: string[]) => void }) {
-    const handleToggle = (opt: string) => {
-        const next = selected.includes(opt) ? selected.filter(s => s !== opt) : [...selected, opt];
-        onChange(next);
-    };
-
-    return (
-        <Popover>
-            <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className="h-9 text-xs border-primary/10 text-primary rounded-[10px] bg-white font-bold transition-all hover:border-primary/30 min-w-[130px] justify-between shadow-sm">
-                    <div className="flex items-center gap-2 truncate">
-                        <Filter className={cn("h-3 w-3 shrink-0", selected.length > 0 ? "text-primary opacity-100" : "opacity-40")} />
-                        <span className="truncate">{selected.length === 0 ? `All ${title}s` : `${selected.length} ${title}${selected.length > 1 ? 's' : ''}`}</span>
-                    </div>
-                    <ChevronDown className="h-3 w-3 opacity-50 shrink-0" />
-                </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-[200px] p-0 rounded-[12px] shadow-dropdown border-primary/10 overflow-hidden" align="start">
-                <Command className="w-full">
-                    <CommandInput placeholder={`Search ${title}...`} className="h-9 text-xs font-normal px-3 outline-none w-full border-b" />
-                    <CommandList className="max-h-[300px] overflow-y-auto p-1 touch-auto">
-                        <CommandEmpty className="py-4 text-center text-xs text-muted-foreground font-normal">No results found.</CommandEmpty>
-                        <CommandGroup>
-                            <CommandItem 
-                                value={`all_${title}`}
-                                onSelect={() => onChange([])} 
-                                onPointerDown={(e) => { e.preventDefault(); onChange([]); }}
-                                onClick={(e) => { e.preventDefault(); onChange([]); }}
-                                className="flex items-center gap-2 px-2 py-2 rounded-md hover:bg-primary/5 cursor-pointer font-bold text-xs mb-1 select-none"
-                            >
-                                <div className={cn("flex h-4 w-4 items-center justify-center rounded border border-primary transition-colors pointer-events-none", selected.length === 0 ? "bg-primary text-white" : "bg-transparent")}>
-                                    {selected.length === 0 && <Check className="h-3 w-3 stroke-[3]" />}
-                                </div>
-                                <span className="flex-1 truncate pointer-events-none">All {title}s</span>
-                            </CommandItem>
-                            
-                            <div className="h-px bg-primary/5 my-1" />
-
-                            {options.map((opt) => (
-                                <CommandItem 
-                                    key={opt}
-                                    value={opt}
-                                    onSelect={() => handleToggle(opt)} 
-                                    onPointerDown={(e) => { e.preventDefault(); handleToggle(opt); }}
-                                    onClick={(e) => { e.preventDefault(); handleToggle(opt); }}
-                                    className="flex items-center gap-2 px-2 py-2 rounded-md hover:bg-primary/5 cursor-pointer font-medium text-xs select-none"
-                                >
-                                    <div className={cn("flex h-4 w-4 items-center justify-center rounded border border-primary transition-colors pointer-events-none", selected.includes(opt) ? "bg-primary text-white" : "bg-transparent")}>
-                                        {selected.includes(opt) && <Check className="h-3 w-3 stroke-[3]" />}
-                                    </div>
-                                    <span className="flex-1 truncate pointer-events-none">{opt}</span>
-                                </CommandItem>
-                            ))}
-                        </CommandGroup>
-                    </CommandList>
-                    {selected.length > 0 && (
-                        <div className="p-1 border-t bg-primary/[0.02]">
-                            <Button variant="ghost" size="sm" onClick={() => onChange([])} className="w-full h-8 text-[10px] font-bold text-primary hover:bg-primary/10 rounded-md">
-                                Clear All Selections
-                            </Button>
-                        </div>
-                    )}
-                </Command>
-            </PopoverContent>
-        </Popover>
-    );
-}
 
 const gridClass = "grid grid-cols-[40px_40px_50px_200px_120px_140px_140px_100px_120px_120px_150px_60px] items-center gap-4 px-4 py-3 min-w-[1300px]";
 
@@ -665,18 +598,18 @@ function BeneficiaryListContent() {
                         <CommandList className="max-h-[300px] overflow-y-auto">
                             <CommandEmpty className="py-2 text-center text-xs text-muted-foreground font-normal">No Source Found.</CommandEmpty>
                             <CommandGroup className="p-1">
-                                <CommandItem onSelect={() => setSelectedReferrals([])} className="flex items-center px-2 py-1.5 rounded-md hover:bg-primary/5 cursor-pointer font-bold text-xs">
-                                    <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", selectedReferrals.length === 0 ? "bg-primary text-primary-foreground" : "opacity-50")}>
+                                <CommandItem value="all_referrals" onSelect={() => setSelectedReferrals([])} className="flex items-center px-2 py-2 min-h-[40px] sm:min-h-[34px] rounded-md hover:bg-primary/5 cursor-pointer font-bold text-xs touch-manipulation">
+                                    <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary pointer-events-none", selectedReferrals.length === 0 ? "bg-primary text-primary-foreground" : "opacity-50")}>
                                         {selectedReferrals.length === 0 && <Check className="h-3 w-3" />}
                                     </div>
-                                    <span>Show All Sources</span>
+                                    <span className="pointer-events-none">Show All Sources</span>
                                 </CommandItem>
                                 {uniqueReferrals.map((source) => (
-                                    <CommandItem key={source} onSelect={() => toggleReferral(source)} className="flex items-center px-2 py-1.5 rounded-md hover:bg-primary/5 cursor-pointer font-normal text-xs">
-                                        <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", selectedReferrals.includes(source) ? "bg-primary text-primary-foreground" : "opacity-50")}>
+                                    <CommandItem key={source} value={source} onSelect={() => toggleReferral(source)} className="flex items-center px-2 py-2 min-h-[40px] sm:min-h-[34px] rounded-md hover:bg-primary/5 cursor-pointer font-normal text-xs touch-manipulation">
+                                        <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary pointer-events-none", selectedReferrals.includes(source) ? "bg-primary text-primary-foreground" : "opacity-50")}>
                                             {selectedReferrals.includes(source) && <Check className="h-3 w-3" />}
                                         </div>
-                                        <span className="truncate">{source}</span>
+                                        <span className="truncate pointer-events-none">{source}</span>
                                     </CommandItem>
                                 ))}
                             </CommandGroup>

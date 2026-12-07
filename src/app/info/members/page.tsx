@@ -115,14 +115,16 @@ export default function AboutOrganizationPage() {
             <section className="text-center space-y-4 animate-fade-in-up">
                 <div className="flex justify-center mb-4">
                     {validLogoUrl && (
-                        <div className="relative w-24 h-24">
-                            <Image 
-                                src={validLogoUrl.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(validLogoUrl)}` : validLogoUrl} 
-                                alt="Logo" 
-                                fill 
-                                sizes="96px"
-                                className="object-contain" 
-                            />
+                        <div className="relative w-24 h-24 transition-transform duration-500 ease-out hover:scale-105">
+                            <div className="relative w-full h-full animate-logo-flip">
+                                <Image 
+                                    src={validLogoUrl.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(validLogoUrl)}` : validLogoUrl} 
+                                    alt="Logo" 
+                                    fill 
+                                    sizes="96px"
+                                    className="object-contain" 
+                                />
+                            </div>
                         </div>
                     )}
                 </div>

@@ -1,7 +1,7 @@
 # 📘 User Guide: /campaign-members
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 6/12/2026, 5:14:13 am
+**Last Updated:** 7/12/2026, 10:46:58 pm
 **Internal Route:** `/campaign-members`
 
 ---
@@ -33,7 +33,6 @@ The following fields are mapped within this interface:
 - **New Campaign**: Interactive button to initiate new campaign operation.
 - **Search**: Interactive button to initiate search operation.
 - **Date Range**: Interactive button to initiate date range operation.
-- **handleToggle**: Internal logic handler for Toggle workflow.
 - **handleDeleteConfirm**: Internal logic handler for DeleteConfirm workflow.
 - **handleStatusUpdate**: Internal logic handler for StatusUpdate workflow.
 

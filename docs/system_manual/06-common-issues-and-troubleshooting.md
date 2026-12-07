@@ -54,16 +54,22 @@ This error appears in the browser console when Firestore or Storage security rul
 ## Custom Domain Shows `404 Site Not Found` (`x-fh-requested-host`)
 
 -   **Symptom**: The default App Hosting URL (`https://studio--docuextract-q8vaa.us-central1.hosted.app`) returns `200 OK`, while `https://baitulmalsamajiksanstha-solapur.org` returns `404 Site Not Found` with header `vary: x-fh-requested-host`.
--   **Cause**: Even with `A 35.219.200.2` and `fah-claim` TXT records in DNS and a minted SSL certificate, Firebase's edge falls back to classic Firebase Hosting when the domain isn't actively routed to the App Hosting backend (`studio`) or conflicts with an un-deployed classic Hosting site (`docuextract-q8vaa.web.app`).
+-   **Cause**: Traffic is hitting Classic Firebase Hosting (`199.36.158.100`, where `docuextract-q8vaa.web.app` is unused/returns `403`) or Firebase's unmapped Hosting edge (`vary: x-fh-requested-host`), rather than routing to the live App Hosting backend (`studio`, `studio--docuextract-q8vaa.us-central1.hosted.app`). Notice a DNS `A` record pointing to `199.36.158.100` (classic Hosting) instead of App Hosting's assigned IP (`35.219.200.2` + `fah-claim=...` TXT) bypasses App Hosting completely.
 -   **Solution**:
     1. Open **Firebase Console -> Build -> Hosting** and remove the custom domain from classic Hosting if listed there.
-    2. Open **Firebase Console -> Build -> App Hosting -> Backend `studio` -> Settings -> Domains** and verify both the apex domain (`baitulmalsamajiksanstha-solapur.org`) and `www.baitulmalsamajiksanstha-solapur.org` show **Connected / Active** with matching DNS `A` / `CNAME` / `TXT` records.
+    2. Open **Firebase Console -> Build -> App Hosting -> Backend `studio` -> Settings -> Domains** and add/re-verify both `baitulmalsamajiksanstha-solapur.org` and `www.baitulmalsamajiksanstha-solapur.org` until status shows **Connected / Active**.
+    3. In Google Cloud DNS (`ns-cloud-d1..d4.googledomains.com`), update the `A` record away from `199.36.158.100` back to the exact `A` IP shown inside **App Hosting -> `studio` -> Domains** (alongside the `fah-claim` TXT record) and add the `www` record.
 
 ## General Debugging Steps
 
 1.  **Check Server Logs**: The terminal where you ran `npm run dev` contains valuable server-side logs and error messages.
 2.  **Check Browser Console**: The browser's developer console is essential for debugging client-side errors, including permission issues and component lifecycle problems.
 3.  **Use the Diagnostics Page**: The `/diagnostics` page is your first stop for checking if core services (Firebase, Genkit) are configured and reachable.
+
+## Filter Popovers or `<CommandItem>` Options Only Work With Keyboard `Enter` (Not Mouse Click or Mobile Tap)
+
+-   **Cause**: `cmdk@1.0.0` sets `data-disabled="false"` on enabled `<CommandItem>` elements. Tailwind's `data-[disabled]:pointer-events-none` selector checks attribute presence rather than value, disabling pointer events across all `<CommandItem>` instances; attaching redundant `onPointerDown` + `onClick` + `onSelect` handlers can also double-toggle filters on a single tap.
+-   **Solution**: Ensure `src/components/ui/command.tsx` uses `data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50` and use the shared `MultiSelectFilter` (`src/components/multi-select-filter.tsx`) with `onSelect` only.
 
 ---
 

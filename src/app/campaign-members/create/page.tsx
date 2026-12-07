@@ -22,7 +22,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import type { Campaign, DonationCategory } from '@/lib/types';
+import type { Campaign, DonationCategory, Lead } from '@/lib/types';
 import { donationCategories, priorityLevels } from '@/lib/modules';
 import { generateNextUseCaseIdClient, checkCaseIdConflictClient } from '@/lib/use-case-id';
 import { getStorageFolderPath, buildInitiativeBackgroundNames, buildScopedDocumentNames } from '@/lib/storage-path';
@@ -31,8 +31,8 @@ import { Label } from '@/components/ui/label';
 import { FileUploader } from '@/components/file-uploader';
 import { BrandedLoader } from '@/components/branded-loader';
 import { notifyCampaignAction } from '@/app/messages/actions';
-import { getDefaultImage, defaultRegistryAssets } from '@/lib/default-images';
-import { cn } from '@/lib/utils';
+import { getDefaultImage, buildRegistryGalleryOptions } from '@/lib/default-images';
+import { cn, getImageSrc } from '@/lib/utils';
 import { Check, Sparkles } from 'lucide-react';
 
 const campaignSchema = z.object({
@@ -82,7 +82,12 @@ export default function CreateCampaignPage() {
     if (!firestore) return null;
     return collection(firestore, 'campaigns');
   }, [firestore]);
+  const leadsCollectionRef = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return collection(firestore, 'leads');
+  }, [firestore]);
   const { data: campaigns, isLoading: areCampaignsLoading } = useCollection<Campaign>(campaignsCollectionRef);
+  const { data: allLeads } = useCollection<Lead>(leadsCollectionRef);
 
   const canCreate = userProfile?.role === 'Admin' || !!userProfile?.permissions?.campaigns?.create;
 
@@ -118,12 +123,21 @@ export default function CreateCampaignPage() {
   }, [firestore, startDate, isCaseIdManuallyEdited, form]);
 
   const [selectedDefaultImageUrl, setSelectedDefaultImageUrl] = useState<string | null>(null);
+  const [hasManualBackgroundPick, setHasManualBackgroundPick] = useState(false);
 
   const category = form.watch('category');
-  useMemo(() => {
-    const suggested = getDefaultImage(category);
-    setSelectedDefaultImageUrl(suggested);
-  }, [category]);
+  const suggestedCategoryImageUrl = useMemo(() => getDefaultImage(category), [category]);
+
+  useEffect(() => {
+    if (!hasManualBackgroundPick) {
+      setSelectedDefaultImageUrl(suggestedCategoryImageUrl);
+    }
+  }, [suggestedCategoryImageUrl, hasManualBackgroundPick]);
+
+  const galleryOptions = useMemo(
+    () => buildRegistryGalleryOptions(suggestedCategoryImageUrl, campaigns, allLeads),
+    [suggestedCategoryImageUrl, campaigns, allLeads]
+  );
 
   const handleImageFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -380,14 +394,24 @@ export default function CreateCampaignPage() {
                 )}/>
                 <FormField control={form.control} name="imageFile" render={({ field }) => (
                   <FormItem>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <FormLabel className="font-bold text-primary">Campaign Header Background</FormLabel>
+                        <label
+                            htmlFor="imageFile"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary/20 bg-primary/5 hover:bg-primary/10 text-primary text-xs font-bold cursor-pointer transition-colors touch-manipulation"
+                        >
+                            <UploadCloud className="h-3.5 w-3.5" />
+                            Upload Custom Image
+                        </label>
+                    </div>
                     <label htmlFor="imageFile" className="relative flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-primary/20 rounded-xl cursor-pointer bg-card hover:bg-secondary transition-all overflow-hidden group">
                         <input type="file" id="imageFile" className="hidden" accept="image/png, image/jpeg, image/webp" onChange={handleImageFileChange} />
                         {imagePreview || selectedDefaultImageUrl ? (
                             <>
-                                <Image src={imagePreview || selectedDefaultImageUrl!} alt="Preview" fill sizes="100vw" className="object-cover rounded-xl transition-transform duration-700 group-hover:scale-105" />
-                                <div className="absolute inset-0 bg-black/20 group-hover:bg-black/10 transition-colors" />
+                                <Image src={imagePreview || getImageSrc(selectedDefaultImageUrl!)} alt="Preview" fill sizes="100vw" className="object-cover rounded-xl transition-transform duration-700 group-hover:scale-105" />
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-transparent group-hover:from-black/65 transition-colors" />
                                 {imagePreview ? (
-                                    <Button type="button" variant="destructive" size="icon" className="absolute top-2 right-2 h-7 w-7 shadow-lg z-10" onClick={handleRemoveImage}>
+                                    <Button type="button" variant="destructive" size="icon" className="absolute top-2 right-2 h-7 w-7 shadow-lg z-10" onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleRemoveImage(); }}>
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
                                 ) : (
@@ -395,7 +419,8 @@ export default function CreateCampaignPage() {
                                         <Sparkles className="h-3 w-3" /> Registry Suggestion
                                     </div>
                                 )}
-                                <div className="absolute bottom-2 left-2 right-2 text-center text-white/80 text-[10px] font-bold opacity-0 group-hover:opacity-100 transition-opacity">
+                                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/25 text-white text-[11px] font-bold shadow-lg whitespace-nowrap pointer-events-none">
+                                    <UploadCloud className="h-3.5 w-3.5" />
                                     Click To Upload Custom Background
                                 </div>
                             </>
@@ -412,31 +437,33 @@ export default function CreateCampaignPage() {
 
                     {/* Suggested Assets Selector */}
                     <div className="pt-4 space-y-2">
-                        <Label className="text-[10px] font-black uppercase tracking-widest text-primary/40">Suggested Registry Backgrounds</Label>
-                        <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
-                            {defaultRegistryAssets
-                                .filter(a => a.purpose === category || (category === 'Ration' && a.purpose === 'Relief'))
-                                .map(asset => (
-                                    <button
-                                        key={asset.id}
-                                        type="button"
-                                        onClick={() => {
-                                            handleRemoveImage();
-                                            setSelectedDefaultImageUrl(asset.url);
-                                        }}
-                                        className={cn(
-                                            "relative flex-shrink-0 w-24 h-16 rounded-lg overflow-hidden border-2 transition-all",
-                                            selectedDefaultImageUrl === asset.url ? "border-primary ring-2 ring-primary/20 scale-95" : "border-transparent opacity-60 hover:opacity-100"
-                                        )}
-                                    >
-                                        <Image src={asset.url} alt={asset.label} fill sizes="96px" className="object-cover" />
-                                        {selectedDefaultImageUrl === asset.url && (
-                                            <div className="absolute inset-0 bg-primary/20 flex items-center justify-center">
-                                                <Check className="h-6 w-6 text-white" />
-                                            </div>
-                                        )}
-                                    </button>
-                                ))}
+                        <div className="flex items-center justify-between gap-2">
+                            <Label className="text-[10px] font-black uppercase tracking-widest text-primary/40">Suggested Registry & Gallery Backgrounds ({galleryOptions.length})</Label>
+                        </div>
+                        <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto pr-1">
+                            {galleryOptions.map(asset => (
+                                <button
+                                    key={asset.url}
+                                    type="button"
+                                    title={asset.label}
+                                    onClick={() => {
+                                        handleRemoveImage();
+                                        setHasManualBackgroundPick(true);
+                                        setSelectedDefaultImageUrl(asset.url);
+                                    }}
+                                    className={cn(
+                                        "relative w-full aspect-[3/2] rounded-lg overflow-hidden border-2 transition-all bg-secondary/40",
+                                        selectedDefaultImageUrl === asset.url ? "border-primary ring-2 ring-primary/20 scale-95" : "border-transparent opacity-70 hover:opacity-100"
+                                    )}
+                                >
+                                    <Image src={getImageSrc(asset.url)} alt={asset.label} fill sizes="120px" className="object-cover" />
+                                    {selectedDefaultImageUrl === asset.url && (
+                                        <div className="absolute inset-0 bg-primary/20 flex items-center justify-center">
+                                            <Check className="h-6 w-6 text-white" />
+                                        </div>
+                                    )}
+                                </button>
+                            ))}
                         </div>
                     </div>
                     <FormMessage />

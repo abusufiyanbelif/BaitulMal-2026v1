@@ -75,14 +75,16 @@ export function BrandedLoader({ message = "Updating Your Organization Records...
         <div className="relative w-36 h-32 flex items-center justify-center">
           {validLogoUrl ? (
             <div className="relative w-full h-full animate-zoom-in-out">
-              <Image
-                src={validLogoUrl.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(validLogoUrl)}` : validLogoUrl}
-                alt="Logo"
-                fill
-                sizes="144px"
-                className="object-contain drop-shadow-2xl"
-                priority
-              />
+              <div className="relative w-full h-full animate-logo-flip">
+                <Image
+                  src={validLogoUrl.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(validLogoUrl)}` : validLogoUrl}
+                  alt="Logo"
+                  fill
+                  sizes="144px"
+                  className="object-contain drop-shadow-2xl"
+                  priority
+                />
+              </div>
             </div>
           ) : (
             <div className="h-16 w-16 rounded-full border-4 border-primary/10 border-t-primary animate-spin" />
