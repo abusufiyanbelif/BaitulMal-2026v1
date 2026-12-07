@@ -47,12 +47,14 @@ export function useDoc<T = any>(
       return;
     }
 
+    let isMounted = true;
+    let resolved = false;
     setIsLoading(true);
     setError(null);
     const currentPath = memoizedDocRef.path;
 
     const timeoutId = setTimeout(() => {
-      if (isLoading) {
+      if (isMounted && !resolved) {
         console.warn(`[useDoc] Timeout reaching ${currentPath}. Stopping loading state.`);
         setIsLoading(false);
       }
@@ -61,6 +63,8 @@ export function useDoc<T = any>(
     const unsubscribe = onSnapshot(
       memoizedDocRef,
       (snapshot: DocumentSnapshot<DocumentData>) => {
+        if (!isMounted) return;
+        resolved = true;
         clearTimeout(timeoutId);
         if (snapshot.exists()) {
           setData({ ...(snapshot.data() as T), id: snapshot.id });
@@ -72,6 +76,8 @@ export function useDoc<T = any>(
         setIsLoading(false);
       },
       (err: FirestoreError) => {
+        if (!isMounted) return;
+        resolved = true;
         clearTimeout(timeoutId);
         if (err.code === 'permission-denied') {
           const contextualError = new FirestorePermissionError({
@@ -92,8 +98,13 @@ export function useDoc<T = any>(
     );
 
     return () => {
+      isMounted = false;
       clearTimeout(timeoutId);
-      unsubscribe();
+      try {
+        unsubscribe();
+      } catch (e) {
+        console.warn('[useDoc] Unsubscribe cleanup skipped:', e);
+      }
     };
   }, [memoizedDocRef, nonce]);
 

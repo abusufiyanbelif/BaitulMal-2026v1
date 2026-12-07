@@ -54,11 +54,13 @@ export function useCollection<T = any>(
       return;
     }
 
+    let isMounted = true;
+    let resolved = false;
     setIsLoading(true);
     setError(null);
 
     const timeoutId = setTimeout(() => {
-      if (isLoading) {
+      if (isMounted && !resolved) {
         console.warn(`[useCollection] Timeout reaching ${memoizedTargetRefOrQuery.type}. Stopping loading state.`);
         setIsLoading(false);
       }
@@ -67,6 +69,8 @@ export function useCollection<T = any>(
     const unsubscribe = onSnapshot(
       memoizedTargetRefOrQuery,
       (snapshot: QuerySnapshot<DocumentData>) => {
+        if (!isMounted) return;
+        resolved = true;
         clearTimeout(timeoutId);
         const results: WithId<T>[] = [];
         snapshot.forEach(doc => {
@@ -77,12 +81,14 @@ export function useCollection<T = any>(
         setIsLoading(false);
       },
       (err: FirestoreError) => {
+        if (!isMounted) return;
+        resolved = true;
         clearTimeout(timeoutId);
         if (err.code === 'permission-denied') {
           const path: string =
             memoizedTargetRefOrQuery.type === 'collection'
               ? (memoizedTargetRefOrQuery as CollectionReference).path
-              : (memoizedTargetRefOrQuery as unknown as InternalQuery)._query.path.canonicalString();
+              : ((memoizedTargetRefOrQuery as unknown as InternalQuery)?._query?.path?.canonicalString?.() || 'query');
 
           const contextualError = new FirestorePermissionError({
             operation: 'list',
@@ -101,8 +107,13 @@ export function useCollection<T = any>(
     );
 
     return () => {
+      isMounted = false;
       clearTimeout(timeoutId);
-      unsubscribe();
+      try {
+        unsubscribe();
+      } catch (e) {
+        console.warn('[useCollection] Unsubscribe cleanup skipped:', e);
+      }
     };
   }, [memoizedTargetRefOrQuery, nonce]);
 

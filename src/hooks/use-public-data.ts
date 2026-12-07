@@ -35,17 +35,17 @@ export function usePublicData() {
   }, [firestore]);
   
   const beneficiariesCollectionRef = useMemoFirebase(() => {
-    if (!firestore || !user || !isStaff) return null;
+    if (!firestore || !user?.uid || !isStaff) return null;
     return collection(firestore, 'beneficiaries');
-  }, [firestore, user, isStaff]);
+  }, [firestore, user?.uid, isStaff]);
 
   const donationsCollectionRef = useMemoFirebase(() => {
     if (!firestore) return null;
-    if (user && isStaff) {
+    if (user?.uid && isStaff) {
       return collection(firestore, 'donations');
     }
     return query(collection(firestore, 'donations'), where('status', '==', 'Verified'));
-  }, [firestore, user, isStaff]);
+  }, [firestore, user?.uid, isStaff]);
 
   const { data: rawCampaigns, isLoading: areCampaignsLoading } = useCollection<Campaign>(campaignsCollectionRef);
   const { data: rawLeads, isLoading: areLeadsLoading } = useCollection<Lead>(leadsCollectionRef);

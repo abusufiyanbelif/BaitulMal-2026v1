@@ -77,6 +77,11 @@ This error appears in the browser console when Firestore or Storage security rul
 -   **Cause 2 (Stale Service Worker `public/sw.js`)**: An older Workbox `/sw.js` with `CacheFirst` rules on `/_next/static/**/*.js` can serve cached JS/CSS chunks even after server updates.
 -   **Solution**: Use a unified `overflow-x-auto overflow-y-auto max-h-[68vh]` (or `70vh`) scroll container with CSS Grid `sticky top-0 z-20` headers (or `<Table containerClassName="overflow-visible">`) and high-contrast `bg-[hsl(var(--table-header-bg))] dark:bg-slate-900 text-[hsl(var(--table-header-fg))] dark:text-slate-100` tokens. Keep `public/sw.js` as a self-unregistering kill-switch (while preserving `public/firebase-messaging-sw.js`) and unregister `/sw.js` in `src/app/providers.tsx`.
 
+## Firestore Internal Assertion Failure (`ID: ca9` `{"ve":-1}` / `ID: b815`)
+
+-   **Cause**: `persistentMultipleTabManager()` IndexedDB cache in `@firebase/firestore` (`12.12.0`) combined with Next.js HMR re-initialization, React 18 `StrictMode` mount/unmount cycles, or full `user`-object dependency churn in `onIdTokenChanged` / `useMemoFirebase` can corrupt `WatchChangeAggregator` target state counters (`ve: -1`).
+-   **Solution**: Initialize Firestore once on `globalThis.__firebaseFirestoreInstance` with `memoryLocalCache()` (`src/firebase/init.ts`), avoid toggling `isUserLoading` on same-UID background token refreshes (`src/firebase/provider.tsx`), key listener hooks on `user?.uid` (`src/hooks/use-public-data.ts`, `src/components/pwa-badge-handler.tsx`, `src/components/session-provider.tsx`), and guard `useCollection` / `useDoc` unsubscribe & timeout handlers safely.
+
 ---
 
 [**◄ Back to Index**](../README.md)

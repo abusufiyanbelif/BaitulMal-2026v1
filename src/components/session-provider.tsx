@@ -49,7 +49,7 @@ export function SessionProvider({ authUser, children, isAuthenticating }: { auth
       setTokenRole('Error');
     });
     return () => clearTimeout(timeout);
-  }, [authUser]);
+  }, [authUser?.uid]);
 
   // 2. Resolve Profile Document Reference
   // We wait for tokenRole to ensure the auth state is fully established before fetching from Firestore.

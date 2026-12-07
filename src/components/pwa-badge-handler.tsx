@@ -27,15 +27,15 @@ export function PWABadgeHandler() {
     
     // 1. Unverified Beneficiaries
     const allBenQuery = useMemoFirebase(() => 
-        (firestore && user && isStaff) ? collection(firestore, 'beneficiaries') : null, 
-    [firestore, user, isStaff]);
+        (firestore && user?.uid && isStaff) ? collection(firestore, 'beneficiaries') : null, 
+    [firestore, user?.uid, isStaff]);
     const { data: allBeneficiaries } = useCollection<Beneficiary>(allBenQuery);
     const unverifiedBen = useMemo(() => allBeneficiaries?.filter(b => b.status !== 'Verified') || [], [allBeneficiaries]);
 
     // 2. Donations
     const allDonQuery = useMemoFirebase(() => 
-        (firestore && user && isStaff) ? collection(firestore, 'donations') : null, 
-    [firestore, user, isStaff]);
+        (firestore && user?.uid && isStaff) ? collection(firestore, 'donations') : null, 
+    [firestore, user?.uid, isStaff]);
     const { data: allDonations } = useCollection<Donation>(allDonQuery);
 
     const pendingDon = useMemo(() => allDonations?.filter(d => d.status === 'Pending') || [], [allDonations]);
@@ -48,14 +48,14 @@ export function PWABadgeHandler() {
 
     // 4. Unverified Initiatives
     const allLeadsQuery = useMemoFirebase(() => 
-        (firestore && user && isStaff) ? collection(firestore, 'leads') : null, 
-    [firestore, user, isStaff]);
+        (firestore && user?.uid && isStaff) ? collection(firestore, 'leads') : null, 
+    [firestore, user?.uid, isStaff]);
     const { data: allLeads } = useCollection<Lead>(allLeadsQuery);
     const unverifiedLeads = useMemo(() => allLeads?.filter(l => l.authenticityStatus !== 'Verified') || [], [allLeads]);
 
     const allCampsQuery = useMemoFirebase(() => 
-        (firestore && user && isStaff) ? collection(firestore, 'campaigns') : null, 
-    [firestore, user, isStaff]);
+        (firestore && user?.uid && isStaff) ? collection(firestore, 'campaigns') : null, 
+    [firestore, user?.uid, isStaff]);
     const { data: allCamps } = useCollection<Campaign>(allCampsQuery);
     const unverifiedCamps = useMemo(() => allCamps?.filter(c => c.authenticityStatus !== 'Verified') || [], [allCamps]);
 

@@ -26,6 +26,11 @@ Summary of Modifications (2-Day Delta + Latest Audit Fixes):
    - Wired `renameStorageFolderAction` (`src/app/settings/data-health/actions.ts`) into `approveVerificationAction` (`src/app/verifications/actions.ts`) so approving a pending `campaigns` or `leads` modification that changes `caseId` automatically renames Cloud Storage folders/files alongside Firestore donation metadata and goal recalculations.
    - Updated `docs/system_manual/` (`06-common-issues-and-troubleshooting.md`, `09-page-mapping-and-logic.md`, `13-technical-standards-and-patterns.md`) and regenerated `src/lib/registry-index.json`, `docs/user-guides/*.md`, and `docs/architecture/collection-map.md`.
 
+6. Firestore Assertion Stability (`ca9` / `b815`) & Header Profile Dropdown Cleanup:
+   - Switched client Firestore persistence in `src/firebase/init.ts` to `memoryLocalCache()` backed by a `globalThis.__firebaseFirestoreInstance` singleton to prevent HMR re-initialization and multi-tab IndexedDB `WatchChangeAggregator` target-state assertion failures (`ID: ca9` `{"ve":-1}` / `ID: b815`).
+   - Stabilized listener lifetimes across `src/firebase/provider.tsx` (skip loading toggles on same-UID token refreshes), `src/hooks/use-public-data.ts`, `src/components/pwa-badge-handler.tsx`, and `src/components/session-provider.tsx` (`user?.uid` / `authUser?.uid` deps), and hardened `useCollection` / `useDoc` (`isMounted`, `resolved`, `try/catch` unsubscribe cleanup).
+   - Removed **All Website Pages** (`/registry-index`) from the header profile dropdown (`src/components/docu-extract-header.tsx`) while keeping **System Settings**.
+
 Verification Steps:
 1. TypeScript Validation: Ran `npx tsc --noEmit` across the full workspace after final edits — exit code `0`.
 2. Documentation Generation: Ran `node scripts/generate-index.js`, `node scripts/generate-user-guides.js`, and `node scripts/generate-architecture.js` cleanly.

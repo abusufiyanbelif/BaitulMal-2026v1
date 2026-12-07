@@ -82,8 +82,13 @@ export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
     const unsubscribe = onIdTokenChanged(
       auth,
       async (firebaseUser) => {
-        // Immediately set loading to true to prevent race conditions during session sync
-        setUserAuthState(prev => ({ ...prev, isUserLoading: true }));
+        // Only enter loading transition when the authenticated UID changes;
+        // background token refreshes for the same user shouldn't tear down active listeners.
+        setUserAuthState(prev =>
+          prev.user?.uid === firebaseUser?.uid && !prev.isUserLoading
+            ? prev
+            : { ...prev, isUserLoading: true }
+        );
         
         if (firebaseUser) {
           // Sync token to server session cookie (non-blocking for UI)

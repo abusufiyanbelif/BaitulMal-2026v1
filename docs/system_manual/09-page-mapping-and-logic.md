@@ -45,6 +45,7 @@ This document details how UI components interact with the database and the logic
   - Approving `campaigns` or `leads` changes syncs linked donation metadata, renames Cloud Storage folders (`renameStorageFolderAction`) when `caseId` changed, and reconciles `collectedAmount` / `zakatAllocatedAmount`; approving `donations` triggers `bulkRecalculateInitiativeTotalsAction`.
 
 ## 5. Site Map & Doc Mode (`/registry-index`)
+- **Navigation Access**: Accessible via Admin Dashboard / Footer; the top-right header profile dropdown (`src/components/docu-extract-header.tsx`) keeps **Admin Dashboard**, **My Profile**, **System Settings**, and **Logout** without the **All Website Pages** entry.
 - **Collapsible Hierarchy**: The main **Site Map** heading banner, top-level sections (**System Info & Data Maps**, **All Website Pages**, **Operational User Guides**), and individual module sub-content cards expand and collapse individually or via global **Expand All / Collapse All** controls.
 - **Doc Mode Reader (`src/components/markdown-doc-viewer.tsx`, `src/app/registry-index/actions.ts`)**: Clicking any **Operational User Guide**, **System Info & Data Maps** spec, or module **Read Guide** button reads the corresponding Markdown file from `docs/` via `readRegistryDocAction` (traced into standalone builds via `outputFileTracingIncludes` in `next.config.js`) and displays it in a formatted **Doc Mode / Raw Markdown** reader with Copy, Prev/Next Doc navigation, and direct route links.
 
