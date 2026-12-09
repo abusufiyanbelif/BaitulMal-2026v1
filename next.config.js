@@ -36,6 +36,7 @@ const nextConfig = {
     serverComponentsExternalPackages: ['genkit', '@genkit-ai/google-genai', '@genkit-ai/core', '@genkit-ai/ai', '@genkit-ai/flow'],
     outputFileTracingIncludes: {
       '/registry-index': ['./docs/**/*'],
+      '/*': ['./docs/**/*'],
     },
     serverActions: {
       allowedOrigins: [

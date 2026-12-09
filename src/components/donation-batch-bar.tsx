@@ -101,7 +101,7 @@ export function DonationBatchBar({
                 {onUnmapDonors && (
                   <>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={onUnmapDonors} className="font-bold text-xs p-3 rounded-xl text-destructive">
+                    <DropdownMenuItem onClick={onUnmapDonors} className="font-bold text-xs p-3 rounded-xl text-destructive hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive">
                       <XCircle className="mr-2 h-3.5 w-3.5" /> Unmap from Donor
                     </DropdownMenuItem>
                   </>
@@ -154,7 +154,7 @@ export function DonationBatchBar({
                       <Unlink className="mr-2 h-3.5 w-3.5" /> {deallocateThisCauseLabel}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={onDeallocateAllCauses} className="font-bold text-xs p-3 rounded-xl text-destructive">
+                    <DropdownMenuItem onClick={onDeallocateAllCauses} className="font-bold text-xs p-3 rounded-xl text-destructive hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive">
                       <XCircle className="mr-2 h-3.5 w-3.5" /> Unlink All Causes (General Pool)
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -196,7 +196,7 @@ export function DonationBatchBar({
               {includeCanceledStatus && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => onStatusChange('Canceled')} className="font-bold text-xs p-3 rounded-xl text-destructive">
+                  <DropdownMenuItem onClick={() => onStatusChange('Canceled')} className="font-bold text-xs p-3 rounded-xl text-destructive hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive">
                     Set to Canceled
                   </DropdownMenuItem>
                 </>

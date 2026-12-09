@@ -724,7 +724,7 @@ function BeneficiariesPageContent() {
                                             {canDelete && (
                                                 <>
                                                     <DropdownMenuSeparator className="my-1.5 opacity-10" />
-                                                    <DropdownMenuItem onClick={async () => { if(confirm('Permanently erase record?')) { const res = await deleteBeneficiaryAction(b.id); toast({ title: res.success ? 'Earsed' : 'Error', variant: res.success ? 'success' : 'destructive'}); } }} className="text-destructive font-black text-xs p-3 rounded-xl hover:bg-destructive/10"><Trash2 className="mr-3 h-4 w-4" /> Hard Delete</DropdownMenuItem>
+                                                    <DropdownMenuItem onClick={async () => { if(confirm('Permanently erase record?')) { const res = await deleteBeneficiaryAction(b.id); toast({ title: res.success ? 'Earsed' : 'Error', variant: res.success ? 'success' : 'destructive'}); } }} className="text-destructive font-black text-xs p-3 rounded-xl hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive"><Trash2 className="mr-3 h-4 w-4" /> Hard Delete</DropdownMenuItem>
                                                 </>
                                             )}
                                         </DropdownMenuContent>
@@ -759,7 +759,7 @@ function BeneficiariesPageContent() {
                                             <DropdownMenuContent align="end" className="rounded-2xl border-primary/10 shadow-dropdown p-1.5 w-52">
                                                 <DropdownMenuItem onClick={() => router.push(`/beneficiaries/${b.id}`)} className="font-bold text-xs p-3 rounded-xl">View Profile</DropdownMenuItem>
                                                 <DropdownMenuItem onClick={() => handleZakatToggle(b)} className="font-bold text-xs p-3 rounded-xl">Toggle Zakat</DropdownMenuItem>
-                                                <DropdownMenuItem onClick={async () => { if(confirm('Delete?')) await deleteBeneficiaryAction(b.id); }} className="text-destructive font-bold text-xs p-3 rounded-xl">Hard Delete</DropdownMenuItem>
+                                                <DropdownMenuItem onClick={async () => { if(confirm('Delete?')) await deleteBeneficiaryAction(b.id); }} className="text-destructive font-bold text-xs p-3 rounded-xl hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive">Hard Delete</DropdownMenuItem>
                                             </DropdownMenuContent>
                                         </DropdownMenu>
                                     </div>

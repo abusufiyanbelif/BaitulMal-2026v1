@@ -85,7 +85,7 @@ export default function ExtractorPage() {
                             <TabsTrigger 
                                 key={tab.value}
                                 value={tab.value} 
-                                className="flex-1 min-w-[150px] h-14 rounded-2xl data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:shadow-xl border border-transparent data-[state=active]:border-primary/5 transition-all duration-500 group"
+                                className="flex-1 min-w-[150px] h-14 rounded-2xl hover:bg-primary/10 hover:text-primary data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:hover:bg-white data-[state=active]:hover:text-primary data-[state=active]:shadow-xl border border-transparent data-[state=active]:border-primary/5 transition-all duration-500 group"
                             >
                                 <div className="flex items-center gap-3">
                                     <div className={cn("p-2 rounded-xl bg-primary/5 transition-all group-data-[state=active]:bg-primary group-data-[state=active]:text-white", tab.color)}>

@@ -54,7 +54,7 @@ export default function SettingsLayout({
                             key={subModule.id} 
                             value={subModule.id} 
                             asChild
-                            className="h-12 data-[state=active]:bg-primary data-[state=active]:text-white border border-primary/10 shadow-sm font-bold tracking-tight transition-all"
+                            className="h-12 hover:bg-primary/10 hover:text-primary data-[state=active]:bg-primary data-[state=active]:text-white data-[state=active]:hover:bg-primary/90 data-[state=active]:hover:text-white border border-primary/10 shadow-sm font-bold tracking-tight transition-all"
                         >
                              <Link href={`/settings/${subModule.id}`}>{subModule.name}</Link>
                         </TabsTrigger>

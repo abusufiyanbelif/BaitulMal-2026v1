@@ -291,9 +291,9 @@ export default function UnlinkedDonationDetailsPage() {
                 <div ref={summaryRef} className="space-y-6">
             <Tabs defaultValue="summary" className="w-full">
                 <TabsList className="bg-transparent border-b border-primary/10 rounded-none h-auto p-0 gap-8 mb-6">
-                    <TabsTrigger value="summary" className="px-0 py-3 text-sm font-bold data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none shadow-none transition-all">Summary</TabsTrigger>
-                    <TabsTrigger value="allocation" className="px-0 py-3 text-sm font-bold data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none shadow-none transition-all">Item Split</TabsTrigger>
-                    <TabsTrigger value="audit" className="px-0 py-3 text-sm font-bold data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none shadow-none transition-all">Audit Trail</TabsTrigger>
+                    <TabsTrigger value="summary" className="px-0 py-3 text-sm font-bold hover:bg-transparent hover:text-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:hover:bg-transparent data-[state=active]:hover:text-primary data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none shadow-none transition-all">Summary</TabsTrigger>
+                    <TabsTrigger value="allocation" className="px-0 py-3 text-sm font-bold hover:bg-transparent hover:text-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:hover:bg-transparent data-[state=active]:hover:text-primary data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none shadow-none transition-all">Item Split</TabsTrigger>
+                    <TabsTrigger value="audit" className="px-0 py-3 text-sm font-bold hover:bg-transparent hover:text-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:hover:bg-transparent data-[state=active]:hover:text-primary data-[state=active]:border-b-2 data-[state=active]:border-primary rounded-none shadow-none transition-all">Audit Trail</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="summary" className="mt-0 space-y-6 focus-visible:outline-none">

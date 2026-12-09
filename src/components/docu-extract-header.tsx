@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { getInitials, hasModulePermission } from '@/lib/utils';
 import { NotificationBell } from './notification-bell';
+import { PageHelpButton } from './page-help-button';
 
 export function DocuExtractHeader() {
   const session = useSession();
@@ -92,6 +93,7 @@ export function DocuExtractHeader() {
                 <Skeleton className="h-10 w-10 rounded-full" />
             ) : user && userProfile ? (
               <div className="flex items-center gap-1 sm:gap-2">
+                <PageHelpButton />
                 {session.isStaff && <NotificationBell />}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -129,7 +131,7 @@ export function DocuExtractHeader() {
                     <DropdownMenuSeparator className="bg-primary/5" />
                      
                      {session.isStaff && (
-                      <DropdownMenuItem asChild className="cursor-pointer h-11 font-normal text-primary hover:bg-primary/5">
+                      <DropdownMenuItem asChild className="cursor-pointer h-11 font-normal text-primary hover:bg-primary/10 hover:text-primary focus:bg-primary/10 focus:text-primary">
                         <Link href="/dashboard" className="flex items-center w-full">
                           <LayoutDashboard className="mr-3 h-4 w-4 opacity-60" />
                           <span>Admin Dashboard</span>
@@ -138,7 +140,7 @@ export function DocuExtractHeader() {
                      )}
                      
                      {(userProfile.linkedDonorId || userProfile.role === 'Donor' || userProfile.role === 'Admin' || userProfile.role === 'Super Admin') && brandingSettings?.isDonorLoginEnabled !== false && (
-                      <DropdownMenuItem asChild className="cursor-pointer h-11 font-normal text-primary hover:bg-primary/5">
+                      <DropdownMenuItem asChild className="cursor-pointer h-11 font-normal text-primary hover:bg-primary/10 hover:text-primary focus:bg-primary/10 focus:text-primary">
                         <Link href="/donor-portal" className="flex items-center w-full">
                           <Heart className="mr-3 h-4 w-4 opacity-60" />
                           <span>My Donor Account</span>
@@ -147,7 +149,7 @@ export function DocuExtractHeader() {
                      )}
 
                      {(userProfile.linkedBeneficiaryId || userProfile.role === 'Beneficiary') && brandingSettings?.isBeneficiaryLoginEnabled !== false && (
-                      <DropdownMenuItem asChild className="cursor-pointer h-11 font-normal text-primary hover:bg-primary/5">
+                      <DropdownMenuItem asChild className="cursor-pointer h-11 font-normal text-primary hover:bg-primary/10 hover:text-primary focus:bg-primary/10 focus:text-primary">
                         <Link href="/beneficiary-portal" className="flex items-center w-full">
                           <HandHelping className="mr-3 h-4 w-4 opacity-60" />
                           <span>My Help History</span>
@@ -155,7 +157,7 @@ export function DocuExtractHeader() {
                       </DropdownMenuItem>
                      )}
 
-                    <DropdownMenuItem asChild className="cursor-pointer h-11 font-normal text-primary hover:bg-primary/5">
+                    <DropdownMenuItem asChild className="cursor-pointer h-11 font-normal text-primary hover:bg-primary/10 hover:text-primary focus:bg-primary/10 focus:text-primary">
                       <Link href={userProfile.role === 'Donor' ? "/donor-portal/profile" : "/profile"} className="flex items-center w-full">
                         <User className="mr-3 h-4 w-4 opacity-60" />
                         <span>My Profile</span>
@@ -163,7 +165,7 @@ export function DocuExtractHeader() {
                     </DropdownMenuItem>
 
                     {hasModulePermission(userProfile, 'settings', 'read') && (
-                      <DropdownMenuItem asChild className="cursor-pointer h-11 font-normal text-primary hover:bg-primary/5">
+                      <DropdownMenuItem asChild className="cursor-pointer h-11 font-normal text-primary hover:bg-primary/10 hover:text-primary focus:bg-primary/10 focus:text-primary">
                         <Link href="/settings" className="flex items-center w-full">
                           <Settings className="mr-3 h-4 w-4 opacity-60" />
                           <span>System Settings</span>
@@ -173,7 +175,7 @@ export function DocuExtractHeader() {
                     <DropdownMenuSeparator className="bg-primary/5" />
                     <DropdownMenuItem
                       onClick={handleLogout}
-                      className="text-destructive focus:bg-destructive/10 focus:text-destructive cursor-pointer h-11 font-normal"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive cursor-pointer h-11 font-normal"
                     >
                       <LogOut className="mr-3 h-4 w-4" />
                       <span>Logout</span>

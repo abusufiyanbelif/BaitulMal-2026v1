@@ -197,7 +197,7 @@ function LeadCard({ lead, index, router, canUpdate, canCreate, canDelete, handle
                         {canDelete && (
                             <>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteClick(lead); }} className="text-destructive focus:bg-destructive/20 focus:text-destructive font-normal cursor-pointer">
+                                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleDeleteClick(lead); }} className="text-destructive hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/20 focus:text-destructive font-normal cursor-pointer">
                                     <Trash2 className="mr-2 h-4 w-4" />
                                     Delete
                                 </DropdownMenuItem>

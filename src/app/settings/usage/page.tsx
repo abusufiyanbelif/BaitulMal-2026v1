@@ -310,13 +310,13 @@ export default function UsageAndBillingPage() {
             {/* Main Details Tabs */}
             <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
                 <TabsList className="bg-primary/5 p-1 rounded-2xl border border-primary/10 grid grid-cols-3 max-w-xl">
-                    <TabsTrigger value="overview" className="rounded-xl font-bold text-xs data-[state=active]:bg-white data-[state=active]:shadow-sm">
+                    <TabsTrigger value="overview" className="rounded-xl font-bold text-xs text-muted-foreground hover:bg-primary/10 hover:text-primary data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:hover:bg-card data-[state=active]:hover:text-primary data-[state=active]:shadow-sm">
                         <Database className="h-3.5 w-3.5 mr-2" /> Storage & Database
                     </TabsTrigger>
-                    <TabsTrigger value="billing" className="rounded-xl font-bold text-xs data-[state=active]:bg-white data-[state=active]:shadow-sm">
+                    <TabsTrigger value="billing" className="rounded-xl font-bold text-xs text-muted-foreground hover:bg-primary/10 hover:text-primary data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:hover:bg-card data-[state=active]:hover:text-primary data-[state=active]:shadow-sm">
                         <Receipt className="h-3.5 w-3.5 mr-2" /> Billing Breakdown
                     </TabsTrigger>
-                    <TabsTrigger value="quota" className="rounded-xl font-bold text-xs data-[state=active]:bg-white data-[state=active]:shadow-sm">
+                    <TabsTrigger value="quota" className="rounded-xl font-bold text-xs text-muted-foreground hover:bg-primary/10 hover:text-primary data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:hover:bg-card data-[state=active]:hover:text-primary data-[state=active]:shadow-sm">
                         <Activity className="h-3.5 w-3.5 mr-2" /> Quota Limits
                     </TabsTrigger>
                 </TabsList>

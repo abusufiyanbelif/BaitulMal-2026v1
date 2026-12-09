@@ -237,10 +237,10 @@ function PortalLoginContent() {
 
                         <Tabs defaultValue={authMethod} onValueChange={(v) => { setAuthMethod(v as any); setOtpSent(false); }} className="w-full">
                             <TabsList className="grid w-full grid-cols-2 rounded-none h-14 bg-slate-50/50 border-b border-slate-100">
-                                <TabsTrigger value="Password" disabled={isLoading} className="font-bold data-[state=active]:bg-white data-[state=active]:text-primary rounded-none border-r border-slate-100">
+                                <TabsTrigger value="Password" disabled={isLoading} className="font-bold hover:bg-primary/10 hover:text-primary data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:hover:bg-white data-[state=active]:hover:text-primary rounded-none border-r border-slate-100">
                                     <KeyRound className="h-4 w-4 mr-2" /> Password
                                 </TabsTrigger>
-                                <TabsTrigger value="OTP" disabled={isLoading} className="font-bold data-[state=active]:bg-white data-[state=active]:text-primary rounded-none">
+                                <TabsTrigger value="OTP" disabled={isLoading} className="font-bold hover:bg-primary/10 hover:text-primary data-[state=active]:bg-white data-[state=active]:text-primary data-[state=active]:hover:bg-white data-[state=active]:hover:text-primary rounded-none">
                                     <MessageSquare className="h-4 w-4 mr-2" /> Telegram OTP
                                 </TabsTrigger>
                             </TabsList>
