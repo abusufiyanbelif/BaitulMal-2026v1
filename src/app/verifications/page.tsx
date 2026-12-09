@@ -120,7 +120,7 @@ export default function VerificationsPage() {
         
         const baseCol = collection(firestore, 'pending_verifications');
         
-        if (userProfile.role === 'Admin') {
+        if (userProfile.role === 'Super Admin' || userProfile.role === 'Admin') {
             return query(baseCol, orderBy('createdAt', 'desc'));
         }
 

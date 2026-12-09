@@ -1,7 +1,7 @@
 # 📘 User Guide: /users
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 8/12/2026, 2:44:06 am
+**Last Updated:** 10/12/2026, 3:11:28 am
 **Internal Route:** `/users`
 
 ---
@@ -32,6 +32,7 @@ The following fields are mapped within this interface:
 - **Database Console**: Interactive button to initiate database console operation.
 - **Audit Control**: Interactive button to initiate audit control operation.
 - **router.push(`/users/${u.id}`)}>**: Interactive button to initiate router.push(`/users/${u.id}`)}> operation (Triggers () => router.push(`/users/${u.id).
+- **handleSort**: Internal logic handler for Sort workflow.
 - **handleStatusUpdate**: Internal logic handler for StatusUpdate workflow.
 - **handleConsolidate**: Internal logic handler for Consolidate workflow.
 - **handleMirrorToDonor**: Internal logic handler for MirrorToDonor workflow.

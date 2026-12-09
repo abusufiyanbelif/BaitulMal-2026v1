@@ -1,7 +1,7 @@
 # 📘 User Guide: /campaign-members/[campaignId]/summary
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 8/12/2026, 2:44:06 am
+**Last Updated:** 10/12/2026, 3:11:27 am
 **Internal Route:** `/campaign-members/[campaignId]/summary`
 
 ---
@@ -22,9 +22,6 @@ Application Module
 
 ## ⌨️ Fields & Data Mapping
 The following fields are mapped within this interface:
-- Upload Image
-- Show Custom Image
-- Global Image Gallery
 - Category
 - Priority
 - Campaign Status
@@ -51,7 +48,6 @@ The following fields are mapped within this interface:
 - **All Campaigns**: Interactive button to initiate all campaigns operation.
 - **Download**: Interactive button to initiate download operation.
 - **Save Modifications**: Interactive button to initiate save modifications operation (Triggers handleSave).
-- **{ e.preventDefault(); handleRemoveImage(); }}>**: Interactive button to initiate { e.preventdefault(); handleremoveimage(); }}> operation (Triggers (e) => { e.preventDefault(); handleRemoveImage(); ).
 - **handleRemoveExistingDocument(doc.url)}>**: Interactive button to initiate handleremoveexistingdocument(doc.url)}> operation (Triggers () => handleRemoveExistingDocument(doc.url)).
 - **handleOpenEditCaseId**: Internal logic handler for OpenEditCaseId workflow.
 - **handleSaveCaseId**: Internal logic handler for SaveCaseId workflow.

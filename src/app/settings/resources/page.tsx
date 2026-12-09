@@ -101,7 +101,7 @@ export default function ResourceSettingsPage() {
         });
     };
 
-    const canUpdateResources = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.settings.resources.update', false);
+    const canUpdateResources = userProfile?.role === 'Super Admin' || !!getNestedValue(userProfile, 'permissions.settings.resources.update', userProfile?.role === 'Admin');
 
     useEffect(() => {
         const envConfig = {

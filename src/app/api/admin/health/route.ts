@@ -5,7 +5,7 @@ import os from 'os';
 
 export async function GET() {
     const session = await getServerSession();
-    if (!session || session.role !== 'Admin') {
+    if (!session || (session.role !== 'Admin' && session.role !== 'Super Admin')) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 

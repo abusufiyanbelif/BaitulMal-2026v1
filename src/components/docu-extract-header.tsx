@@ -20,7 +20,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
-import { getInitials } from '@/lib/utils';
+import { getInitials, hasModulePermission } from '@/lib/utils';
 import { NotificationBell } from './notification-bell';
 
 export function DocuExtractHeader() {
@@ -137,7 +137,7 @@ export function DocuExtractHeader() {
                       </DropdownMenuItem>
                      )}
                      
-                     {(userProfile.linkedDonorId || userProfile.role === 'Donor' || userProfile.role === 'Admin') && brandingSettings?.isDonorLoginEnabled !== false && (
+                     {(userProfile.linkedDonorId || userProfile.role === 'Donor' || userProfile.role === 'Admin' || userProfile.role === 'Super Admin') && brandingSettings?.isDonorLoginEnabled !== false && (
                       <DropdownMenuItem asChild className="cursor-pointer h-11 font-normal text-primary hover:bg-primary/5">
                         <Link href="/donor-portal" className="flex items-center w-full">
                           <Heart className="mr-3 h-4 w-4 opacity-60" />
@@ -162,7 +162,7 @@ export function DocuExtractHeader() {
                       </Link>
                     </DropdownMenuItem>
 
-                    {userProfile.role === 'Admin' && (
+                    {hasModulePermission(userProfile, 'settings', 'read') && (
                       <DropdownMenuItem asChild className="cursor-pointer h-11 font-normal text-primary hover:bg-primary/5">
                         <Link href="/settings" className="flex items-center w-full">
                           <Settings className="mr-3 h-4 w-4 opacity-60" />

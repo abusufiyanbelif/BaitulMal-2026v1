@@ -17,7 +17,7 @@ import { GROUPS, type GroupId } from '@/lib/modules';
 import { UserSearchDialog } from '@/components/user-search-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { usePageHit } from '@/hooks/use-page-hit';
-import { getInitials } from '@/lib/utils';
+import { getInitials, hasModulePermission } from '@/lib/utils';
 
 export default function OrganizationMembersPage() {
     const { userProfile, isLoading: isSessionLoading } = useSession();
@@ -25,7 +25,7 @@ export default function OrganizationMembersPage() {
     usePageHit('org_members_settings');
     
     const [isSearchOpen, setIsSearchOpen] = useState(false);
-    const canUpdateSettings = userProfile?.role === 'Admin' || !!userProfile?.permissions?.settings?.members?.update;
+    const canUpdateSettings = hasModulePermission(userProfile, 'settings.members', 'update');
 
     const [members, setMembers] = useState<Partial<UserProfile>[] | null>(null);
     const [isMembersLoading, setIsMembersLoading] = useState(true);

@@ -172,7 +172,7 @@ export function PublicDonationForm({
     const receiptCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
     // Determine if user is team staff vs donor
-    const isStaff = userProfile?.role === 'Admin' || userProfile?.role === 'User' || userProfile?.role === 'Staff' || userProfile?.role === 'Member';
+    const isStaff = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || userProfile?.role === 'User' || userProfile?.role === 'Staff' || userProfile?.role === 'Member';
     const isDonorUser = !!userProfile && !isStaff;
     const isDonorSelfRecordAllowed = isDonorUser ? (paymentSettings?.isDonorSelfRecordPaymentEnabled !== false) : true;
     const isDonorGatewayAllowed = isDonorUser ? (canDonorUseGateway) : canPublicUseGateway;

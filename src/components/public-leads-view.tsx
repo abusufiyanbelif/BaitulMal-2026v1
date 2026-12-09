@@ -14,7 +14,7 @@ import { Progress } from '@/components/ui/progress';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { usePublicData } from '@/hooks/use-public-data';
 import Link from 'next/link';
-import { cn, getImageSrc } from '@/lib/utils';
+import { cn, getImageSrc, isCompletedInitiativeStatus } from '@/lib/utils';
 import { PurposePlaceholder } from '@/components/purpose-placeholder';
 import { CauseProgressBar } from '@/components/cause-progress-bar';
 import { InitiativeYearMonthGroups } from '@/components/initiative-year-month-groups';
@@ -256,17 +256,15 @@ export function PublicLeadsView() {
     return items.sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
   }, [leadsWithProgress, searchTerm, statusFilter, purposeFilter, dateRange, selectedYear]);
 
-  const isCompletedStatus = (s?: string) => s === 'Completed' || s === 'Closed' || s === 'Finished' || s === 'Archived' || s === 'completed' || s === 'closed';
-
   const sections = useMemo(() => {
-    const priorityItems = filteredLeads.filter(l => (l.priority === 'Urgent' || l.priority === 'High') && !isCompletedStatus(l.status));
+    const priorityItems = filteredLeads.filter(l => (l.priority === 'Urgent' || l.priority === 'High') && !isCompletedInitiativeStatus(l.status));
     const ongoingItems = filteredLeads.filter(l => (l.status === 'Active' || l.status === 'Upcoming') && !priorityItems.find(p => p.id === l.id));
-    const completedItems = filteredLeads.filter(l => isCompletedStatus(l.status));
+    const completedItems = filteredLeads.filter(l => isCompletedInitiativeStatus(l.status));
 
     return [
       { id: 'priority', title: 'Critical Appeals', icon: AlertTriangle, items: priorityItems, color: 'text-red-600' },
       { id: 'ongoing_upcoming', title: 'Ongoing Leads', icon: Clock, items: ongoingItems, color: 'text-primary' },
-      { id: 'completed', title: 'Archived Appeals', icon: CheckCircle2, items: completedItems, color: 'text-muted-foreground' }
+      { id: 'completed', title: 'Completed Appeals', icon: CheckCircle2, items: completedItems, color: 'text-muted-foreground' }
     ].filter(s => s.items.length > 0);
   }, [filteredLeads]);
 

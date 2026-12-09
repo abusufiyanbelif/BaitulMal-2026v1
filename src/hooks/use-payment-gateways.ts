@@ -26,7 +26,7 @@ export function usePaymentGateways() {
 
   const gatewaySettings: PaymentGatewaySettings = rawSettings || DEFAULT_GATEWAY_SETTINGS;
 
-  const isStaff = userProfile?.role === 'Admin' || userProfile?.role === 'User' || userProfile?.role === 'Staff' || userProfile?.role === 'Member';
+  const isStaff = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || userProfile?.role === 'User' || userProfile?.role === 'Staff' || userProfile?.role === 'Member';
 
   const isMasterEnabled = gatewaySettings.isOnlineGatewayEnabled !== false;
   const isInternalTest = gatewaySettings.isInternalTestMode === true;

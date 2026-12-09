@@ -77,7 +77,7 @@ export default function DonationDetailsPage() {
     const allLeadsCollectionRef = useMemoFirebase(() => (firestore ? collection(firestore, 'leads') : null), [firestore]);
     const { data: allLeads, isLoading: areAllLeadsLoading } = useCollection<Lead>(allLeadsCollectionRef);
 
-    const canUpdate = userProfile?.role === 'Admin' || !!userProfile?.permissions?.campaigns?.donations?.update;
+    const canUpdate = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!userProfile?.permissions?.campaigns?.donations?.update;
 
     const handleFormSubmit = async (data: DonationFormData) => {
         const hasFilesToUpload = data.transactions.some(tx => tx.screenshotFile && (tx.screenshotFile as FileList).length > 0);

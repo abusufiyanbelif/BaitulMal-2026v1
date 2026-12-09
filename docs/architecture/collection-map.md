@@ -1,7 +1,7 @@
 # 🏗️ Organization Data Architecture
 
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 8/12/2026, 2:44:07 am
+**Last Updated:** 10/12/2026, 3:11:28 am
 
 Mapping between Application Modules and Firestore Collections.
 
@@ -66,6 +66,7 @@ Mapping between Application Modules and Firestore Collections.
 | `app\settings\data-health\actions.ts` | `beneficiaries` | Read/Write |
 | `app\settings\data-health\actions.ts` | `donors` | Read/Write |
 | `app\settings\data-health\actions.ts` | `settings` | Read/Write |
+| `app\settings\data-health\actions.ts` | `purpose_backgrounds` | Read/Write |
 | `app\settings\migration\actions.ts` | `user_lookups` | Read/Write |
 | `app\settings\migration\actions.ts` | `users` | Read/Write |
 | `app\users\actions.ts` | `users` | Read/Write |
@@ -82,6 +83,7 @@ Mapping between Application Modules and Firestore Collections.
 | `lib\auth-server.ts` | `users` | Read-Only |
 | `lib\auth-server.ts` | `donors` | Read-Only |
 | `lib\auth-server.ts` | `beneficiaries` | Read-Only |
+| `lib\background-gallery-actions.ts` | `purpose_backgrounds` | Read/Write |
 | `lib\use-case-id.ts` | `campaigns` | Read/Write |
 | `lib\use-case-id.ts` | `leads` | Read/Write |
 | `lib\use-case-id.ts` | `donations` | Read/Write |

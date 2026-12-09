@@ -37,10 +37,10 @@ export default function DonationsSummaryPage() {
     return allDonations.filter(d => isDonationLinkedToInitiative(d, campaignId, campaign?.caseId, 'campaign'));
   }, [allDonations, campaignId, campaign]);
   
-  const canReadSummary = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.summary.read', false);
-  const canReadRation = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.ration.read', false);
-  const canReadBeneficiaries = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.beneficiaries.read', false);
-  const canReadDonations = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.donations.read', false);
+  const canReadSummary = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.summary.read', false);
+  const canReadRation = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.ration.read', false);
+  const canReadBeneficiaries = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.beneficiaries.read', false);
+  const canReadDonations = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.donations.read', false);
 
   const { fitraTotal, zakatTotal, sadaqahTotal, fidiyaTotal, interestTotal, lillahTotal, loanTotal, monthlyContributionTotal, grandTotal } = useMemo(() => {
     if (!donations) {

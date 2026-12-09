@@ -5,7 +5,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { revalidatePath } from 'next/cache';
 import { bulkRecalculateInitiativeTotalsAction, syncInitiativeCollectedTotals } from '../../donations/actions';
 import { donationCategories } from '@/lib/modules';
-import { computeInitiativeCollectedBreakdown, isDonationFullyUnallocated } from '@/lib/utils';
+import { computeInitiativeCollectedBreakdown, isCompletedInitiativeStatus, isDonationFullyUnallocated } from '@/lib/utils';
 import { formatDateToDDMMYYYY, isValidUseCaseId } from '@/lib/use-case-id';
 
 const ADMIN_SDK_ERROR_MESSAGE = 'Operational Failure: Administrative Services Unavailable.';
@@ -31,6 +31,50 @@ export interface ScanResult {
     scannedCounts: Record<string, number>;
 }
 
+const CANONICAL_INITIATIVE_STATUSES = ['Upcoming', 'Active', 'Completed'] as const;
+
+/** Validates campaign/lead status against canonical values and auto-fixes legacy "Archived"/"Closed" statuses to "Completed". */
+function buildInitiativeStatusIssue(collectionName: 'campaigns' | 'leads', docId: string, rawStatus: unknown): DataIssue | null {
+    if (!rawStatus) return null;
+    const statusStr = String(rawStatus);
+    if ((CANONICAL_INITIATIVE_STATUSES as readonly string[]).includes(statusStr)) return null;
+
+    const moduleLabel = collectionName === 'campaigns' ? 'Campaigns' : 'Leads';
+    const singular = collectionName === 'campaigns' ? 'Campaign' : 'Lead';
+
+    if (isCompletedInitiativeStatus(statusStr)) {
+        return {
+            id: `${collectionName}_${docId}_status_legacy`,
+            collection: collectionName,
+            docId,
+            field: 'status',
+            module: moduleLabel,
+            severity: 'warning',
+            issueType: 'wrong_value',
+            currentValue: rawStatus,
+            suggestedValue: 'Completed',
+            description: `${singular} uses legacy status "${statusStr}". Normalize to "Completed".`,
+            canAutoFix: true,
+        };
+    }
+
+    const lower = statusStr.trim().toLowerCase();
+    const caseMatch = CANONICAL_INITIATIVE_STATUSES.find((s) => s.toLowerCase() === lower);
+    return {
+        id: `${collectionName}_${docId}_status_invalid`,
+        collection: collectionName,
+        docId,
+        field: 'status',
+        module: moduleLabel,
+        severity: caseMatch ? 'warning' : 'critical',
+        issueType: 'wrong_value',
+        currentValue: rawStatus,
+        suggestedValue: caseMatch || 'Upcoming',
+        description: `${singular} has invalid status value "${statusStr}". Must be one of: ${CANONICAL_INITIATIVE_STATUSES.join(', ')}.`,
+        canAutoFix: Boolean(caseMatch),
+    };
+}
+
 /**
  * Comprehensive data health scan across all Firestore collections.
  * Checks for:
@@ -49,6 +93,13 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
     const scannedCounts: Record<string, number> = {};
 
     try {
+        const {
+            extractStorageObjectPathFromUrl,
+            isSharedPurposeBackgroundUrl,
+            normalizePurposeFolderName,
+        } = await import('@/lib/storage-path');
+        const { getDefaultImage } = await import('@/lib/default-images');
+
         // ============================================================
         // 1. DONATIONS scan
         // ============================================================
@@ -261,20 +312,10 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
                 });
             }
 
-            // status check — ensure valid values
-            const validStatuses = ['Upcoming', 'Active', 'Completed'];
-            if (d.status && !validStatuses.includes(d.status)) {
-                issues.push({
-                    id: `campaigns_${doc.id}_status_invalid`,
-                    collection: 'campaigns', docId: doc.id,
-                    field: 'status', module: 'Campaigns',
-                    severity: 'critical',
-                    issueType: 'wrong_value',
-                    currentValue: d.status,
-                    suggestedValue: 'Upcoming',
-                    description: `Campaign has invalid status value "${d.status}". Must be one of: ${validStatuses.join(', ')}.`,
-                    canAutoFix: false
-                });
+            // status check — normalize legacy "Archived"/"Closed" to "Completed" and validate canonical values
+            const campaignStatusIssue = buildInitiativeStatusIssue('campaigns', doc.id, d.status);
+            if (campaignStatusIssue) {
+                issues.push(campaignStatusIssue);
             }
 
             // itemCategories missing
@@ -290,6 +331,37 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
                     description: `Campaign missing itemCategories array. Beneficiary linking will fail.`,
                     canAutoFix: true
                 });
+            }
+
+            // imageUrl missing or legacy per-record Storage cover instead of shared backgrounds/{Purpose}/
+            const campaignPurpose = d.category || 'General';
+            if (!d.imageUrl) {
+                issues.push({
+                    id: `campaigns_${doc.id}_imageUrl`,
+                    collection: 'campaigns', docId: doc.id,
+                    field: 'imageUrl', module: 'Campaigns',
+                    severity: 'warning',
+                    issueType: 'missing_field',
+                    currentValue: d.imageUrl,
+                    suggestedValue: getDefaultImage(campaignPurpose, d.category, `${d.name || ''} ${d.description || ''}`),
+                    description: `Campaign "${d.name || doc.id}" is missing a header background image. Auto-fix assigns a matching Purpose default.`,
+                    canAutoFix: true
+                });
+            } else {
+                const campaignImgPath = extractStorageObjectPathFromUrl(d.imageUrl);
+                if (campaignImgPath && !isSharedPurposeBackgroundUrl(d.imageUrl)) {
+                    issues.push({
+                        id: `campaigns_${doc.id}_image_purpose_folder`,
+                        collection: 'campaigns', docId: doc.id,
+                        field: 'imageUrl', module: 'Campaigns',
+                        severity: 'info',
+                        issueType: 'wrong_value',
+                        currentValue: campaignImgPath,
+                        suggestedValue: '__MIGRATE_PURPOSE_BACKGROUND__',
+                        description: `Campaign "${d.name || doc.id}" uses a legacy cover image (${campaignImgPath}) instead of shared backgrounds/${normalizePurposeFolderName(campaignPurpose)}/. Auto-fix moves & deduplicates it.`,
+                        canAutoFix: true
+                    });
+                }
             }
         }
 
@@ -343,8 +415,14 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
                 }
             }
 
+            // status check — normalize legacy "Archived"/"Closed" to "Completed" and validate canonical values
+            const leadStatusIssue = buildInitiativeStatusIssue('leads', doc.id, d.status);
+            if (leadStatusIssue) {
+                issues.push(leadStatusIssue);
+            }
+
             // requiredAmount missing for "Completed" leads
-            if (d.status === 'Completed' && (d.requiredAmount === undefined || d.requiredAmount === null)) {
+            if (isCompletedInitiativeStatus(d.status) && (d.requiredAmount === undefined || d.requiredAmount === null)) {
                 issues.push({
                     id: `leads_${doc.id}_requiredAmount`,
                     collection: 'leads', docId: doc.id,
@@ -367,7 +445,7 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
                     severity: 'warning',
                     issueType: 'missing_field',
                     currentValue: d.authenticityStatus,
-                    suggestedValue: d.status === 'Completed' ? 'Verified' : 'Pending Verification',
+                    suggestedValue: isCompletedInitiativeStatus(d.status) ? 'Verified' : 'Pending Verification',
                     description: `Lead missing authenticityStatus. Defaulting based on lead status.`,
                     canAutoFix: true
                 });
@@ -401,6 +479,37 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
                     description: `Lead missing itemCategories array.`,
                     canAutoFix: true
                 });
+            }
+
+            // imageUrl missing or legacy per-record Storage cover instead of shared backgrounds/{Purpose}/
+            const leadPurpose = d.purpose || 'Relief';
+            if (!d.imageUrl) {
+                issues.push({
+                    id: `leads_${doc.id}_imageUrl`,
+                    collection: 'leads', docId: doc.id,
+                    field: 'imageUrl', module: 'Leads',
+                    severity: 'warning',
+                    issueType: 'missing_field',
+                    currentValue: d.imageUrl,
+                    suggestedValue: getDefaultImage(leadPurpose, d.otherPurpose, `${d.disease || ''} ${d.otherDisease || ''} ${d.name || ''}`),
+                    description: `Lead "${d.name || doc.id}" is missing a header background image. Auto-fix assigns a matching Purpose default.`,
+                    canAutoFix: true
+                });
+            } else {
+                const leadImgPath = extractStorageObjectPathFromUrl(d.imageUrl);
+                if (leadImgPath && !isSharedPurposeBackgroundUrl(d.imageUrl)) {
+                    issues.push({
+                        id: `leads_${doc.id}_image_purpose_folder`,
+                        collection: 'leads', docId: doc.id,
+                        field: 'imageUrl', module: 'Leads',
+                        severity: 'info',
+                        issueType: 'wrong_value',
+                        currentValue: leadImgPath,
+                        suggestedValue: '__MIGRATE_PURPOSE_BACKGROUND__',
+                        description: `Lead "${d.name || doc.id}" uses a legacy cover image (${leadImgPath}) instead of shared backgrounds/${normalizePurposeFolderName(leadPurpose)}/. Auto-fix moves & deduplicates it.`,
+                        canAutoFix: true
+                    });
+                }
             }
         }
 
@@ -650,21 +759,192 @@ export async function scanDataHealthAction(): Promise<ScanResult> {
 /**
  * Auto-fix a batch of issues. Applies the suggestedValue to the target document.
  */
+/**
+ * Moves and deduplicates a single Campaign or Lead custom background image from legacy
+ * per-record storage (`campaigns/{id}/...` or `leads/{id}/...`) into the shared
+ * Purpose folder (`backgrounds/{Purpose}/...`) and registers it in `purpose_backgrounds`.
+ */
+async function migrateInitiativeBackgroundToPurposeFolder(
+    adminDb: any,
+    bucket: any,
+    collectionName: 'campaigns' | 'leads',
+    docId: string
+): Promise<{ migrated: boolean; newUrl?: string; newFilename?: string; reason?: string }> {
+    const docRef = adminDb.collection(collectionName).doc(docId);
+    const docSnap = await docRef.get();
+    if (!docSnap.exists) return { migrated: false, reason: 'not_found' };
+
+    const data = docSnap.data() || {};
+    const {
+        extractStorageObjectPathFromUrl,
+        isSharedPurposeBackgroundUrl,
+        buildPurposeBackgroundUploadNames,
+        normalizePurposeFolderName,
+    } = await import('@/lib/storage-path');
+    const { getDefaultImage } = await import('@/lib/default-images');
+
+    const rawPurpose = collectionName === 'campaigns'
+        ? (data.category || 'General')
+        : (data.purpose || 'Relief');
+    const label = collectionName === 'campaigns'
+        ? (data.name || 'Campaign')
+        : (data.name || 'Appeal');
+    const keywordHint = collectionName === 'campaigns'
+        ? `${data.name || ''} ${data.description || ''}`
+        : `${data.disease || ''} ${data.otherDisease || ''} ${data.name || ''}`;
+
+    if (!data.imageUrl) {
+        const fallbackUrl = getDefaultImage(rawPurpose, collectionName === 'campaigns' ? data.category : data.otherPurpose, keywordHint);
+        await docRef.update({
+            imageUrl: fallbackUrl,
+            imageUrlFilename: 'registry_default.png',
+            updatedAt: FieldValue.serverTimestamp(),
+        });
+        return { migrated: true, newUrl: fallbackUrl, newFilename: 'registry_default.png' };
+    }
+
+    if (isSharedPurposeBackgroundUrl(data.imageUrl)) {
+        return { migrated: false, reason: 'already_shared_or_default' };
+    }
+
+    const oldStoragePath = extractStorageObjectPathFromUrl(data.imageUrl);
+    if (!oldStoragePath) {
+        return { migrated: false, reason: 'external_url' };
+    }
+
+    const purposeFolder = normalizePurposeFolderName(rawPurpose);
+
+    // Check if an earlier migrated record already relocated this exact source Storage object
+    const alreadyMigratedSnap = await adminDb
+        .collection('purpose_backgrounds')
+        .where('migratedFromPaths', 'array-contains', oldStoragePath)
+        .limit(1)
+        .get();
+
+    if (!alreadyMigratedSnap.empty) {
+        const existing = alreadyMigratedSnap.docs[0];
+        const existingData = existing.data() || {};
+        const existingUrl = existingData.url || existingData.imageUrl;
+        if (existingUrl) {
+            await docRef.update({
+                imageUrl: existingUrl,
+                imageUrlFilename: existingData.filename || 'purpose_background.png',
+                updatedAt: FieldValue.serverTimestamp(),
+            });
+            await existing.ref.update({
+                usageCount: FieldValue.increment(1),
+                updatedAt: FieldValue.serverTimestamp(),
+            }).catch(() => {});
+            return {
+                migrated: true,
+                newUrl: existingUrl,
+                newFilename: existingData.filename || 'purpose_background.png',
+            };
+        }
+    }
+
+    const srcFile = bucket.file(oldStoragePath);
+    const [exists] = await srcFile.exists();
+    if (!exists) {
+        return { migrated: false, reason: 'storage_object_missing' };
+    }
+
+    const [fileBuffer] = await srcFile.download();
+    const { createHash } = await import('crypto');
+    const fileHash = createHash('sha256').update(fileBuffer).digest('hex');
+
+    // Deduplicate by SHA-256 within the same normalized Purpose folder (single-field query to avoid custom composite index dependency)
+    const hashMatchesSnap = await adminDb
+        .collection('purpose_backgrounds')
+        .where('fileHash', '==', fileHash)
+        .get();
+    const matchingPurposeDoc = hashMatchesSnap.docs.find((d: any) => d.data()?.purpose === purposeFolder);
+
+    let targetUrl: string;
+    let targetFilename: string;
+
+    if (matchingPurposeDoc) {
+        const matchedData = matchingPurposeDoc.data() || {};
+        targetUrl = matchedData.url || matchedData.imageUrl;
+        targetFilename = matchedData.filename || 'purpose_background.png';
+        await matchingPurposeDoc.ref.update({
+            usageCount: FieldValue.increment(1),
+            migratedFromPaths: FieldValue.arrayUnion(oldStoragePath),
+            updatedAt: FieldValue.serverTimestamp(),
+        }).catch(() => {});
+
+        if (oldStoragePath.startsWith(`${collectionName}/`)) {
+            await srcFile.delete().catch(() => {});
+        }
+    } else {
+        const names = buildPurposeBackgroundUploadNames(rawPurpose, label);
+        targetUrl = await moveAndRenameStorageObject(bucket, oldStoragePath, names.storagePath);
+        targetFilename = names.dbFilename;
+
+        const newBgRef = adminDb.collection('purpose_backgrounds').doc();
+        await newBgRef.set({
+            id: newBgRef.id,
+            purpose: names.purposeFolder,
+            category: collectionName === 'campaigns' ? rawPurpose : '',
+            label: `${names.purposeFolder} - ${label}`.slice(0, 100),
+            filename: targetFilename,
+            storagePath: names.storagePath,
+            url: targetUrl,
+            imageUrl: targetUrl,
+            fileHash,
+            sourceType: 'migration',
+            uploadedByName: 'System Migration',
+            migratedFromPaths: [oldStoragePath],
+            usageCount: 1,
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+        });
+    }
+
+    await docRef.update({
+        imageUrl: targetUrl,
+        imageUrlFilename: targetFilename,
+        updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    return { migrated: true, newUrl: targetUrl, newFilename: targetFilename };
+}
+
 export async function fixDataIssuesAction(
     issueIds: string[],
     allIssues: DataIssue[]
 ): Promise<{ success: boolean; message: string; fixedCount: number }> {
-    const { adminDb } = getAdminServices();
+    const { adminDb, adminStorage } = getAdminServices();
     if (!adminDb) return { success: false, message: ADMIN_SDK_ERROR_MESSAGE, fixedCount: 0 };
 
     const toFix = allIssues.filter(i => issueIds.includes(i.id) && i.canAutoFix);
     if (toFix.length === 0) return { success: true, message: 'No auto-fixable issues selected.', fixedCount: 0 };
 
     try {
-        // Group by collection + docId for batch efficiency
+        const purposeBgIssues = toFix.filter(
+            i => i.field === 'imageUrl' && i.suggestedValue === '__MIGRATE_PURPOSE_BACKGROUND__'
+        );
+        const standardIssues = toFix.filter(
+            i => !(i.field === 'imageUrl' && i.suggestedValue === '__MIGRATE_PURPOSE_BACKGROUND__')
+        );
+
+        let fixedCount = 0;
+
+        if (purposeBgIssues.length > 0 && adminStorage) {
+            const bucketName = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'docuextract-q8vaa.firebasestorage.app';
+            const bucket = adminStorage.bucket(bucketName);
+            for (const issue of purposeBgIssues) {
+                if (issue.collection === 'campaigns' || issue.collection === 'leads') {
+                    const res = await migrateInitiativeBackgroundToPurposeFolder(adminDb, bucket, issue.collection, issue.docId);
+                    if (res.migrated) fixedCount++;
+                }
+            }
+        }
+
+        // Group standard field updates by collection + docId for batch efficiency
         const groupedUpdates: Record<string, { collection: string; docId: string; updates: Record<string, any> }> = {};
 
-        for (const issue of toFix) {
+        for (const issue of standardIssues) {
             const key = `${issue.collection}/${issue.docId}`;
             if (!groupedUpdates[key]) {
                 groupedUpdates[key] = { collection: issue.collection, docId: issue.docId, updates: {} };
@@ -676,12 +956,14 @@ export async function fixDataIssuesAction(
                 groupedUpdates[key].updates[issue.field] = issue.suggestedValue === '__DELETE__'
                     ? FieldValue.delete()
                     : issue.suggestedValue;
+                if (issue.field === 'imageUrl' && typeof issue.suggestedValue === 'string' && issue.suggestedValue.startsWith('/defaults/images/')) {
+                    groupedUpdates[key].updates.imageUrlFilename = 'registry_default.png';
+                }
             }
         }
 
         const CHUNK_SIZE = 450;
         const entries = Object.values(groupedUpdates);
-        let fixedCount = 0;
 
         for (let i = 0; i < entries.length; i += CHUNK_SIZE) {
             const batch = adminDb.batch();
@@ -689,7 +971,7 @@ export async function fixDataIssuesAction(
             for (const entry of chunk) {
                 const ref = adminDb.collection(entry.collection).doc(entry.docId);
                 // Check if it's a "missing doc" fix (entire doc doesn't exist)
-                const isNewDoc = toFix.find(t => t.collection === entry.collection && t.docId === entry.docId && t.field === '*');
+                const isNewDoc = standardIssues.find(t => t.collection === entry.collection && t.docId === entry.docId && t.field === '*');
                 if (isNewDoc) {
                     batch.set(ref, { ...entry.updates, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
                 } else {
@@ -1198,6 +1480,7 @@ export async function renameStorageFolderAction(
             extractStorageObjectPathFromUrl,
             stripKnownStoragePrefixes,
             buildInitiativeBackgroundNames,
+            isSharedPurposeBackgroundUrl,
         } = await import('@/lib/storage-path');
 
         const bucketName = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'docuextract-q8vaa.firebasestorage.app';
@@ -1232,8 +1515,9 @@ export async function renameStorageFolderAction(
             });
         }
 
-        const imageStoragePath = extractStorageObjectPathFromUrl(data?.imageUrl);
-        if (imageStoragePath) discoveredPaths.add(imageStoragePath);
+        const hasSharedPurposeBackground = isSharedPurposeBackgroundUrl(data?.imageUrl);
+        const imageStoragePath = hasSharedPurposeBackground ? null : extractStorageObjectPathFromUrl(data?.imageUrl);
+        if (imageStoragePath && !imageStoragePath.startsWith('backgrounds/')) discoveredPaths.add(imageStoragePath);
 
         if (Array.isArray(data?.documents)) {
             data.documents.forEach((docItem: any) => {
@@ -1246,6 +1530,7 @@ export async function renameStorageFolderAction(
         let movedCount = 0;
 
         for (const oldObjectPath of Array.from(discoveredPaths)) {
+            if (oldObjectPath.startsWith('backgrounds/')) continue;
             const fileNameOnly = oldObjectPath.split('/').pop() || 'file';
             const isDocument = oldObjectPath.includes('/documents/') || (Array.isArray(data?.documents) && data.documents.some((d: any) => extractStorageObjectPathFromUrl(d?.url) === oldObjectPath));
 
@@ -1293,7 +1578,7 @@ export async function renameStorageFolderAction(
                     updatePayload.imageUrl = movedPathMap.get(oldImgPath);
                     isUpdated = true;
                 }
-                if (data.imageUrlFilename !== 'registry_default.png') {
+                if (data.imageUrlFilename !== 'registry_default.png' && !hasSharedPurposeBackground) {
                     const expectedBgDbName = buildInitiativeBackgroundNames(modulePrefix, canonicalCaseId, docId, canonicalName).dbFilename;
                     if (!data.imageUrlFilename || !data.imageUrlFilename.includes(newPrefixToken)) {
                         updatePayload.imageUrlFilename = expectedBgDbName;
@@ -1547,6 +1832,9 @@ export async function migrateStorageFoldersAction(): Promise<{
         let migratedDonationFolders = 0;
         let totalFilesMoved = 0;
 
+        const bucketName = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'docuextract-q8vaa.firebasestorage.app';
+        const bucket = adminStorage.bucket(bucketName);
+
         const processCollectionStorage = async (colName: 'campaigns' | 'leads') => {
             const snap = await adminDb.collection(colName).get();
             for (const doc of snap.docs) {
@@ -1558,8 +1846,14 @@ export async function migrateStorageFoldersAction(): Promise<{
                     await doc.ref.update({ caseId });
                 }
 
+                // Migrate legacy per-record cover image into shared backgrounds/{Purpose}/ and deduplicate
+                const bgRes = await migrateInitiativeBackgroundToPurposeFolder(adminDb, bucket, colName, doc.id);
+                if (bgRes.migrated) {
+                    totalFilesMoved++;
+                }
+
                 const res = await renameStorageFolderAction(colName, doc.id, undefined, caseId);
-                if (res.success && (res.movedFilesCount || 0) > 0) {
+                if (res.success && ((res.movedFilesCount || 0) > 0 || bgRes.migrated)) {
                     totalFilesMoved += res.movedFilesCount || 0;
                     if (colName === 'campaigns') migratedCampaignFolders++;
                     else migratedLeadFolders++;

@@ -239,3 +239,72 @@ export function extractStorageObjectPathFromUrl(url?: string | null): string | n
 
   return null;
 }
+
+const CANONICAL_PURPOSE_FOLDERS: Record<string, string> = {
+  medical: 'Medical',
+  education: 'Education',
+  relief: 'Relief',
+  ration: 'Ration',
+  general: 'General',
+  other: 'Other',
+  zakat: 'General',
+  charity: 'General',
+};
+
+/**
+ * Normalizes an Appeal Purpose or Campaign Category into a canonical shared background folder name.
+ */
+export function normalizePurposeFolderName(purposeOrCategory?: string | null): string {
+  const key = (purposeOrCategory || '').trim().toLowerCase();
+  if (key && CANONICAL_PURPOSE_FOLDERS[key]) {
+    return CANONICAL_PURPOSE_FOLDERS[key];
+  }
+  const safe = sanitizeStorageToken(purposeOrCategory, 'General').replace(/-/g, '');
+  return safe || 'General';
+}
+
+/**
+ * Shared Cloud Storage folder for reusable cover backgrounds grouped by Purpose (`backgrounds/{Purpose}`).
+ */
+export function getPurposeBackgroundFolderPath(purposeOrCategory?: string | null): string {
+  return `backgrounds/${normalizePurposeFolderName(purposeOrCategory)}`;
+}
+
+/**
+ * Builds the standardized Storage path and DB filename for a reusable Purpose background upload.
+ */
+export function buildPurposeBackgroundUploadNames(
+  purposeOrCategory?: string | null,
+  labelOrTitle?: string | null,
+  timestamp?: number
+): {
+  purposeFolder: string;
+  folderPath: string;
+  storageFileName: string;
+  storagePath: string;
+  dbFilename: string;
+} {
+  const purposeFolder = normalizePurposeFolderName(purposeOrCategory);
+  const folderPath = `backgrounds/${purposeFolder}`;
+  const slug = sanitizeStorageToken(labelOrTitle, purposeFolder.toLowerCase());
+  const ts = timestamp ?? Date.now();
+  const storageFileName = `${purposeFolder}_${ts}_${slug}.png`;
+  return {
+    purposeFolder,
+    folderPath,
+    storageFileName,
+    storagePath: `${folderPath}/${storageFileName}`,
+    dbFilename: `${purposeFolder}/${storageFileName}`,
+  };
+}
+
+/**
+ * Returns true if the URL already points to a shared `/defaults/images/...` asset or `backgrounds/{Purpose}/...` object.
+ */
+export function isSharedPurposeBackgroundUrl(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (trimmed.startsWith('/defaults/images/')) return true;
+  const objPath = extractStorageObjectPathFromUrl(trimmed);
+  return !!objPath && objPath.startsWith('backgrounds/');
+}

@@ -67,8 +67,8 @@ export default function MessageModulePage() {
 
     const { data: rawLogs, isLoading: isLogsLoading } = useCollection<MessageLog>(logsRef);
 
-    const canReadMessages = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.messages.read', false);
-    const canManageMessages = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.messages.update', false);
+    const canReadMessages = userProfile?.role === 'Super Admin' || !!getNestedValue(userProfile, 'permissions.messages.read', userProfile?.role === 'Admin');
+    const canManageMessages = userProfile?.role === 'Super Admin' || !!getNestedValue(userProfile, 'permissions.messages.update', userProfile?.role === 'Admin');
 
     // Clientside filtering
     const filteredLogs = useMemo(() => {

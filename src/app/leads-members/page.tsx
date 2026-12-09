@@ -2,7 +2,7 @@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { ArrowLeft, Plus, ShieldAlert, MoreHorizontal, Trash2, Edit, Copy, HandHelping, Calendar as CalendarIcon, X, GraduationCap, HeartPulse, LifeBuoy, Info, Lightbulb, Globe, ShieldCheck, Clock, CheckCircle2, AlertTriangle, ArrowUpCircle, MinusCircle, ArrowDownCircle, FileLock, Loader2, Filter, Check, ChevronDown, Search } from 'lucide-react';
+import { ArrowLeft, Plus, ShieldAlert, MoreHorizontal, Trash2, Edit, Copy, HandHelping, Calendar as CalendarIcon, X, GraduationCap, HeartPulse, LifeBuoy, Info, Lightbulb, Globe, ShieldCheck, Clock, CheckCircle2, AlertTriangle, ArrowUpCircle, MinusCircle, ArrowDownCircle, FileLock, Loader2, Filter, Check, ChevronDown, Search, PauseCircle, XCircle } from 'lucide-react';
 import { useFirestore, useMemoFirebase, useCollection } from '@/firebase';
 import { useSession } from '@/hooks/use-session';
 import { doc, updateDoc, collection } from 'firebase/firestore';
@@ -24,7 +24,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Badge } from '@/components/ui/badge';
 import { CopyLeadDialog } from '@/components/copy-lead-dialog';
 import { copyLeadAction, deleteLeadAction } from './actions';
-import { cn, getNestedValue, getImageSrc, computeInitiativeCollectedBreakdown, resolveInitiativeDisplayCollected } from '@/lib/utils';
+import { cn, getNestedValue, getImageSrc, computeInitiativeCollectedBreakdown, resolveInitiativeDisplayCollected, isCompletedInitiativeStatus, classifyMemberInitiativeSection } from '@/lib/utils';
 import { priorityLevels, donationCategories } from '@/lib/modules';
 import Image from 'next/image';
 import { DateRange } from "react-day-picker";
@@ -224,11 +224,24 @@ function LeadCard({ lead, index, router, canUpdate, canCreate, canDelete, handle
                     </Badge>
                 </div>
                 <div className="flex justify-between items-center gap-2 flex-wrap">
-                    <Badge variant="outline" className="text-xs font-bold border-primary/20 text-primary flex items-center gap-1 px-2.5 py-0.5">
-                        <ShieldCheck className="h-3.5 w-3.5" />
+                    <Badge
+                        variant={lead.authenticityStatus === 'Rejected' ? 'destructive' : 'outline'}
+                        className={cn(
+                            "text-xs font-bold flex items-center gap-1 px-2.5 py-0.5",
+                            lead.authenticityStatus === 'On Hold' && "border-amber-300 bg-amber-50 text-amber-800",
+                            lead.authenticityStatus !== 'Rejected' && lead.authenticityStatus !== 'On Hold' && "border-primary/20 text-primary"
+                        )}
+                    >
+                        {lead.authenticityStatus === 'Rejected' ? <XCircle className="h-3.5 w-3.5" /> : lead.authenticityStatus === 'On Hold' ? <PauseCircle className="h-3.5 w-3.5" /> : <ShieldCheck className="h-3.5 w-3.5" />}
                         {lead.authenticityStatus?.replace('Verification', '')}
                     </Badge>
-                    <Badge variant={lead.publicVisibility === 'Published' ? 'eligible' : 'outline'} className="text-xs font-bold flex items-center gap-1 px-2.5 py-0.5">
+                    <Badge
+                        variant={lead.publicVisibility === 'Published' ? 'eligible' : 'outline'}
+                        className={cn(
+                            "text-xs font-bold flex items-center gap-1 px-2.5 py-0.5",
+                            (!lead.publicVisibility || lead.publicVisibility === 'Hold') && "border-amber-200 bg-amber-50/70 text-amber-700"
+                        )}
+                    >
                         <Globe className="h-3.5 w-3.5" />
                         {lead.publicVisibility || 'Hold'}
                     </Badge>
@@ -346,7 +359,7 @@ export default function LeadPage() {
         );
 
         const target = Number(lead.targetAmount) || 0;
-        const isCompleted = lead.status === 'Completed' || lead.status === 'Closed' || lead.status === 'Archived';
+        const isCompleted = isCompletedInitiativeStatus(lead.status);
 
         const finalCollected = resolveInitiativeDisplayCollected(lead, breakdown, false);
         const progress = target > 0 ? (finalCollected / target) * 100 : 0;
@@ -369,10 +382,10 @@ export default function LeadPage() {
     return Array.from(years).sort((a, b) => b.localeCompare(a));
   }, [leadsWithProgress]);
 
-  const canCreate = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.create', false);
-  const canUpdate = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.update', false);
-  const canDelete = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.delete', false);
-  const canViewLeads = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.read', false);
+  const canCreate = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.create', false);
+  const canUpdate = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.update', false);
+  const canDelete = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.delete', false);
+  const canViewLeads = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.read', false);
 
   const handleDeleteConfirm = async () => {
     if (!leadToDelete || !canDelete) return;
@@ -403,7 +416,7 @@ export default function LeadPage() {
     }
   };
 
-  const isCompletedStatus = (s?: string) => s === 'Completed' || s === 'Closed' || s === 'Finished' || s === 'Archived' || s === 'completed' || s === 'closed';
+  const isCompletedStatus = (s?: string) => isCompletedInitiativeStatus(s);
 
   const filteredLeads = useMemo(() => {
     if (!leadsWithProgress) return [];
@@ -437,22 +450,32 @@ export default function LeadPage() {
   }, [leadsWithProgress, searchTerm, statusFilter, purposeFilter, authenticityFilter, visibilityFilter, dateRange, selectedYear]);
 
   const sections = useMemo(() => {
-    const ongoing = filteredLeads.filter(l => !isCompletedStatus(l.status));
-    const completed = filteredLeads.filter(l => isCompletedStatus(l.status));
-
-    const ongoingPublished = ongoing.filter(l => l.publicVisibility === 'Published');
-    const ongoingInternal = ongoing.filter(l => l.publicVisibility !== 'Published');
-
     const sortByPriority = (list: any[]) => [...list].sort((a, b) => (priorityWeight[b.priority || 'Medium'] || 0) - (priorityWeight[a.priority || 'Medium'] || 0));
 
+    const buckets = {
+      published: [] as any[],
+      internal: [] as any[],
+      hold: [] as any[],
+      rejected: [] as any[],
+      completed_published: [] as any[],
+      completed_internal: [] as any[],
+    };
+
+    filteredLeads.forEach((lead) => {
+      buckets[classifyMemberInitiativeSection(lead)].push(lead);
+    });
+
     return [
-      { id: 'published', title: 'Live on Website', icon: Globe, items: sortByPriority(ongoingPublished), color: 'text-primary' },
-      { id: 'internal', title: 'Working / Not Live', icon: FileLock, items: sortByPriority(ongoingInternal), color: 'text-amber-600' },
-      { id: 'completed', title: 'Archived Appeals', icon: CheckCircle2, items: sortByPriority(completed), color: 'text-muted-foreground' }
+      { id: 'published', title: 'Live on Website', icon: Globe, items: sortByPriority(buckets.published), color: 'text-primary', accent: 'bg-primary' },
+      { id: 'internal', title: 'Working / Ready to Publish', icon: FileLock, items: sortByPriority(buckets.internal), color: 'text-sky-700', accent: 'bg-sky-600' },
+      { id: 'hold', title: 'On Hold Appeals', icon: PauseCircle, items: sortByPriority(buckets.hold), color: 'text-amber-600', accent: 'bg-amber-500' },
+      { id: 'rejected', title: 'Rejected Appeals', icon: XCircle, items: sortByPriority(buckets.rejected), color: 'text-destructive', accent: 'bg-destructive' },
+      { id: 'completed_published', title: 'Completed Appeals (Published)', icon: CheckCircle2, items: sortByPriority(buckets.completed_published), color: 'text-emerald-700', accent: 'bg-emerald-600' },
+      { id: 'completed_internal', title: 'Completed Appeals (Not Published)', icon: FileLock, items: sortByPriority(buckets.completed_internal), color: 'text-muted-foreground', accent: 'bg-muted-foreground' }
     ].filter(s => s.items.length > 0);
   }, [filteredLeads]);
 
-  const [expandedSections, setExpandedSections] = useState<string[]>(['published', 'internal', 'completed']);
+  const [expandedSections, setExpandedSections] = useState<string[]>(['published', 'internal', 'hold', 'rejected', 'completed_published', 'completed_internal']);
 
   const isLoading = isProfileLoading || areLeadsLoading || areDonationsLoading;
   
@@ -578,7 +601,7 @@ export default function LeadPage() {
               <AccordionItem key={section.id} value={section.id} className="border border-primary/10 rounded-2xl px-4 sm:px-6 bg-white shadow-sm overflow-hidden transition-all duration-300">
                 <AccordionTrigger className="hover:no-underline py-6 group font-bold">
                   <div className="flex items-center gap-4">
-                    <div className={cn("h-8 w-1 rounded-full group-data-[state=closed]:opacity-50 transition-all", section.id === 'published' ? 'bg-primary' : section.id === 'internal' ? 'bg-amber-600' : 'bg-muted-foreground')} />
+                    <div className={cn("h-8 w-1 rounded-full group-data-[state=closed]:opacity-50 transition-all", section.accent || 'bg-muted-foreground')} />
                     <div className="flex items-center gap-2">
                         <section.icon className={cn("h-5 w-5 group-hover:rotate-6 transition-transform", section.color || "text-primary")} />
                         <span className={cn("text-lg font-bold tracking-tight", section.color || "text-primary")}>{section.title}</span>
@@ -587,7 +610,7 @@ export default function LeadPage() {
                   </div>
                 </AccordionTrigger>
                 <AccordionContent className="pt-2 pb-8 px-2 sm:px-6">
-                  {section.id === 'completed' ? (
+                  {(section.id === 'completed_published' || section.id === 'completed_internal') ? (
                     <InitiativeYearMonthGroups
                       items={section.items}
                       itemLabel="Appeal"

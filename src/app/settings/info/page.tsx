@@ -244,7 +244,7 @@ export default function InfoSettingsPage() {
         }
     }, [infoSettings]);
 
-    const canUpdateSettings = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.settings.info.update', false) || !!getNestedValue(userProfile, 'permissions.settings.update', false);
+    const canUpdateSettings = userProfile?.role === 'Super Admin' || !!getNestedValue(userProfile, 'permissions.settings.info.update', userProfile?.role === 'Admin') || !!getNestedValue(userProfile, 'permissions.settings.update', false);
 
     const handleSaveVisibility = async () => {
         if (!firestore || !canUpdateSettings) return;

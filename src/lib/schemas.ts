@@ -10,7 +10,7 @@ export const userFormSchema = z.object({
   phone: z.string().regex(/^\d{10}$/, { message: "Please enter a valid 10-digit mobile number." }).optional().or(z.literal('')),
   loginId: z.string().min(3, { message: "Login ID must be at least 3 characters." }).regex(/^[a-z0-9_.]+$/, { message: 'Login ID can only contain lowercase letters, numbers, underscores, and periods.' }),
   userKey: z.string().min(1, { message: 'User Key is required.'}),
-  role: z.enum(['Admin', 'User', 'Donor', 'Beneficiary']),
+  role: z.enum(['Super Admin', 'Admin', 'User', 'Donor', 'Beneficiary']),
   status: z.enum(['Active', 'Inactive']),
   gender: z.string().optional(),
   dob: z.string().optional(),

@@ -278,7 +278,7 @@ export default function DataHealthPage() {
     const infoCount = allIssues.filter(i => i.severity === 'info').length;
 
     if (sessionLoading) return <BrandedLoader />;
-    if (userProfile?.role !== 'Admin') {
+    if (userProfile?.role !== 'Admin' && userProfile?.role !== 'Super Admin') {
         return (
             <div className="flex flex-col items-center justify-center min-h-[40vh] gap-4 text-center">
                 <ShieldAlert className="h-12 w-12 text-destructive/50" />

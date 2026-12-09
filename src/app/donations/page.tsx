@@ -220,8 +220,8 @@ function DonationRow({ donation, index, isSelected, onToggle, handleEdit, handle
     const [isOpen, setIsOpen] = useState(isTarget);
     const router = useRouter();
     const { userProfile } = useSession();
-    const canUpdate = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.donations.update', false);
-    const canDelete = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.donations.delete', false);
+    const canUpdate = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.donations.update', false);
+    const canDelete = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.donations.delete', false);
 
     const allocatedLinks = getAllocatedLinks(donation);
     const unallocatedBalance = getDonationUnallocatedAmount(donation);

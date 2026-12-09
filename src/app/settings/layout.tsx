@@ -5,7 +5,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import { useSession } from '@/hooks/use-session';
-import { getNestedValue } from '@/lib/utils';
+import { hasModulePermission } from '@/lib/utils';
 import { settingsSubModules } from '@/lib/modules';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 
@@ -46,7 +46,7 @@ export default function SettingsLayout({
         <ScrollArea className="w-full">
             <TabsList className="grid grid-cols-2 md:grid-cols-4 gap-3 h-auto w-full bg-transparent p-0">
                 {settingsSubModules.map(subModule => {
-                    const canReadSubModule = userProfile?.role === 'Admin' || getNestedValue(userProfile, `permissions.settings.${subModule.id}.read`, false);
+                    const canReadSubModule = hasModulePermission(userProfile, `settings.${subModule.id}`, 'read');
                     if (!canReadSubModule) return null;
                     
                     return (

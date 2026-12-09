@@ -7,7 +7,8 @@ import {
     useCollection, 
     collection,
     doc,
-    updateDoc
+    writeBatch,
+    serverTimestamp
 } from '@/firebase';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
@@ -84,15 +85,22 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { deleteUserAction, mirrorIndividualUserToDonorAction, consolidateIdentitiesAction } from './actions';
+import { recordAuditLogAction } from '@/app/audit/actions';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { getNestedValue } from '@/lib/utils';
+import { getNestedValue, hasModulePermission, isAdminRole, isSovereignAdminProfile } from '@/lib/utils';
 import { usePageHit } from '@/hooks/use-page-hit';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Label } from '@/components/ui/label';
 import { SectionLoader } from '@/components/section-loader';
 
 type SortKey = keyof UserProfile | 'srNo';
+
+const isDirectoryStaffRole = (role?: string) =>
+    role === 'Super Admin' || role === 'Admin' || role === 'User' || role === 'Staff' || role === 'Member';
+
+const normalizeStaffRoleLabel = (role?: string) =>
+    (role === 'Staff' || role === 'Member') ? 'User' : (role || 'User');
 
 function StatCard({ title, count, description, icon: Icon, delay, onClick, colorClass }: { title: string, count: number | string, description: string, icon: any, delay: string, onClick?: () => void, colorClass?: string }) {
     return (
@@ -154,10 +162,10 @@ export default function UsersPage() {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [userToDelete, setUserToDelete] = useState<string | null>(null);
   
-  const canCreate = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.users.create', false);
-  const canUpdate = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.users.update', false);
-  const canDelete = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.users.delete', false);
-  const canRead = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.users.read', false);
+  const canCreate = hasModulePermission(userProfile, 'users', 'create');
+  const canUpdate = hasModulePermission(userProfile, 'users', 'update');
+  const canDelete = hasModulePermission(userProfile, 'users', 'delete');
+  const canRead = hasModulePermission(userProfile, 'users', 'read');
 
   const duplicatesGroups = useMemo(() => {
       if (!users) return [];
@@ -179,7 +187,7 @@ export default function UsersPage() {
         .filter(([_, list]) => list.length > 1)
         .map(([key, list]) => {
             const sorted = [...list].sort((a, b) => {
-                const priority: Record<string, number> = { Admin: 0, User: 1, Donor: 2, Beneficiary: 3 };
+                const priority: Record<string, number> = { 'Super Admin': 0, Admin: 1, User: 2, Donor: 3, Beneficiary: 4 };
                 return (priority[a.role] ?? 99) - (priority[b.role] ?? 99);
             });
             return { key, primary: sorted[0], redundants: sorted.slice(1) };
@@ -189,7 +197,7 @@ export default function UsersPage() {
   const auditData = useMemo(() => {
       if (!users) return [];
       return users
-        .filter(u => u.role === 'Admin' || u.role === 'User')
+        .filter(u => isDirectoryStaffRole(u.role))
         .map(u => {
           const isDonor = donors?.some(d => d.id === u.id || (d.phone === u.phone && !!u.phone));
           const isBeneficiary = beneficiaries?.some(b => b.id === u.id || (b.phone === u.phone && !!u.phone));
@@ -200,7 +208,7 @@ export default function UsersPage() {
 
   // Cross-module identity gaps for Resolution Center
   const crossModuleGaps = useMemo(() => {
-      const staffUsers = (users || []).filter(u => u.role === 'Admin' || u.role === 'User');
+      const staffUsers = (users || []).filter(u => isDirectoryStaffRole(u.role));
       const allDonors = donors || [];
       const allBens = beneficiaries || [];
 
@@ -220,17 +228,27 @@ export default function UsersPage() {
       return { usersWithoutDonor, orphanedDonors, unmatchedBeneficiaries };
   }, [users, donors, beneficiaries]);
 
+  const handleSort = (key: SortKey) => {
+    setSortConfig((prev) => ({
+      key,
+      direction: prev?.key === key && prev.direction === 'ascending' ? 'descending' : 'ascending',
+    }));
+  };
+
   const filteredAndSortedUsers = useMemo(() => {
     if (!users) return [];
-    let items = users.filter(u => u.role === 'Admin' || u.role === 'User');
+    let items = users.filter(u => isDirectoryStaffRole(u.role));
     if (statusFilter !== 'All') items = items.filter(u => u.status === statusFilter);
-    if (roleFilter !== 'All') items = items.filter(u => u.role === roleFilter);
+    if (roleFilter !== 'All') items = items.filter(u => normalizeStaffRoleLabel(u.role) === roleFilter);
     if (searchTerm) {
         const lower = searchTerm.toLowerCase();
+        const digitsOnly = searchTerm.replace(/\D/g, '');
         items = items.filter(u => 
             (u.name || '').toLowerCase().includes(lower) || 
             (u.email || '').toLowerCase().includes(lower) || 
             (u.phone || '').includes(searchTerm) ||
+            (digitsOnly.length >= 4 && (u.phone || '').replace(/\D/g, '').includes(digitsOnly)) ||
+            (u.loginId || '').toLowerCase().includes(lower) ||
             (u.userKey || '').toLowerCase().includes(lower)
         );
     }
@@ -245,12 +263,12 @@ export default function UsersPage() {
   }, [users, searchTerm, statusFilter, roleFilter, sortConfig]);
 
   const stats = useMemo(() => {
-      const allData = users || [];
+      const staffData = (users || []).filter(u => isDirectoryStaffRole(u.role));
       const totalGaps = duplicatesGroups.length + crossModuleGaps.usersWithoutDonor.length + crossModuleGaps.orphanedDonors.length + crossModuleGaps.unmatchedBeneficiaries.length;
       return {
-          total: allData.length,
-          active: allData.filter(u => u.status === 'Active').length,
-          admins: allData.filter(u => u.role === 'Admin').length,
+          total: staffData.length,
+          active: staffData.filter(u => u.status === 'Active').length,
+          admins: staffData.filter(u => isAdminRole(u.role)).length,
           unlinked: totalGaps,
       };
   }, [users, duplicatesGroups, crossModuleGaps]);
@@ -258,10 +276,39 @@ export default function UsersPage() {
   const totalPages = Math.ceil(filteredAndSortedUsers.length / itemsPerPage);
   const paginatedUsers = filteredAndSortedUsers.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
-  const handleStatusUpdate = (u: UserProfile, newStatus: string) => {
-      if (!firestore || !canUpdate) return;
+  const handleStatusUpdate = async (u: UserProfile, newStatus: string) => {
+      if (!firestore || !canUpdate || !userProfile) return;
+      const batch = writeBatch(firestore);
       const ref = doc(firestore, 'users', u.id);
-      updateDoc(ref, { status: newStatus }).catch(err => errorEmitter.emit('permission-error', new FirestorePermissionError({ path: ref.path, operation: 'update', requestResourceData: { status: newStatus } })));
+      batch.update(ref, {
+          status: newStatus,
+          updatedAt: serverTimestamp(),
+          updatedById: userProfile.id,
+          updatedByName: userProfile.name,
+      });
+
+      if (donors?.some(d => d.id === u.id)) {
+          batch.update(doc(firestore, 'donors', u.id), {
+              status: newStatus === 'Active' ? 'Active' : 'Inactive',
+              updatedAt: serverTimestamp(),
+          });
+      }
+
+      try {
+          await batch.commit();
+          await recordAuditLogAction({
+              targetId: u.id,
+              targetCollection: 'users',
+              module: 'users',
+              action: 'UPDATE',
+              description: `Account status changed from ${u.status} to ${newStatus}`,
+              performedBy: { id: userProfile.id, name: userProfile.name },
+              changes: [{ field: 'status', old: u.status, new: newStatus }],
+          });
+          toast({ title: 'Status Updated', description: `${u.name} is now ${newStatus}.`, variant: 'success' });
+      } catch (err) {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({ path: ref.path, operation: 'update', requestResourceData: { status: newStatus } }));
+      }
   };
 
   const handleConsolidate = async (primaryId: string, redundantIds: string[]) => {
@@ -337,9 +384,11 @@ export default function UsersPage() {
             </div>
             
             <div className="flex flex-wrap items-center gap-3">
-                <Button variant="outline" asChild size="sm" className="font-bold border-primary/10 text-primary h-11 rounded-2xl px-6 bg-white shadow-sm hover:bg-primary/5 transition-all">
-                    <Link href="/seed"><Database className="mr-2 h-4 w-4 opacity-40"/> Database Console</Link>
-                </Button>
+                {(isSovereignAdminProfile(userProfile) || hasModulePermission(userProfile, 'settings', 'admin')) && (
+                    <Button variant="outline" asChild size="sm" className="font-bold border-primary/10 text-primary h-11 rounded-2xl px-6 bg-white shadow-sm hover:bg-primary/5 transition-all">
+                        <Link href="/seed"><Database className="mr-2 h-4 w-4 opacity-40"/> Database Console</Link>
+                    </Button>
+                )}
                 {canCreate && (
                     <Button onClick={() => router.push('/users/create')} size="sm" className="bg-primary hover:bg-primary/90 text-white font-black h-11 rounded-2xl px-6 shadow-xl shadow-primary/20 active:scale-95 transition-all">
                         <UserPlus className="mr-2 h-4 w-4" /> Enroll New Member
@@ -435,7 +484,8 @@ export default function UsersPage() {
                                 </SelectTrigger>
                                 <SelectContent className="rounded-2xl shadow-dropdown border-primary/10 p-1.5">
                                     <SelectItem value="All" className="font-bold text-xs p-3 rounded-xl">All Privilege Levels</SelectItem>
-                                    <SelectItem value="Admin" className="font-bold text-xs p-3 rounded-xl">Root Admin</SelectItem>
+                                    <SelectItem value="Super Admin" className="font-bold text-xs p-3 rounded-xl text-destructive">Super Admin</SelectItem>
+                                    <SelectItem value="Admin" className="font-bold text-xs p-3 rounded-xl text-primary">Operations Admin</SelectItem>
                                     <SelectItem value="User" className="font-bold text-xs p-3 rounded-xl">Standard Team</SelectItem>
                                 </SelectContent>
                             </Select>
@@ -449,10 +499,19 @@ export default function UsersPage() {
                         <div className="min-w-full md:min-w-[900px]">
                             <div className="hidden md:grid grid-cols-[56px_minmax(180px,1.4fr)_minmax(180px,1.3fr)_minmax(130px,0.9fr)_120px_70px] items-center gap-4 px-6 py-3.5 sticky top-0 z-20 bg-[hsl(var(--table-header-bg))] dark:bg-slate-900 border-b border-primary/15 text-[11px] font-bold tracking-tight text-[hsl(var(--table-header-fg))] dark:text-slate-100 shadow-sm">
                                 <div># ID</div>
-                                <div>Member Identity</div>
+                                <button type="button" onClick={() => handleSort('name')} className="inline-flex items-center gap-1 text-left hover:opacity-80 cursor-pointer">
+                                    <span>Member Identity</span>
+                                    {sortConfig?.key === 'name' && (sortConfig.direction === 'ascending' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
+                                </button>
                                 <div>Contact & Auth</div>
-                                <div>System Privilege</div>
-                                <div className="text-center">Account State</div>
+                                <button type="button" onClick={() => handleSort('role')} className="inline-flex items-center gap-1 text-left hover:opacity-80 cursor-pointer">
+                                    <span>System Privilege</span>
+                                    {sortConfig?.key === 'role' && (sortConfig.direction === 'ascending' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
+                                </button>
+                                <button type="button" onClick={() => handleSort('status')} className="inline-flex items-center justify-center gap-1 hover:opacity-80 cursor-pointer">
+                                    <span>Account State</span>
+                                    {sortConfig?.key === 'status' && (sortConfig.direction === 'ascending' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />)}
+                                </button>
                                 <div className="text-right pr-2">Modify</div>
                             </div>
 
@@ -475,7 +534,7 @@ export default function UsersPage() {
                                             <div className="text-[10px] font-mono font-bold opacity-50 flex items-center gap-1.5 truncate"><Smartphone className="h-3 w-3 shrink-0"/> <span className="truncate">{u.phone || 'No Phone Logged'}</span></div>
                                         </div>
                                         <div>
-                                            <Badge variant={u.role === 'Admin' ? 'destructive' : 'secondary'} className={cn("text-[9px] font-black tracking-widest px-2.5 h-6 rounded-full border-0 shadow-sm", u.role === 'Admin' ? "bg-primary text-white" : "bg-primary/5 text-primary")}>
+                                            <Badge variant={u.role === 'Super Admin' ? 'destructive' : (u.role === 'Admin' ? 'default' : 'secondary')} className={cn("text-[9px] font-black tracking-widest px-2.5 h-6 rounded-full border-0 shadow-sm", u.role === 'Super Admin' ? "bg-red-600 text-white" : (u.role === 'Admin' ? "bg-primary text-white" : "bg-primary/5 text-primary"))}>
                                                 {u.role}
                                             </Badge>
                                         </div>
@@ -488,22 +547,26 @@ export default function UsersPage() {
                                             <DropdownMenu>
                                                 <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-9 w-9 text-primary hover:bg-primary/5 rounded-xl transition-all active:scale-90"><MoreHorizontal className="h-5 w-5"/></Button></DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end" className="rounded-2xl border-primary/10 shadow-dropdown p-1.5 w-64">
-                                                    <DropdownMenuItem onClick={()=>router.push(`/users/${u.id}`)} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><Edit className="mr-3 h-4 w-4 opacity-40"/> Modify Full Profile</DropdownMenuItem>
-                                                    <DropdownMenuItem onClick={()=>handleMirrorToDonor(u.id)} disabled={!!isMirroring} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer">
-                                                        {isMirroring === u.id ? <Loader2 className="mr-3 h-4 w-4 animate-spin"/> : <ShieldCheck className="mr-3 h-4 w-4 opacity-40"/>} Mirror to Donor Registry
-                                                    </DropdownMenuItem>
-                                                    <DropdownMenuSeparator className="my-1.5 opacity-10" />
-                                                    <DropdownMenuSub>
-                                                        <DropdownMenuSubTrigger className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><UserCheck className="mr-3 h-4 w-4 opacity-40"/> Authentication State</DropdownMenuSubTrigger>
-                                                        <DropdownMenuPortal>
-                                                            <DropdownMenuSubContent className="rounded-2xl shadow-dropdown border-primary/10 p-1.5 min-w-[180px]">
-                                                                <DropdownMenuRadioGroup value={u.status} onValueChange={v => handleStatusUpdate(u, v)}>
-                                                                    <DropdownMenuRadioItem value="Active" className="font-bold text-xs p-3 rounded-xl text-emerald-600">Operational Active</DropdownMenuRadioItem>
-                                                                    <DropdownMenuRadioItem value="Inactive" className="font-bold text-xs p-3 rounded-xl text-destructive">Account Disabled</DropdownMenuRadioItem>
-                                                                </DropdownMenuRadioGroup>
-                                                            </DropdownMenuSubContent>
-                                                        </DropdownMenuPortal>
-                                                    </DropdownMenuSub>
+                                                    <DropdownMenuItem onClick={()=>router.push(`/users/${u.id}`)} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><Edit className="mr-3 h-4 w-4 opacity-40"/> {canUpdate ? 'Modify Full Profile' : 'View Profile'}</DropdownMenuItem>
+                                                    {canUpdate && (
+                                                        <>
+                                                            <DropdownMenuItem onClick={()=>handleMirrorToDonor(u.id)} disabled={!!isMirroring} className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer">
+                                                                {isMirroring === u.id ? <Loader2 className="mr-3 h-4 w-4 animate-spin"/> : <ShieldCheck className="mr-3 h-4 w-4 opacity-40"/>} Mirror to Donor Registry
+                                                            </DropdownMenuItem>
+                                                            <DropdownMenuSeparator className="my-1.5 opacity-10" />
+                                                            <DropdownMenuSub>
+                                                                <DropdownMenuSubTrigger className="text-primary font-bold text-xs p-3 rounded-xl cursor-pointer"><UserCheck className="mr-3 h-4 w-4 opacity-40"/> Authentication State</DropdownMenuSubTrigger>
+                                                                <DropdownMenuPortal>
+                                                                    <DropdownMenuSubContent className="rounded-2xl shadow-dropdown border-primary/10 p-1.5 min-w-[180px]">
+                                                                        <DropdownMenuRadioGroup value={u.status} onValueChange={v => handleStatusUpdate(u, v)}>
+                                                                            <DropdownMenuRadioItem value="Active" className="font-bold text-xs p-3 rounded-xl text-emerald-600">Operational Active</DropdownMenuRadioItem>
+                                                                            <DropdownMenuRadioItem value="Inactive" className="font-bold text-xs p-3 rounded-xl text-destructive">Account Disabled</DropdownMenuRadioItem>
+                                                                        </DropdownMenuRadioGroup>
+                                                                    </DropdownMenuSubContent>
+                                                                </DropdownMenuPortal>
+                                                            </DropdownMenuSub>
+                                                        </>
+                                                    )}
                                                     {canDelete && (
                                                         <>
                                                             <DropdownMenuSeparator className="my-1.5 opacity-10" />
@@ -527,7 +590,7 @@ export default function UsersPage() {
                                                     <Fingerprint className="h-3 w-3" /> {u.userKey}
                                                 </div>
                                             </div>
-                                            <Badge variant={u.role === 'Admin' ? 'destructive' : 'secondary'} className={cn("text-[9px] font-black px-2.5 h-6 rounded-full border-0 shadow-sm", u.role === 'Admin' ? "bg-primary text-white" : "bg-primary/5 text-primary")}>
+                                            <Badge variant={u.role === 'Super Admin' ? 'destructive' : (u.role === 'Admin' ? 'default' : 'secondary')} className={cn("text-[9px] font-black px-2.5 h-6 rounded-full border-0 shadow-sm", u.role === 'Super Admin' ? "bg-red-600 text-white" : (u.role === 'Admin' ? "bg-primary text-white" : "bg-primary/5 text-primary"))}>
                                                 {u.role}
                                             </Badge>
                                         </div>
@@ -594,7 +657,7 @@ export default function UsersPage() {
                                 <div className="min-w-0">
                                     <div className="flex items-center gap-3">
                                         <h4 className="font-black text-lg text-primary tracking-tighter truncate">{u.name}</h4>
-                                        <Badge variant={u.role === 'Admin' ? 'destructive' : 'secondary'} className="text-[8px] font-black tracking-widest px-2 h-5 rounded-full border-0">{u.role}</Badge>
+                                        <Badge variant={u.role === 'Super Admin' ? 'destructive' : (u.role === 'Admin' ? 'default' : 'secondary')} className="text-[8px] font-black tracking-widest px-2 h-5 rounded-full border-0">{u.role}</Badge>
                                     </div>
                                     <p className="text-xs font-bold text-primary/40 truncate mt-0.5">{u.email}</p>
                                 </div>
@@ -664,15 +727,17 @@ export default function UsersPage() {
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0">
                                     <Badge variant="outline" className="text-[8px] font-black tracking-widest border-emerald-500/20 text-emerald-600 px-2 h-5 rounded-full">{u.role}</Badge>
-                                    <Button
-                                        size="sm"
-                                        onClick={() => handleMirrorToDonor(u.id)}
-                                        disabled={isMirroring === u.id}
-                                        className="h-8 px-4 text-[10px] font-black tracking-widest bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl active:scale-95 transition-all"
-                                    >
-                                        {isMirroring === u.id ? <Loader2 className="h-3 w-3 animate-spin mr-1.5" /> : <HeartHandshake className="h-3 w-3 mr-1.5" />}
-                                        Mirror
-                                    </Button>
+                                    {canUpdate && (
+                                        <Button
+                                            size="sm"
+                                            onClick={() => handleMirrorToDonor(u.id)}
+                                            disabled={isMirroring === u.id}
+                                            className="h-8 px-4 text-[10px] font-black tracking-widest bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl active:scale-95 transition-all"
+                                        >
+                                            {isMirroring === u.id ? <Loader2 className="h-3 w-3 animate-spin mr-1.5" /> : <HeartHandshake className="h-3 w-3 mr-1.5" />}
+                                            Mirror
+                                        </Button>
+                                    )}
                                 </div>
                             </div>
                         ))}
@@ -782,14 +847,16 @@ export default function UsersPage() {
                                     </div>
                                     <p className="text-sm font-bold text-amber-800/60 pl-16 max-w-xl">{group.redundants.length + 1} competing profiles mapped to this identifier.</p>
                                 </div>
-                                <Button
-                                    onClick={() => handleConsolidate(group.primary.id, group.redundants.map(r => r.id))}
-                                    disabled={isConsolidating === group.primary.id}
-                                    className="bg-amber-500 hover:bg-amber-600 text-white font-black h-14 rounded-2xl px-10 shadow-2xl shadow-amber-500/30 active:scale-95 transition-all w-full lg:w-auto"
-                                >
-                                    {isConsolidating === group.primary.id ? <Loader2 className="h-5 w-5 animate-spin mr-3"/> : <Merge className="h-5 w-5 mr-3" />}
-                                    Neural Resolution & Merge
-                                </Button>
+                                {canUpdate && canDelete && (
+                                    <Button
+                                        onClick={() => handleConsolidate(group.primary.id, group.redundants.map(r => r.id))}
+                                        disabled={isConsolidating === group.primary.id}
+                                        className="bg-amber-500 hover:bg-amber-600 text-white font-black h-14 rounded-2xl px-10 shadow-2xl shadow-amber-500/30 active:scale-95 transition-all w-full lg:w-auto"
+                                    >
+                                        {isConsolidating === group.primary.id ? <Loader2 className="h-5 w-5 animate-spin mr-3"/> : <Merge className="h-5 w-5 mr-3" />}
+                                        Neural Resolution & Merge
+                                    </Button>
+                                )}
                             </div>
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
                                 <div className="space-y-6">

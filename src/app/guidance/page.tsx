@@ -61,8 +61,8 @@ export default function GuidanceHubPage() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [localGuidance, setLocalGuidance] = useState<GuidanceData | null>(null);
 
-    const canRead = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.guidance.read', false);
-    const canUpdate = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.guidance.update', false);
+    const canRead = userProfile?.role === 'Super Admin' || !!getNestedValue(userProfile, 'permissions.guidance.read', userProfile?.role === 'Admin');
+    const canUpdate = userProfile?.role === 'Super Admin' || !!getNestedValue(userProfile, 'permissions.guidance.update', userProfile?.role === 'Admin');
 
     useEffect(() => {
         if (guidanceData) {

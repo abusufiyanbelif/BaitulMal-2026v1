@@ -512,3 +512,109 @@ export function resolveInitiativeDisplayCollected(
 
     return breakdown.grossGoalCollected;
 }
+
+export type MemberInitiativeSectionId =
+    | 'published'
+    | 'internal'
+    | 'hold'
+    | 'rejected'
+    | 'completed_published'
+    | 'completed_internal';
+
+export function isCompletedInitiativeStatus(status?: string): boolean {
+    const s = String(status || '').trim().toLowerCase();
+    return s === 'completed' || s === 'closed' || s === 'finished' || s === 'archived';
+}
+
+/**
+ * Classifies a campaign or lead into a distinct member-hub section by status,
+ * separating Published vs Not Published Completed/Archived items alongside Rejected, On Hold, Working, and Live items.
+ */
+export function classifyMemberInitiativeSection(item: {
+    status?: string;
+    authenticityStatus?: string;
+    publicVisibility?: string;
+}): MemberInitiativeSectionId {
+    const rawStatus = String(item.status || '').trim().toLowerCase();
+    const rawAuth = String(item.authenticityStatus || '').trim().toLowerCase();
+    const rawVis = String(item.publicVisibility || '').trim().toLowerCase();
+
+    if (rawAuth === 'rejected' || rawStatus === 'rejected') {
+        return 'rejected';
+    }
+    if (isCompletedInitiativeStatus(item.status)) {
+        if (rawVis === 'published' && rawAuth === 'verified') {
+            return 'completed_published';
+        }
+        return 'completed_internal';
+    }
+    if (rawAuth === 'on hold' || rawStatus === 'hold' || rawStatus === 'on hold' || rawVis === 'hold') {
+        return 'hold';
+    }
+    if (rawVis === 'published') {
+        return 'published';
+    }
+    return 'internal';
+}
+
+export const SOVEREIGN_ADMIN_UIDS = [
+    'cyMl1lQME0Yur1YS3VCms1AvrOJ2',
+    'S5efNV5jpTPoxYNv6SnAlv3jNPO2',
+    '3gKwUE2JrBT8wngoUxTTN6tLJk03',
+    '3gKwUE2JrBT8wngoUxTTN6tLJk0',
+] as const;
+
+export const SOVEREIGN_ADMIN_EMAILS = [
+    'baitulmalss.solapur@gmail.com',
+    'abusufiyan.belif@gmail.com',
+    'maazshaikh.official@gmail.com',
+    'admin@example.com',
+] as const;
+
+export function isSovereignAdminProfile(user?: { id?: string | null; uid?: string | null; email?: string | null } | null): boolean {
+    if (!user) return false;
+    const uid = user.id || user.uid || '';
+    const email = (user.email || '').trim().toLowerCase();
+    return (
+        (SOVEREIGN_ADMIN_UIDS as readonly string[]).includes(uid) ||
+        (SOVEREIGN_ADMIN_EMAILS as readonly string[]).includes(email)
+    );
+}
+
+export function isAdminRole(role?: string | null): boolean {
+    return role === 'Super Admin' || role === 'Admin';
+}
+
+export function isSuperAdminRole(role?: string | null): boolean {
+    return role === 'Super Admin';
+}
+
+/**
+ * Checks module or sub-module permission across Standard Users, Scoped Admins, and Super Admins:
+ * - Hardcoded Sovereign Admins and `Super Admin` accounts always have full access.
+ * - `Admin` accounts with explicitly configured `permissions.<rootModule>` respect those stored flags
+ *   (e.g. when User Creation is unchecked in the Admin popup); legacy Admins without explicit keys retain full access.
+ * - Standard users require the explicit permission flag (or parent `.admin` flag).
+ */
+export function hasModulePermission(
+    userProfile: { id?: string; email?: string; role?: string; permissions?: Record<string, any> } | null | undefined,
+    modulePath: string,
+    perm: string = 'read'
+): boolean {
+    if (!userProfile) return false;
+    if (isSovereignAdminProfile(userProfile) || userProfile.role === 'Super Admin') return true;
+
+    const perms = userProfile.permissions as Record<string, any> | undefined;
+    const rootModule = modulePath.split('.')[0];
+    const hasExplicitFlag = !!getNestedValue(perms, `${modulePath}.${perm}`, false)
+        || !!getNestedValue(perms, `${rootModule}.admin`, false);
+
+    if (userProfile.role === 'Admin') {
+        if (!perms || !(rootModule in perms)) {
+            return true;
+        }
+        return hasExplicitFlag || !!getNestedValue(perms, `${modulePath}.admin`, false);
+    }
+
+    return hasExplicitFlag;
+}

@@ -3,7 +3,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import Link from 'next/link';
 import { useSession } from '@/hooks/use-session';
 import { Users, FolderKanban, ScanSearch, Settings, MessageSquare, Lightbulb, Database, FlaskConical, IndianRupee, Eye, BarChart, BookOpen, HeartHandshake, ShieldCheck, Activity, ChevronRight, Smartphone, Navigation2, RotateCw } from 'lucide-react';
-import { getNestedValue, getDonationUnallocatedAmount } from '@/lib/utils';
+import { getDonationUnallocatedAmount, hasModulePermission } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -77,84 +77,84 @@ export default function Home() {
             description: "Manage projects, relief efforts, and charity programs.",
             href: "/campaign-members",
             icon: FolderKanban,
-            isVisible: userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.read', false),
+            isVisible: hasModulePermission(userProfile, 'campaigns', 'read'),
         },
         {
             title: "Help Requests (Appeals)",
             description: "Track and manage help requests from the community.",
             href: "/leads-members",
             icon: Lightbulb,
-            isVisible: userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.read', false),
+            isVisible: hasModulePermission(userProfile, 'leads-members', 'read'),
         },
         {
             title: "People Receiving Help",
             description: "See the list of families and recipients we support.",
             href: "/beneficiaries",
             icon: Users,
-            isVisible: userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.beneficiaries.read', false),
+            isVisible: hasModulePermission(userProfile, 'beneficiaries', 'read'),
         },
         {
             title: "Donor Profiles",
             description: "See details and history of people who donate.",
             href: "/donors",
             icon: HeartHandshake,
-            isVisible: userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.donors.read', false),
+            isVisible: hasModulePermission(userProfile, 'donors', 'read'),
         },
         {
             title: "Donation List",
             description: "See all donations and payment slips received.",
             href: "/donations",
             icon: IndianRupee,
-            isVisible: userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.donations.read', false),
+            isVisible: hasModulePermission(userProfile, 'donations', 'read'),
         },
         {
             title: "Approve & Check",
             description: "Check and approve new entries or changes in the system.",
             href: "/verifications",
             icon: ShieldCheck,
-            isVisible: userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.settings.read', false),
+            isVisible: hasModulePermission(userProfile, 'settings', 'read'),
         },
         {
             title: "Help Guides",
             description: "See help documents and government schemes info.",
             href: "/guidance",
             icon: BookOpen,
-            isVisible: userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.guidance.read', false),
+            isVisible: hasModulePermission(userProfile, 'guidance', 'read'),
         },
         {
             title: "AI File Scanner",
             description: "Scan identity cards, bills, and forms automatically.",
             href: "/extractor",
             icon: ScanSearch,
-            isVisible: userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.extractor.read', false),
+            isVisible: hasModulePermission(userProfile, 'extractor', 'read'),
         },
         {
             title: "User & Team Management",
             description: "Control Team Access, Roles, And Member Account Settings.",
             href: "/users",
             icon: Users,
-            isVisible: userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.users.read', false),
+            isVisible: hasModulePermission(userProfile, 'users', 'read'),
         },
         {
             title: "System Settings",
             description: "Update Organization Name, Payments, And Branding Themes.",
             href: "/settings",
             icon: Settings,
-            isVisible: userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.settings.read', false),
+            isVisible: hasModulePermission(userProfile, 'settings', 'read'),
         },
         {
             title: "Charts & Reports",
             description: "See reports and charts of our progress.",
             href: "/analytics",
             icon: BarChart,
-            isVisible: userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.analytics.read', false),
+            isVisible: hasModulePermission(userProfile, 'analytics', 'read'),
         },
         {
             title: "Messages & Alerts",
             description: "Check WhatsApp messages and other notifications.",
             href: "/messages",
             icon: MessageSquare,
-            isVisible: userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.messages.read', false),
+            isVisible: hasModulePermission(userProfile, 'messages', 'read'),
         },
         {
             title: "My Donor Profile",
@@ -178,8 +178,8 @@ export default function Home() {
                 </div>
             ) : userProfile ? (
             <div className="space-y-6 md:space-y-10 animate-fade-in-zoom relative">
-                {/* Infrastructure Health Alert (Admin Only) */}
-                {userProfile?.role === 'Admin' && resourceSettings?.waPlanDetails?.status !== 'Active' && (
+                {/* Infrastructure Health Alert (Settings Admin Only) */}
+                {hasModulePermission(userProfile, 'settings', 'read') && resourceSettings?.waPlanDetails?.status !== 'Active' && (
                     <div className="p-5 rounded-[32px] bg-red-50 border border-red-100 flex flex-col md:flex-row items-center justify-between gap-4 animate-in slide-in-from-top-4 duration-500">
                         <div className="flex items-center gap-4">
                             <div className="p-3 bg-red-100 rounded-2xl text-red-600">

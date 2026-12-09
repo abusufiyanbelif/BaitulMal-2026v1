@@ -290,7 +290,7 @@ export function AppFooter() {
                   <Download className="h-4 w-4 opacity-30" />
                   Download Mobile App (APK)
                 </a>
-                {currentUser?.role === 'Admin' && (
+                {(currentUser?.role === 'Admin' || currentUser?.role === 'Super Admin') && (
                   <Link href="/registry-index" className="text-sm text-emerald-600 hover:text-emerald-700 transition-colors flex items-center gap-3 font-bold bg-emerald-50/50 p-2 rounded-lg border border-emerald-100/50">
                     <Navigation2 className="h-4 w-4 opacity-80" />
                     Full Site Map

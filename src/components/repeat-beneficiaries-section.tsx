@@ -71,7 +71,7 @@ export function RepeatBeneficiariesSection() {
 
     // 1. Fetch Master Beneficiaries
     const masterBeneficiariesRef = useMemoFirebase(() => {
-        if (!firestore || isSessionLoading || (!isStaff && userProfile?.role !== 'Admin')) return null;
+        if (!firestore || isSessionLoading || (!isStaff && userProfile?.role !== 'Admin' && userProfile?.role !== 'Super Admin')) return null;
         return collection(firestore, 'beneficiaries');
     }, [firestore, isStaff, userProfile, isSessionLoading]);
     const { data: rawMasterBeneficiaries, isLoading: isMasterLoading } = useCollection<Beneficiary>(masterBeneficiariesRef);

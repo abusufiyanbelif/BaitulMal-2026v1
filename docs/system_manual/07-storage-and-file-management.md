@@ -35,16 +35,22 @@ This folder contains all files specific to a single user.
 *   `/users/{userId}/id_proof.png`: Stores the ID proof document for the user profile.
     *   **Permissions**: Only readable and writable by the user with the matching `{userId}` or an Admin.
 
+### `/backgrounds/{purposeFolder}/` (Shared Purpose Background Gallery)
+
+*   `/backgrounds/{purposeFolder}/{purposeFolder}_{timestamp}_{slug}.png`: Shared, reusable header background images organized by normalized **Purpose / Category** (`Medical`, `Education`, `Ration`, `Relief`, `Wedding`, `Loan`, `Masjid`, `Dargah`, `General`, etc.).
+*   **Deduplication & Reuse**: Client uploads via `uploadPurposeBackgroundAsset` (`src/lib/background-gallery.ts`) and legacy migrations in `src/app/settings/data-health/actions.ts` hash image bytes (SHA-256) and index each shared image in the Firestore `purpose_backgrounds` collection so multiple Appeals or Campaigns link to the exact same shared background URL instead of storing duplicate copies.
+    *   **Permissions**: Publicly readable (`allow read: if true;`), writable by active staff (`isStaff()`), and protected from case-ID folder renames (`renameStorageFolderAction` preserves shared `/backgrounds/...` assets).
+
 ### `/campaigns/{caseId}_{campaignId}/` (with legacy fallback `/campaigns/{campaignId}/`)
 
-*   `/campaigns/{caseId}_{campaignId}/{caseId}_{campaignId}_background.png` (or `background.png`): Header image for the campaign.
 *   `/campaigns/{caseId}_{campaignId}/documents/{caseId}_{campaignId}_{documentName}`: Stores supporting documents uploaded for the campaign, embedding `Case ID + Document ID`.
+*   **Header Background**: Campaigns now link to local registry images (`/defaults/images/...`) or shared `/backgrounds/{Purpose}/...` images indexed in `purpose_backgrounds` (legacy per-record `{caseId}_{campaignId}_background.png` files are automatically moved and deduplicated into `/backgrounds/{Purpose}/...` by Data Health).
     *   **Permissions**: Read access is granted if the campaign is "Published" or if the user has read permissions. Write access is for Admins or users with update permissions for campaigns.
 
 ### `/leads/{caseId}_{leadId}/` (with legacy fallback `/leads/{leadId}/`)
 
-*   `/leads/{caseId}_{leadId}/{caseId}_{leadId}_background.png` (or `background.png`): Header image for the lead.
 *   `/leads/{caseId}_{leadId}/documents/{caseId}_{leadId}_{documentName}`: Stores supporting documents uploaded for the lead, embedding `Case ID + Document ID`.
+*   **Header Background**: Leads/Appeals now link to local registry images (`/defaults/images/...`) or shared `/backgrounds/{Purpose}/...` images indexed in `purpose_backgrounds` (legacy per-record `{caseId}_{leadId}_background.png` files are automatically moved and deduplicated into `/backgrounds/{Purpose}/...` by Data Health).
     *   **Permissions**: Similar to campaigns, access is tied to the lead's visibility and user permissions.
 
 ### `/beneficiaries/{beneficiaryId}/`
@@ -67,7 +73,7 @@ Because historical uploads used `{docId}/...` or raw timestamps without `Case ID
 npm run db:migrate-storage
 ```
 
-(`scripts/migrate-case-ids-and-storage.ts`) or use **Settings -> Data Health** to migrate/rename legacy Storage folders and filenames and reconcile all Firestore URLs.
+(`scripts/migrate-case-ids-and-storage.ts`) or use **Settings -> Data Health** (**Migrate Storage Folders (Case ID)** or **Run Health Scan -> Auto-Fix**) to migrate/rename legacy Storage folders and filenames, move & SHA-256 deduplicate legacy per-record cover images into `/backgrounds/{Purpose}/...` (`purpose_backgrounds`), and reconcile all Firestore URLs.
 
 ---
 

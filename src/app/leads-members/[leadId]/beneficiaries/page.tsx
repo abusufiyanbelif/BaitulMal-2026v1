@@ -166,7 +166,7 @@ function LeadBeneficiaryListContent() {
   const [currentPages, setCurrentPages] = useState<Record<string, number>>({});
   const itemsPerPage = 15;
 
-  const canUpdate = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.beneficiaries.update', false);
+  const canUpdate = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.leads-members.beneficiaries.update', false);
 
   const toggleReferral = useCallback((referral: string) => {
     setSelectedReferrals(prev => 

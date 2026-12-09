@@ -7,7 +7,7 @@ import { revalidatePath } from 'next/cache';
  * Revokes all active sessions for a specific role.
  * This forces all users with that role to re-authenticate.
  */
-export async function revokeAllSessionsForRoleAction(role: 'Donor' | 'Beneficiary' | 'User' | 'Admin') {
+export async function revokeAllSessionsForRoleAction(role: 'Donor' | 'Beneficiary' | 'User' | 'Admin' | 'Super Admin') {
     const { adminAuth, adminDb } = getAdminServices();
     if (!adminAuth || !adminDb) return { success: false, message: 'Admin SDK Initialization Failed.' };
 
@@ -73,7 +73,7 @@ export async function revokeAllSessionsForRoleAction(role: 'Donor' | 'Beneficiar
 
         await batch.commit();
 
-        const revalidateRole = role === 'Admin' ? 'user' : role.toLowerCase();
+        const revalidateRole = (role === 'Admin' || role === 'Super Admin') ? 'user' : role.toLowerCase();
         revalidatePath(`/settings/${revalidateRole}`);
         
         return { 

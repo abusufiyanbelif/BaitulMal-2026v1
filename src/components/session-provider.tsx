@@ -5,6 +5,7 @@ import { useFirestore, useMemoFirebase, useDoc, doc, type DocumentReference } fr
 import type { User } from 'firebase/auth';
 import type { UserProfile } from '@/lib/types';
 import { createAdminPermissions } from '@/lib/modules';
+import { isAdminRole, isSovereignAdminProfile } from '@/lib/utils';
 
 interface SessionContextType {
     user: User | null;
@@ -80,14 +81,11 @@ export function SessionProvider({ authUser, children, isAuthenticating }: { auth
     if (!authUser) return null;
 
     // Sovereign Admin Identities (Hardcoded recovery access)
-    const adminUids = [
-        'cyMl1lQME0Yur1YS3VCms1AvrOJ2', // System Admin
-        'S5efNV5jpTPoxYNv6SnAlv3jNPO2', // Abusufiyan Belif
-        '3gKwUE2JrBT8wngoUxTTN6tLJk03'  // Maaz Shaikh
-    ];
+    const isSovereignAdmin = isSovereignAdminProfile({ id: authUser.uid, email: authUser.email });
 
     const role = (tokenRole === 'None' || tokenRole === 'Error') ? (profileData?.role || 'Guest') : tokenRole;
-    const isAdmin = adminUids.includes(authUser.uid) || role === 'Admin' || tokenRole === 'Admin';
+    const isSuperAdmin = isSovereignAdmin || role === 'Super Admin' || tokenRole === 'Super Admin';
+    const isAdmin = isSuperAdmin || role === 'Admin' || tokenRole === 'Admin';
     
     // If profile document hasn't loaded yet but we are a known admin, 
     // provide a skeleton profile to prevent RouteGuard from signing out.
@@ -95,7 +93,7 @@ export function SessionProvider({ authUser, children, isAuthenticating }: { auth
         return {
             id: authUser.uid,
             name: authUser.displayName || authUser.email?.split('@')[0] || 'Admin',
-            role: 'Admin',
+            role: isSuperAdmin ? 'Super Admin' : 'Admin',
             email: authUser.email || '',
             status: 'Active',
             permissions: createAdminPermissions(),
@@ -119,8 +117,10 @@ export function SessionProvider({ authUser, children, isAuthenticating }: { auth
     };
 
     if (isAdmin) {
-        profile.role = 'Admin';
-        profile.permissions = createAdminPermissions();
+        profile.role = (rawRole === 'Super Admin' || isSovereignAdmin) ? (rawRole === 'Super Admin' ? 'Super Admin' : 'Admin') : 'Admin';
+        if (isSuperAdmin || !profileData?.permissions || Object.keys(profileData.permissions).length === 0) {
+            profile.permissions = createAdminPermissions();
+        }
     }
 
     // Ensure ID is present
@@ -133,7 +133,7 @@ export function SessionProvider({ authUser, children, isAuthenticating }: { auth
 
   const contextValue = useReactMemo(() => {
       const role = resolvedProfile?.role || 'Guest';
-      const isStaff = role === 'Admin' || role === 'User' || role === 'Staff' || role === 'Member';
+      const isStaff = isAdminRole(role) || role === 'User' || role === 'Staff' || role === 'Member';
       const isContributor = role === 'Donor' || role === 'Beneficiary';
 
       return {

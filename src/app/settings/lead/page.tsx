@@ -78,7 +78,7 @@ export default function LeadSettingsPage() {
   const availableVerifiers = useMemo(() => {
     const term = (userSearchTerm || '').toLowerCase();
     return (allUsers || []).filter(u => 
-        (u.role === 'Admin' || u.role === 'User') &&
+        (u.role === 'Super Admin' || u.role === 'Admin' || u.role === 'User') &&
         ((u.name || '').toLowerCase().includes(term) || (u.loginId || '').toLowerCase().includes(term))
     );
   }, [allUsers, userSearchTerm]);

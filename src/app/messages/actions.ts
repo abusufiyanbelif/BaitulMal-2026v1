@@ -53,7 +53,7 @@ async function checkAuth(requiredModule?: string, requiredPerm?: string) {
         const userSnap = await adminDb.collection('users').doc(decodedToken.uid).get();
         if (userSnap.exists) {
             const userData = userSnap.data();
-            if (userData?.role === 'Admin') return { isAuthorized: true, user: userData };
+            if (userData?.role === 'Super Admin' || userData?.role === 'Admin') return { isAuthorized: true, user: userData };
             
             if (requiredModule && requiredPerm) {
                 const hasPerm = userData?.permissions?.[requiredModule]?.[requiredPerm] === true;

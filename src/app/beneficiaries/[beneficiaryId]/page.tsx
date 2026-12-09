@@ -182,7 +182,7 @@ export default function BeneficiaryDetailsPage() {
 
   useEffect(() => { if (beneficiary) fetchLinkedInitiatives(); }, [beneficiary, fetchLinkedInitiatives]);
 
-  const canUpdate = currentUserProfile?.role === 'Admin' || !!getNestedValue(currentUserProfile, 'permissions.beneficiaries.update', false);
+  const canUpdate = currentUserProfile?.role === 'Super Admin' || currentUserProfile?.role === 'Admin' || !!getNestedValue(currentUserProfile, 'permissions.beneficiaries.update', false);
 
   const handleSave = async (data: BeneficiaryFormData) => {
     if (!beneficiaryId || !canUpdate || !currentUserProfile || !storage) return;
@@ -330,14 +330,14 @@ export default function BeneficiaryDetailsPage() {
                         {canUpdate && !isEditMode && ( 
                             <Button 
                                 onClick={() => setIsEditMode(true)} 
-                                disabled={!!existingPendingRequest && currentUserProfile?.role !== 'Admin'}
+                                disabled={!!existingPendingRequest && currentUserProfile?.role !== 'Admin' && currentUserProfile?.role !== 'Super Admin'}
                                 className={cn(
                                     "font-bold shadow-md active:scale-95 transition-transform",
-                                    (existingPendingRequest && currentUserProfile?.role !== 'Admin') ? "bg-muted text-muted-foreground" : "bg-primary hover:bg-primary/90 text-white"
+                                    (existingPendingRequest && currentUserProfile?.role !== 'Admin' && currentUserProfile?.role !== 'Super Admin') ? "bg-muted text-muted-foreground" : "bg-primary hover:bg-primary/90 text-white"
                                 )}
                             >
                                 <Edit className="mr-2 h-4 w-4"/>
-                                {existingPendingRequest ? (currentUserProfile?.role === 'Admin' ? "Admin Override" : "Approval Pending") : "Edit Profile"}
+                                {existingPendingRequest ? ((currentUserProfile?.role === 'Admin' || currentUserProfile?.role === 'Super Admin') ? "Admin Override" : "Approval Pending") : "Edit Profile"}
                             </Button> 
                         )}
                     </div>

@@ -31,7 +31,7 @@ function RouteGuard({ children }: { children: ReactNode }) {
     const role = userProfile?.role || 'Guest';
     const isDonor = role === 'Donor';
     const isBeneficiary = role === 'Beneficiary';
-    const isStaff = role === 'Admin' || role === 'User' || role === 'Staff' || role === 'Member';
+    const isStaff = role === 'Super Admin' || role === 'Admin' || role === 'User' || role === 'Staff' || role === 'Member';
 
     const donorConfigRef = useMemoFirebase(() => (firestore) ? doc(firestore, 'settings', 'donor_config') : null, [firestore]);
     const beneficiaryConfigRef = useMemoFirebase(() => (firestore) ? doc(firestore, 'settings', 'beneficiary_config') : null, [firestore]);

@@ -7,7 +7,7 @@ import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
 import { FolderKanban, Lightbulb, Save, Info, AlertTriangle } from 'lucide-react';
 import type { Campaign, Lead, Donation } from '@/lib/types';
-import { cn } from '@/lib/utils';
+import { cn, isCompletedInitiativeStatus } from '@/lib/utils';
 
 interface BulkLinkInitiativeDialogProps {
   open: boolean;
@@ -60,14 +60,14 @@ export function BulkLinkInitiativeDialog({ open, onOpenChange, mode, selectedDon
           .slice(0, 5);
   }, [allDonations]);
 
-  const activeCampaigns = useMemo(() => campaigns.filter(c => c.status !== 'Completed' && c.status !== 'Closed' && c.status !== 'Archived'), [campaigns]);
-  const closedCampaigns = useMemo(() => campaigns.filter(c => c.status === 'Completed' || c.status === 'Closed' || c.status === 'Archived'), [campaigns]);
-  const activeLeads = useMemo(() => leads.filter(l => l.status !== 'Completed' && l.status !== 'Closed' && l.status !== 'Archived'), [leads]);
-  const closedLeads = useMemo(() => leads.filter(l => l.status === 'Completed' || l.status === 'Closed' || l.status === 'Archived'), [leads]);
+  const activeCampaigns = useMemo(() => campaigns.filter(c => !isCompletedInitiativeStatus(c.status)), [campaigns]);
+  const closedCampaigns = useMemo(() => campaigns.filter(c => isCompletedInitiativeStatus(c.status)), [campaigns]);
+  const activeLeads = useMemo(() => leads.filter(l => !isCompletedInitiativeStatus(l.status)), [leads]);
+  const closedLeads = useMemo(() => leads.filter(l => isCompletedInitiativeStatus(l.status)), [leads]);
 
   const isSelectedClosed = useMemo(() => {
       if (!selectedInitiativeData) return false;
-      return selectedInitiativeData.status === 'Completed' || selectedInitiativeData.status === 'Closed' || selectedInitiativeData.status === 'Archived';
+      return isCompletedInitiativeStatus(selectedInitiativeData.status);
   }, [selectedInitiativeData]);
 
   const [showClosedConfirm, setShowClosedConfirm] = useState(false);

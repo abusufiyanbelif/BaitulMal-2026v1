@@ -437,14 +437,14 @@ export interface Campaign extends DocumentData {
   name: string;
   imageUrl?: string;
   imageUrlFilename?: string;
-  category: 'Ration' | 'Relief' | 'General';
+  category: 'Ration' | 'Relief' | 'General' | 'Medical' | 'Education';
   description?: string;
   targetAmount?: number;
   collectedAmount?: number;
   zakatAllocatedAmount?: number;
   startDate: string;
   endDate: string;
-  status: 'Upcoming' | 'Active' | 'Completed' | 'Closed' | 'Archived';
+  status: 'Upcoming' | 'Active' | 'Completed' | 'Closed' | 'Archived'; // 'Closed' and 'Archived' are legacy read-only aliases normalized to 'Completed'
   priority?: PriorityLevel;
   authenticityStatus?: 'Pending Verification' | 'Verified' | 'Rejected' | 'On Hold' | 'Need More Details';
   publicVisibility?: 'Hold' | 'Ready to Publish' | 'Published';
@@ -483,7 +483,7 @@ export interface Lead extends DocumentData {
   zakatAllocatedAmount?: number;
   startDate: string;
   endDate: string;
-  status: 'Upcoming' | 'Active' | 'Completed' | 'Closed' | 'Archived';
+  status: 'Upcoming' | 'Active' | 'Completed' | 'Closed' | 'Archived'; // 'Closed' and 'Archived' are legacy read-only aliases normalized to 'Completed'
   priority?: PriorityLevel;
   authenticityStatus?: 'Pending Verification' | 'Verified' | 'Rejected' | 'On Hold' | 'Need More Details';
   publicVisibility?: 'Hold' | 'Ready to Publish' | 'Published';
@@ -668,7 +668,7 @@ export interface UserProfile extends DocumentData {
   phone?: string;
   loginId: string;
   userKey: string;
-   role: 'Admin' | 'User' | 'Donor' | 'Beneficiary' | 'Member' | 'Staff' | 'Guest';
+   role: 'Super Admin' | 'Admin' | 'User' | 'Donor' | 'Beneficiary' | 'Member' | 'Staff' | 'Guest';
   status: 'Active' | 'Inactive';
   permissions: UserPermissions;
   createdAt?: Timestamp | FieldValue;
@@ -748,4 +748,17 @@ export interface AuditLog extends DocumentData {
   newValue?: any;
   timestamp: Timestamp | FieldValue;
   metadata?: any;
+}
+
+export interface PurposeBackground extends DocumentData {
+  id: string;
+  url: string;
+  storagePath: string;
+  label: string;
+  purpose: string;
+  category?: string;
+  fileHash?: string;
+  createdAt?: Timestamp | FieldValue;
+  createdById?: string;
+  createdByName?: string;
 }

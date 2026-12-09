@@ -62,7 +62,7 @@ import { usePaymentGateways } from '@/hooks/use-payment-gateways';
 import { useAuth, useFirestore, useMemoFirebase, useDoc, doc, collection, getDocs, query, where, limit, getDoc, updateDoc, arrayUnion } from '@/firebase';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { cn } from '@/lib/utils';
+import { cn, isCompletedInitiativeStatus } from '@/lib/utils';
 import { createDonorAction } from '@/app/donors/actions';
 import { DonorSearchDialog } from './donor-search-dialog';
 import { VerificationRequestDialog } from './verification-request-dialog';
@@ -303,7 +303,7 @@ export function DonationForm({ donation, onSubmit, onCancel, campaigns = [], lea
   const { paymentSettings } = usePaymentSettings();
   const { isMasterEnabled, canDonorUseGateway } = usePaymentGateways();
 
-  const isStaff = userProfile?.role === 'Admin' || userProfile?.role === 'User' || userProfile?.role === 'Staff' || userProfile?.role === 'Member';
+  const isStaff = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || userProfile?.role === 'User' || userProfile?.role === 'Staff' || userProfile?.role === 'Member';
   const isDonorUser = !!userProfile && !isStaff;
   const isDonorSelfRecordAllowed = isDonorUser ? (paymentSettings?.isDonorSelfRecordPaymentEnabled !== false) : true;
   const isSubmissionAllowed = isStaff || (isDonorUser ? isDonorSelfRecordAllowed : true);
@@ -382,7 +382,7 @@ export function DonationForm({ donation, onSubmit, onCancel, campaigns = [], lea
     }
     const [type, id] = val.split('_');
     const targetItem = type === 'campaign' ? campaigns.find(c => c.id === id) : leads.find(l => l.id === id);
-    if (targetItem && (targetItem.status === 'Completed' || targetItem.status === 'Closed' || targetItem.status === 'Archived')) {
+    if (targetItem && isCompletedInitiativeStatus(targetItem.status)) {
       setClosedInitiativeConfirm({
         item: { id: targetItem.id, name: targetItem.name, status: targetItem.status || 'Closed', type: type as 'campaign' | 'lead' },
         onConfirm: () => {
@@ -430,7 +430,7 @@ export function DonationForm({ donation, onSubmit, onCancel, campaigns = [], lea
     return campaigns.filter(c => {
       const isAlreadyLinked = donation?.linkSplit?.some(link => link.linkId === c.id && link.linkType === 'campaign');
       const isDefaultContext = defaultLinkId === `campaign_${c.id}`;
-      return isAlreadyLinked || isDefaultContext || c.publicVisibility === 'Published' || c.status === 'Completed' || c.status === 'Closed' || c.status === 'Archived';
+      return isAlreadyLinked || isDefaultContext || c.publicVisibility === 'Published' || isCompletedInitiativeStatus(c.status);
     });
   }, [campaigns, donation, defaultLinkId]);
 
@@ -438,7 +438,7 @@ export function DonationForm({ donation, onSubmit, onCancel, campaigns = [], lea
     return leads.filter(l => {
       const isAlreadyLinked = donation?.linkSplit?.some(link => link.linkId === l.id && link.linkType === 'lead');
       const isDefaultContext = defaultLinkId === `lead_${l.id}`;
-      return isAlreadyLinked || isDefaultContext || l.publicVisibility === 'Published' || l.status === 'Completed' || l.status === 'Closed' || l.status === 'Archived';
+      return isAlreadyLinked || isDefaultContext || l.publicVisibility === 'Published' || isCompletedInitiativeStatus(l.status);
     });
   }, [leads, donation, defaultLinkId]);
 
@@ -886,7 +886,7 @@ export function DonationForm({ donation, onSubmit, onCancel, campaigns = [], lea
                                             <TableBody>
                                                 {linkSplitFields.map((field, index) => (
                                                     <TableRow key={field.id} className="hover:bg-primary/[0.02] border-b border-primary/5">
-                                                        <TableCell><FormField control={control} name={`linkSplit.${index}.linkId`} render={({ field }) => (<Select onValueChange={(val) => handleInitiativeSelect(val, field.onChange)} value={field.value} defaultValue={field.value} disabled={isReadOnly}><FormControl><SelectTrigger className="font-bold border-none bg-transparent shadow-none min-w-[200px] h-8"><SelectValue placeholder="Select target..."/></SelectTrigger></FormControl><SelectContent className="rounded-[12px] shadow-dropdown border-primary/10"><SelectItem value="unlinked" className="font-normal italic">-- Unallocated / General Fund --</SelectItem><SelectGroup><SelectLabel className="font-black text-primary/40 text-xs tracking-widest px-2 capitalize">Campaigns</SelectLabel>{filteredCampaigns.map(c => <SelectItem key={c.id} value={`campaign_${c.id}`} className="font-normal">{c.name}{c.caseId ? ` (Case ID: ${c.caseId})` : ''}{(c.status === 'Completed' || c.status === 'Closed' || c.status === 'Archived') ? ` [${c.status}]` : ''}</SelectItem>)}</SelectGroup><SelectGroup><Separator className="my-1 opacity-10"/><SelectLabel className="font-black text-primary/40 text-xs tracking-widest px-2 capitalize">Appeals</SelectLabel>{filteredLeads.map(l => <SelectItem key={l.id} value={`lead_${l.id}`} className="font-normal">{l.name}{l.caseId ? ` (Case ID: ${l.caseId})` : ''}{(l.status === 'Completed' || l.status === 'Closed' || l.status === 'Archived') ? ` [${l.status}]` : ''}</SelectItem>)}</SelectGroup></SelectContent></Select>)}/></TableCell>
+                                                        <TableCell><FormField control={control} name={`linkSplit.${index}.linkId`} render={({ field }) => (<Select onValueChange={(val) => handleInitiativeSelect(val, field.onChange)} value={field.value} defaultValue={field.value} disabled={isReadOnly}><FormControl><SelectTrigger className="font-bold border-none bg-transparent shadow-none min-w-[200px] h-8"><SelectValue placeholder="Select target..."/></SelectTrigger></FormControl><SelectContent className="rounded-[12px] shadow-dropdown border-primary/10"><SelectItem value="unlinked" className="font-normal italic">-- Unallocated / General Fund --</SelectItem><SelectGroup><SelectLabel className="font-black text-primary/40 text-xs tracking-widest px-2 capitalize">Campaigns</SelectLabel>{filteredCampaigns.map(c => <SelectItem key={c.id} value={`campaign_${c.id}`} className="font-normal">{c.name}{c.caseId ? ` (Case ID: ${c.caseId})` : ''}{isCompletedInitiativeStatus(c.status) ? ` [${c.status}]` : ''}</SelectItem>)}</SelectGroup><SelectGroup><Separator className="my-1 opacity-10"/><SelectLabel className="font-black text-primary/40 text-xs tracking-widest px-2 capitalize">Appeals</SelectLabel>{filteredLeads.map(l => <SelectItem key={l.id} value={`lead_${l.id}`} className="font-normal">{l.name}{l.caseId ? ` (Case ID: ${l.caseId})` : ''}{isCompletedInitiativeStatus(l.status) ? ` [${l.status}]` : ''}</SelectItem>)}</SelectGroup></SelectContent></Select>)}/></TableCell>
                                                         <TableCell><FormField control={control} name={`linkSplit.${index}.amount`} render={({ field }) => (<FormControl><Input type="number" placeholder="0.00" {...field} disabled={isReadOnly} className="border-none bg-transparent shadow-none font-bold font-mono h-8 text-primary"/></FormControl>)}/></TableCell>
                                                         <TableCell className="text-right pr-4">{!isReadOnly && <Button type="button" variant="ghost" size="icon" onClick={() => removeLinkSplit(index)} disabled={linkSplitFields.length <= 1} className="h-8 w-8 text-destructive transition-transform hover:scale-110"><Trash2 className="h-4 w-4"/></Button>}</TableCell>
                                                     </TableRow>
@@ -901,7 +901,7 @@ export function DonationForm({ donation, onSubmit, onCancel, campaigns = [], lea
                         </div>
                     ) : (
                         <FormField control={control} name={`linkSplit.0.linkId`} render={({ field }) => (
-                            <FormItem className="pl-6">{renderLabel('Allocate Funds To', 'linkSplit.0.linkId')}<Select onValueChange={(val) => handleInitiativeSelect(val, field.onChange)} value={field.value} defaultValue={field.value} disabled={isReadOnly}><FormControl><SelectTrigger className="font-bold text-primary"><SelectValue placeholder="Unallocated / General Fund"/></SelectTrigger></FormControl><SelectContent className="rounded-[12px] shadow-dropdown border-primary/10"><SelectItem value="unlinked" className="font-normal italic">-- Unallocated / Organization Fund --</SelectItem><SelectGroup><SelectLabel className="font-black text-primary/40 text-xs tracking-widest px-2 capitalize">Campaigns</SelectLabel>{filteredCampaigns.map(c => <SelectItem key={c.id} value={`campaign_${c.id}`} className="font-normal">{c.name}{c.caseId ? ` (Case ID: ${c.caseId})` : ''}{(c.status === 'Completed' || c.status === 'Closed' || c.status === 'Archived') ? ` [${c.status}]` : ''}</SelectItem>)}</SelectGroup><SelectGroup><Separator className="my-1 opacity-10"/><SelectLabel className="font-black text-primary/40 text-xs tracking-widest px-2 capitalize">Appeals</SelectLabel>{filteredLeads.map(l => <SelectItem key={l.id} value={`lead_${l.id}`} className="font-normal">{l.name}{l.caseId ? ` (Case ID: ${l.caseId})` : ''}{(l.status === 'Completed' || l.status === 'Closed' || l.status === 'Archived') ? ` [${l.status}]` : ''}</SelectItem>)}</SelectGroup></SelectContent></Select></FormItem>
+                            <FormItem className="pl-6">{renderLabel('Allocate Funds To', 'linkSplit.0.linkId')}<Select onValueChange={(val) => handleInitiativeSelect(val, field.onChange)} value={field.value} defaultValue={field.value} disabled={isReadOnly}><FormControl><SelectTrigger className="font-bold text-primary"><SelectValue placeholder="Unallocated / General Fund"/></SelectTrigger></FormControl><SelectContent className="rounded-[12px] shadow-dropdown border-primary/10"><SelectItem value="unlinked" className="font-normal italic">-- Unallocated / Organization Fund --</SelectItem><SelectGroup><SelectLabel className="font-black text-primary/40 text-xs tracking-widest px-2 capitalize">Campaigns</SelectLabel>{filteredCampaigns.map(c => <SelectItem key={c.id} value={`campaign_${c.id}`} className="font-normal">{c.name}{c.caseId ? ` (Case ID: ${c.caseId})` : ''}{isCompletedInitiativeStatus(c.status) ? ` [${c.status}]` : ''}</SelectItem>)}</SelectGroup><SelectGroup><Separator className="my-1 opacity-10"/><SelectLabel className="font-black text-primary/40 text-xs tracking-widest px-2 capitalize">Appeals</SelectLabel>{filteredLeads.map(l => <SelectItem key={l.id} value={`lead_${l.id}`} className="font-normal">{l.name}{l.caseId ? ` (Case ID: ${l.caseId})` : ''}{isCompletedInitiativeStatus(l.status) ? ` [${l.status}]` : ''}</SelectItem>)}</SelectGroup></SelectContent></Select></FormItem>
                         )}/>
                     )}
                     </div>

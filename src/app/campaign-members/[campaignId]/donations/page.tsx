@@ -249,6 +249,7 @@ function DonationListContent() {
   const [bulkLinkMode, setBulkLinkMode] = useState<'link' | 'unlink'>('link');
   
   const canUpdate =
+    userProfile?.role === 'Super Admin' ||
     userProfile?.role === 'Admin' ||
     !!getNestedValue(userProfile, 'permissions.campaigns.donations.update', false) ||
     !!getNestedValue(userProfile, 'permissions.donations.update', false);

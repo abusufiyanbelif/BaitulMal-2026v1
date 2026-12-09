@@ -62,7 +62,7 @@ export default function InfrastructureFundraisingPage() {
         status: 'Active' as const
     });
 
-    const canManage = userProfile?.role === 'Admin';
+    const canManage = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin';
 
     useEffect(() => {
         if (!firestore || isSessionLoading) return;

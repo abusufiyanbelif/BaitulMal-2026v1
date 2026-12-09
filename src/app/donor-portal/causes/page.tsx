@@ -1,6 +1,7 @@
 'use client';
 
 import { usePublicData } from '@/hooks/use-public-data';
+import { isCompletedInitiativeStatus } from '@/lib/utils';
 import { BrandedLoader } from '@/components/branded-loader';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -127,15 +128,10 @@ function DonorCauseCard({ cause }: { cause: any }) {
     );
 }
 
-const isCompletedCauseStatus = (s?: string) => {
-    const clean = (s || '').toLowerCase();
-    return clean === 'completed' || clean === 'closed' || clean === 'finished' || clean === 'archived';
-};
-
 export default function DonorCausesPage() {
     const { isLoading, campaignsWithProgress, leadsWithProgress } = usePublicData();
     const [filter, setFilter] = useState<'All' | 'Campaigns' | 'Appeals'>('All');
-    const [expandedSections, setExpandedSections] = useState<string[]>(['ongoing', 'archived']);
+    const [expandedSections, setExpandedSections] = useState<string[]>(['ongoing', 'completed']);
 
     const allCauses = useMemo(() => {
         const causes = [
@@ -155,11 +151,11 @@ export default function DonorCausesPage() {
     }, [allCauses, filter]);
 
     const ongoingCauses = useMemo(
-        () => filteredCauses.filter(c => !isCompletedCauseStatus(c.status)),
+        () => filteredCauses.filter(c => !isCompletedInitiativeStatus(c.status)),
         [filteredCauses]
     );
-    const archivedCauses = useMemo(
-        () => filteredCauses.filter(c => isCompletedCauseStatus(c.status)),
+    const completedCauses = useMemo(
+        () => filteredCauses.filter(c => isCompletedInitiativeStatus(c.status)),
         [filteredCauses]
     );
 
@@ -189,7 +185,7 @@ export default function DonorCausesPage() {
                 </div>
             </div>
 
-            {/* Grouped Active & Archived Sections */}
+            {/* Grouped Active & Completed Sections */}
             {filteredCauses.length > 0 ? (
                 <Accordion type="multiple" value={expandedSections} onValueChange={setExpandedSections} className="space-y-6">
                     {ongoingCauses.length > 0 && (
@@ -211,18 +207,18 @@ export default function DonorCausesPage() {
                         </AccordionItem>
                     )}
 
-                    {archivedCauses.length > 0 && (
-                        <AccordionItem value="archived" className="border border-slate-200/80 rounded-3xl px-6 bg-white shadow-sm overflow-hidden">
+                    {completedCauses.length > 0 && (
+                        <AccordionItem value="completed" className="border border-slate-200/80 rounded-3xl px-6 bg-white shadow-sm overflow-hidden">
                             <AccordionTrigger className="hover:no-underline py-5">
                                 <div className="flex items-center gap-3">
                                     <CheckCircle2 className="h-5 w-5 text-muted-foreground" />
-                                    <span className="text-lg font-black text-slate-700 tracking-tight">Archived Causes</span>
-                                    <Badge variant="secondary" className="text-[10px] font-bold bg-slate-100 text-slate-700">{archivedCauses.length}</Badge>
+                                    <span className="text-lg font-black text-slate-700 tracking-tight">Completed Causes</span>
+                                    <Badge variant="secondary" className="text-[10px] font-bold bg-slate-100 text-slate-700">{completedCauses.length}</Badge>
                                 </div>
                             </AccordionTrigger>
                             <AccordionContent className="pt-2 pb-6">
                                 <InitiativeYearMonthGroups
-                                    items={archivedCauses}
+                                    items={completedCauses}
                                     itemLabel={filter === 'Campaigns' ? 'Campaign' : filter === 'Appeals' ? 'Appeal' : 'Cause'}
                                     renderCard={(cause) => (
                                         <DonorCauseCard key={cause.id} cause={cause} />

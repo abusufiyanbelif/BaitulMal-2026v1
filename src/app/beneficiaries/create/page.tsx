@@ -22,7 +22,7 @@ export default function CreateBeneficiaryPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { userProfile, isLoading: isProfileLoading } = useSession();
 
-  const canCreate = userProfile?.role === 'Admin' || !!userProfile?.permissions?.beneficiaries?.create;
+  const canCreate = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!userProfile?.permissions?.beneficiaries?.create;
 
   const handleCreateBeneficiary = async (data: BeneficiaryFormData) => {
     if (!canCreate || !userProfile) {

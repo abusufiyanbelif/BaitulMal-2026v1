@@ -17,7 +17,7 @@ service cloud.firestore {
      * Layer 3: Firestore user doc role field (fallback)
      * This prevents rule-limit failures on rapid consecutive reads.
      */
-    function isAdmin() {
+    function isSovereignAdmin() {
       return isSignedIn() && (
         request.auth.uid in [
           'cyMl1lQME0Yur1YS3VCms1AvrOJ2',
@@ -27,12 +27,42 @@ service cloud.firestore {
         ] ||
         (request.auth.token.email != null && request.auth.token.email in [
           'baitulmalss.solapur@gmail.com',
+          'baitulmal.samajiksanstha.solapur@gmail.com',
           'abusufiyan.belif@gmail.com',
           'maazshaikh.official@gmail.com',
           'admin@example.com'
-        ]) ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'Admin')
+        ])
+      );
+    }
+
+    function isSuperAdmin() {
+      return isSovereignAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'Super Admin' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', '') == 'Active'
+      );
+    }
+
+    function isAdmin() {
+      return isSovereignAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in ['Admin', 'Super Admin']
+      );
+    }
+
+    /**
+     * Checks module permission while allowing Super Admins / legacy Admin accounts (without an explicit module key)
+     * and respecting scoped Admin accounts where `permissions.<module>` flags are explicitly stored.
+     */
+    function canAccessModuleAsAdminOrPerm(module, perm) {
+      return isSuperAdmin() || hasPermission(module, perm) || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'Admin' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', '') == 'Active' &&
+        !(module in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('permissions', {}).keys())
       );
     }
 
@@ -300,27 +330,27 @@ service cloud.firestore {
      */
     match /user_lookups/{lookupId} {
       allow get: if true;         // Login flow: phone/loginId → email lookup
-      allow list: if isAdmin();   // Listing all lookups is Admin-only (anti-enumeration)
-      allow create: if isAdmin(); // Only Admin/server actions can register new lookups
-      allow update: if isAdmin();
-      allow delete: if isAdmin();
+      allow list: if canAccessModuleAsAdminOrPerm('users', 'read');   // Listing all lookups requires user management read access
+      allow create: if canAccessModuleAsAdminOrPerm('users', 'create');
+      allow update: if canAccessModuleAsAdminOrPerm('users', 'update');
+      allow delete: if canAccessModuleAsAdminOrPerm('users', 'delete');
     }
 
     /**
      * USER PROFILES — Core identity and permission store.
-     * Admins: full access.
+     * User Managers & Sovereign Admins: scoped by `users` permission or legacy Admin.
      * Users: can read and update their own profile.
      * New users: can create their own profile during registration.
      * Donors/Beneficiaries: can read their own profile.
      */
     match /users/{userId} {
       allow get: if request.auth != null;
-      allow list: if isAdmin() || hasPermission('users', 'read');
-      // Create: Admin can create any profile. New user creates own profile.
-      allow create: if isAdmin() || hasPermission('users', 'create') ||
+      allow list: if canAccessModuleAsAdminOrPerm('users', 'read');
+      // Create: User managers or new user creates own profile.
+      allow create: if canAccessModuleAsAdminOrPerm('users', 'create') ||
                      (isOwner(userId) && request.resource.data.id == userId);
-      // Update: Admin always. Owner can update own non-sensitive fields.
-      allow update: if isAdmin() || hasPermission('users', 'update') ||
+      // Update: User managers always. Owner can update own non-sensitive fields.
+      allow update: if canAccessModuleAsAdminOrPerm('users', 'update') ||
                      (isOwner(userId) && resource != null && request.resource.data.id == resource.data.id &&
                       (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'permissions', 'status', 'organizationGroup', 'organizationRole'])));
       // Delete: Never from client — use Admin SDK only
@@ -392,6 +422,16 @@ service cloud.firestore {
       // Admin can manage all sessions
       allow write: if isAdmin();
       // Users cannot write sessions from client (server creates them)
+    }
+
+    // =========================================================================
+    // SHARED PURPOSE BACKGROUND GALLERY
+    // Reusable cover images grouped by Purpose (`backgrounds/{Purpose}/...`)
+    // =========================================================================
+    match /purpose_backgrounds/{bgId} {
+      allow read: if true;
+      allow create, update: if isStaff();
+      allow delete: if isAdmin();
     }
 
   }

@@ -27,15 +27,17 @@ import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, useFirestore, useMemoFirebase, useDoc, doc, sendPasswordResetEmail } from '@/firebase';
-import { createAdminPermissions, type UserPermissions, GROUPS } from '@/lib/modules';
+import { createAdminPermissions, createScopedAdminPermissions, type UserPermissions, GROUPS } from '@/lib/modules';
 import type { UserProfile } from '@/lib/types';
 import { userFormSchema, type UserFormData } from '@/lib/schemas';
-import { Loader2, Send, Replace, Trash2, FileIcon, ScanLine, Save, X, MessageCircle, HelpCircle, Info, Landmark, Plus, SmartphoneNfc, Users } from 'lucide-react';
+import { Loader2, Send, Replace, Trash2, FileIcon, ScanLine, Save, X, MessageCircle, HelpCircle, Info, Landmark, Plus, SmartphoneNfc, Users, ShieldCheck } from 'lucide-react';
 import { PermissionsTable } from './permissions-table';
-import { set, getInitials } from '@/lib/utils';
+import { set, getInitials, hasModulePermission, isSovereignAdminProfile } from '@/lib/utils';
 import { useSession as useCurrentUserSession } from '@/hooks/use-session';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { sendTelegramAction, sendWhatsAppAction, writeInAppNotificationAction, getTelegramBotInfoAction } from '@/app/messages/actions';
 import { BellRing, Wand2 } from 'lucide-react';
@@ -51,8 +53,13 @@ interface UserFormProps {
 export function UserForm({ user, onSubmit, onCancel, isSubmitting, isLoading, isReadOnly = false }: UserFormProps) {
   const isEditing = !!user;
   const { userProfile: currentUser } = useCurrentUserSession();
-  const isCurrentUserAdmin = currentUser?.role === 'Admin';
-  const canManageRoles = isCurrentUserAdmin || !!currentUser?.permissions?.users?.update || !!currentUser?.permissions?.users?.admin;
+  const isCurrentUserAdmin = isSovereignAdminProfile(currentUser) || hasModulePermission(currentUser, 'users', 'update');
+  const canManageRoles = isSovereignAdminProfile(currentUser) || hasModulePermission(currentUser, 'users', 'update') || hasModulePermission(currentUser, 'users', 'admin');
+  const isTargetSovereignAdmin = isSovereignAdminProfile(user);
+
+  const [isAdminScopeDialogOpen, setIsAdminScopeDialogOpen] = useState(false);
+  const [adminAllowUserCreation, setAdminAllowUserCreation] = useState(false);
+  const [adminAllowAllModules, setAdminAllowAllModules] = useState(false);
   
   const { toast } = useToast();
   const auth = useAuth();
@@ -121,12 +128,13 @@ export function UserForm({ user, onSubmit, onCancel, isSubmitting, isLoading, is
   
   useEffect(() => {
     if (user) {
+      const normalizedRole = (user.role === 'Staff' || user.role === 'Member') ? 'User' : (user.role || 'User');
       reset({
         name: user.name || '',
         email: user.email?.includes('@donor.demo.local') ? '' : user.email || '',
         userKey: user.userKey || '',
         loginId: user.loginId || '',
-        role: (user.role || 'User') as any,
+        role: normalizedRole as any,
         status: user.status || 'Active',
         password: '',
         telegramChatId: user.telegramChatId || '',
@@ -163,7 +171,7 @@ export function UserForm({ user, onSubmit, onCancel, isSubmitting, isLoading, is
       setPermissions(user.permissions || {});
       setPreview(user.idProofUrl || null);
     }
-  }, [user, reset, isEditing]);
+  }, [user, reset, isEditing, isReadOnly]);
 
   useEffect(() => {
     if (!isEditing && !getValues('userKey')) {
@@ -178,15 +186,27 @@ export function UserForm({ user, onSubmit, onCancel, isSubmitting, isLoading, is
     }
   }, [nameValue, isEditing, setValue, getValues]);
   
-  useEffect(() => {
-    if (roleValue === 'Admin') {
-      setPermissions(createAdminPermissions());
-    } else if (isEditing && user) {
-        setPermissions(user.permissions || {});
+  const openAdminScopeDialog = (preserveCurrentFlags: boolean) => {
+    if (preserveCurrentFlags) {
+      setAdminAllowUserCreation(Boolean(permissions?.users?.create || permissions?.users?.admin));
+      setAdminAllowAllModules(Boolean(permissions?.settings?.read || permissions?.settings?.admin));
     } else {
-        setPermissions({});
+      setAdminAllowUserCreation(false);
+      setAdminAllowAllModules(false);
     }
-  }, [roleValue, user, isEditing]);
+    setIsAdminScopeDialogOpen(true);
+  };
+
+  const handleConfirmAdminScope = () => {
+    setValue('role', 'Admin', { shouldDirty: true, shouldValidate: true });
+    setPermissions(
+      createScopedAdminPermissions({
+        allowUserCreation: adminAllowUserCreation,
+        allowAllModules: adminAllowAllModules,
+      })
+    );
+    setIsAdminScopeDialogOpen(false);
+  };
 
   useEffect(() => {
     const initialPermissions = user?.permissions || {};
@@ -1044,16 +1064,59 @@ export function UserForm({ user, onSubmit, onCancel, isSubmitting, isLoading, is
                             <TabsContent value="organization" className="mt-6 space-y-6 animate-fade-in-up">
                                 <FormField control={control as any} name="role" render={({ field }: any) => (
                                     <FormItem>
-                                        {renderLabel('Access Role', 'role')}
-                                        <Select onValueChange={field.onChange} value={field.value || 'User'} disabled={isFormDisabled || !canManageRoles}>
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            {renderLabel('Access Role', 'role')}
+                                            {field.value === 'Admin' && !isFormDisabled && canManageRoles && !isTargetSovereignAdmin && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() => openAdminScopeDialog(true)}
+                                                    className="h-7 text-[11px] font-bold border-primary/20 text-primary rounded-lg"
+                                                >
+                                                    <ShieldCheck className="h-3.5 w-3.5 mr-1.5" />
+                                                    Configure Admin Access
+                                                </Button>
+                                            )}
+                                        </div>
+                                        <Select
+                                            onValueChange={(nextRole) => {
+                                                if (nextRole === 'Super Admin') {
+                                                    field.onChange('Super Admin');
+                                                    setPermissions(createAdminPermissions());
+                                                    return;
+                                                }
+                                                if (nextRole === 'Admin') {
+                                                    openAdminScopeDialog(field.value === 'Admin');
+                                                    return;
+                                                }
+                                                field.onChange(nextRole);
+                                            }}
+                                            value={field.value || 'User'}
+                                            disabled={isFormDisabled || !canManageRoles}
+                                        >
                                             <FormControl><SelectTrigger className="font-bold"><SelectValue/></SelectTrigger></FormControl>
                                             <SelectContent className="rounded-[12px] shadow-dropdown">
-                                                <SelectItem value="Admin" className="font-bold text-red-600">Admin (Superuser)</SelectItem>
+                                                <SelectItem value="Super Admin" className="font-bold text-red-600">Super Admin (Superuser)</SelectItem>
+                                                <SelectItem value="Admin" className="font-bold text-primary">Admin (Core Modules + Optional User Creation)</SelectItem>
                                                 <SelectItem value="User" className="font-normal">User (Standard)</SelectItem>
                                                 <SelectItem value="Donor" className="font-normal">Donor (Portal only)</SelectItem>
                                                 <SelectItem value="Beneficiary" className="font-normal">Beneficiary (Portal only)</SelectItem>
                                             </SelectContent>
                                         </Select>
+                                        {field.value === 'Super Admin' && (
+                                            <FormDescription className="font-normal text-xs opacity-80">
+                                                Unrestricted full access across every system module, Settings, User Management, Diagnostics, and Verifications.
+                                            </FormDescription>
+                                        )}
+                                        {field.value === 'Admin' && (
+                                            <FormDescription className="font-normal text-xs opacity-80">
+                                                Full access to Campaigns, Leads, Donations, Donors, and Beneficiaries. User Creation:{' '}
+                                                <span className="font-bold text-primary">
+                                                    {(isTargetSovereignAdmin || permissions?.users?.create) ? 'Allowed' : 'Disabled'}
+                                                </span>.
+                                            </FormDescription>
+                                        )}
                                     </FormItem>
                                 )}/>
                                 <FormField control={control as any} name="organizationGroup" render={({ field }) => (
@@ -1072,10 +1135,30 @@ export function UserForm({ user, onSubmit, onCancel, isSubmitting, isLoading, is
                                 <FormField control={control as any} name="organizationRole" render={({ field }: any) => (<FormItem>{renderLabel('Organization Title', 'organizationRole')}<FormControl><Input placeholder="e.g. President, Treasurer" {...field} value={field.value || ''} disabled={isFormDisabled || !canManageRoles} className="font-normal" /></FormControl></FormItem>)}/>
                             </TabsContent>
                             <TabsContent value="permissions" className="mt-6 space-y-6 animate-fade-in-up">
-                                <div className="space-y-2">
-                                    <FormLabel className="font-bold text-primary">Granular Module Permissions</FormLabel>
-                                    <FormDescription className="font-normal text-xs opacity-70">Define Specific Access Levels Per Module. (Ignored If Admin Status Is Active).</FormDescription>
-                                    <PermissionsTable permissions={permissions} onPermissionChange={handlePermissionChange} role={roleValue === 'Admin' ? 'Admin' : 'User'} disabled={isFormDisabled || !canManageRoles} />
+                                <div className="space-y-3">
+                                    <div>
+                                        <FormLabel className="font-bold text-primary">Granular Module Permissions</FormLabel>
+                                        <FormDescription className="font-normal text-xs opacity-70">
+                                            {roleValue === 'Super Admin'
+                                                ? 'Super Admin accounts receive unrestricted access to every module and sub-module.'
+                                                : roleValue === 'Admin'
+                                                ? 'Core operational modules (Campaigns, Leads, Donations, Donors, Beneficiaries) are enabled for Admin. Optional modules like User Management reflect your Admin role checkboxes and can be fine-tuned below.'
+                                                : 'Define Specific Access Levels Per Module.'}
+                                        </FormDescription>
+                                    </div>
+                                    {(roleValue === 'Donor' || roleValue === 'Beneficiary') ? (
+                                        <div className="p-4 rounded-xl border border-amber-500/20 bg-amber-500/5 text-xs font-bold text-amber-800">
+                                            Portal-only accounts ({roleValue}) are restricted to their self-service portal and cannot access staff modules.
+                                        </div>
+                                    ) : (
+                                        <PermissionsTable
+                                            permissions={permissions}
+                                            onPermissionChange={handlePermissionChange}
+                                            role={roleValue === 'Super Admin' ? 'Super Admin' : (roleValue === 'Admin' ? 'Admin' : 'User')}
+                                            disabled={isFormDisabled || !canManageRoles}
+                                            isSovereignAdmin={isTargetSovereignAdmin}
+                                        />
+                                    )}
                                 </div>
                             </TabsContent>
                         </Tabs>
@@ -1093,6 +1176,77 @@ export function UserForm({ user, onSubmit, onCancel, isSubmitting, isLoading, is
               </div>
             )}
         </form>
+
+        <Dialog open={isAdminScopeDialogOpen} onOpenChange={setIsAdminScopeDialogOpen}>
+          <DialogContent className="sm:max-w-lg rounded-2xl border-primary/10">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-primary font-bold">
+                <ShieldCheck className="h-5 w-5 text-primary" />
+                Configure Admin Access Role
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                Assigning the <strong>Admin</strong> role grants full access (Create, Read, Update, Delete &amp; sub-modules) to all core operational modules below:
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 py-2">
+              <div className="p-3 rounded-xl bg-primary/5 border border-primary/10 flex flex-wrap gap-1.5">
+                {['Campaigns', 'Leads', 'Donations', 'Donors', 'Beneficiaries'].map((modName) => (
+                  <Badge key={modName} variant="secondary" className="bg-white text-primary border border-primary/15 font-bold text-[11px]">
+                    {modName} (Full Access)
+                  </Badge>
+                ))}
+              </div>
+
+              <div className="space-y-3">
+                <label
+                  htmlFor="admin-allow-user-creation"
+                  className="flex items-start gap-3 p-3.5 rounded-xl border border-primary/15 bg-white hover:bg-primary/[0.02] cursor-pointer transition-colors"
+                >
+                  <Checkbox
+                    id="admin-allow-user-creation"
+                    checked={adminAllowUserCreation}
+                    onCheckedChange={(checked) => setAdminAllowUserCreation(checked === true)}
+                    className="mt-0.5"
+                  />
+                  <div className="space-y-1">
+                    <span className="text-sm font-bold text-primary block">Allow User Creation &amp; Management</span>
+                    <span className="text-xs text-muted-foreground block">
+                      Optional: Check this to allow creating, viewing, editing, and managing team accounts in User Management. Leave unchecked to restrict User Creation.
+                    </span>
+                  </div>
+                </label>
+
+                <label
+                  htmlFor="admin-allow-all-modules"
+                  className="flex items-start gap-3 p-3.5 rounded-xl border border-primary/10 bg-white hover:bg-primary/[0.02] cursor-pointer transition-colors"
+                >
+                  <Checkbox
+                    id="admin-allow-all-modules"
+                    checked={adminAllowAllModules}
+                    onCheckedChange={(checked) => setAdminAllowAllModules(checked === true)}
+                    className="mt-0.5"
+                  />
+                  <div className="space-y-1">
+                    <span className="text-sm font-bold text-primary block">Allow System Settings, Approvals &amp; Tools</span>
+                    <span className="text-xs text-muted-foreground block">
+                      Optional: Grants full access to System Settings, Verifications, Analytics, Diagnostics, Extractor, Story Creator, Guidance, and Messaging.
+                    </span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsAdminScopeDialogOpen(false)} className="font-bold">
+                Cancel
+              </Button>
+              <Button type="button" onClick={handleConfirmAdminScope} className="font-bold">
+                Apply Admin Role
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
     </Form>
   );
 }

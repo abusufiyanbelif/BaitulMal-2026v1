@@ -26,6 +26,7 @@ import Link from 'next/link';
 import type { UserFormData } from '@/lib/schemas';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { UserForm } from '@/components/user-form';
+import { hasModulePermission } from '@/lib/utils';
 import { createUserAuthAction } from '../actions';
 import { BrandedLoader } from '@/components/branded-loader';
 
@@ -41,7 +42,7 @@ export default function CreateUserPage() {
   
   const { userProfile, isLoading: isProfileLoading } = useSession();
 
-  const canCreate = userProfile?.role === 'Admin' || !!userProfile?.permissions?.users?.create;
+  const canCreate = hasModulePermission(userProfile, 'users', 'create');
 
   const handleCreateUser = async (data: UserFormData) => {
     if (!firestore || !storage || !canCreate) {

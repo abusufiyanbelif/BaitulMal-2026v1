@@ -1,7 +1,7 @@
 # 📘 User Guide: /donor-portal/causes
     
 **Build Version:** `2026.10.10.1`
-**Last Updated:** 8/12/2026, 2:44:06 am
+**Last Updated:** 10/12/2026, 3:11:27 am
 **Internal Route:** `/donor-portal/causes`
 
 ---

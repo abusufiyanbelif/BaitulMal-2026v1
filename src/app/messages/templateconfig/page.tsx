@@ -86,7 +86,7 @@ export default function MessageTemplatesPage() {
     const [isTestingChannel, setIsTestingChannel] = useState<string | null>(null); // 'WhatsApp', 'Telegram', 'Email'
     const [testTab, setTestTab] = useState<'Telegram' | 'WhatsApp' | 'Email'>('Telegram');
 
-    const canManageTemplates = userProfile?.role === 'Admin';
+    const canManageTemplates = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin';
 
     // Categories for filter
     const categories = useMemo(() => {

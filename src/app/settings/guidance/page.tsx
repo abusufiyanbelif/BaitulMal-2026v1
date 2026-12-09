@@ -53,7 +53,7 @@ export default function GuidanceSettingsPage() {
         isPublic: true
     });
 
-    const canUpdate = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.settings.guidance.update', false);
+    const canUpdate = userProfile?.role === 'Super Admin' || !!getNestedValue(userProfile, 'permissions.settings.guidance.update', userProfile?.role === 'Admin');
 
     useEffect(() => {
         if (guidanceData) {

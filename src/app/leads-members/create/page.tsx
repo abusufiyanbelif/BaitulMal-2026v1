@@ -22,18 +22,20 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import type { Campaign, Lead, DonationCategory } from '@/lib/types';
+import type { Campaign, Lead, DonationCategory, PurposeBackground } from '@/lib/types';
 import { donationCategories, leadPurposesConfig, leadSeriousnessLevels, educationDegrees, educationYears, educationSemesters, priorityLevels } from '@/lib/modules';
 import { generateNextUseCaseIdClient, checkCaseIdConflictClient } from '@/lib/use-case-id';
-import { getStorageFolderPath, buildInitiativeBackgroundNames, buildScopedDocumentNames } from '@/lib/storage-path';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
+import { getStorageFolderPath, buildScopedDocumentNames } from '@/lib/storage-path';
+import { uploadPurposeBackgroundAsset } from '@/lib/background-gallery';
+import { getPurposeBackgroundsAction } from '@/lib/background-gallery-actions';
+import { PurposeBackgroundSelector } from '@/components/purpose-background-selector';
 import { FileUploader } from '@/components/file-uploader';
 import { BrandedLoader } from '@/components/branded-loader';
 import { notifyLeadAction } from '@/app/messages/actions';
 import { getDefaultImage, buildRegistryGalleryOptions } from '@/lib/default-images';
-import { cn, getImageSrc } from '@/lib/utils';
-import { Check, Sparkles } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 
 const leadSchema = z.object({
   name: z.string().min(3, 'Lead Name Must Be At Least 3 Characters.'),
@@ -107,10 +109,21 @@ export default function CreateLeadPage() {
     if (!firestore) return null;
     return collection(firestore, 'campaigns');
   }, [firestore]);
+  const [purposeBackgrounds, setPurposeBackgrounds] = useState<PurposeBackground[]>([]);
   const { data: leads, isLoading: areLeadsLoading } = useCollection<Lead>(leadsCollectionRef);
   const { data: allCampaigns } = useCollection<Campaign>(campaignsCollectionRef);
 
-  const canCreate = userProfile?.role === 'Admin' || !!userProfile?.permissions?.['leads-members']?.create;
+  useEffect(() => {
+    let active = true;
+    getPurposeBackgroundsAction()
+      .then((rows) => {
+        if (active) setPurposeBackgrounds(rows);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const canCreate = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!userProfile?.permissions?.['leads-members']?.create;
 
   const form = useForm<LeadFormValues>({
     resolver: zodResolver(leadSchema),
@@ -147,8 +160,11 @@ export default function CreateLeadPage() {
   
   const [selectedDefaultImageUrl, setSelectedDefaultImageUrl] = useState<string | null>(null);
   const [hasManualBackgroundPick, setHasManualBackgroundPick] = useState(false);
+  const [showAllPurposeBackgrounds, setShowAllPurposeBackgrounds] = useState(false);
 
   const purpose = form.watch('purpose');
+  const leadNameWatch = form.watch('name');
+  const diseaseWatch = form.watch('diseaseIdentified');
   const availableCategories = useMemo(() => {
     const selectedPurpose = leadPurposesConfig.find(p => p.id === purpose);
     return (selectedPurpose as any)?.categories || [];
@@ -156,10 +172,14 @@ export default function CreateLeadPage() {
   
   useEffect(() => {
     form.setValue('category', '');
+    setHasManualBackgroundPick(false);
   }, [purpose, form]);
 
   const category = form.watch('category');
-  const suggestedLeadImageUrl = useMemo(() => getDefaultImage(purpose, category), [purpose, category]);
+  const suggestedLeadImageUrl = useMemo(
+    () => getDefaultImage(purpose, category, `${diseaseWatch || ''} ${leadNameWatch || ''}`),
+    [purpose, category, diseaseWatch, leadNameWatch]
+  );
 
   useEffect(() => {
     if (!hasManualBackgroundPick) {
@@ -168,8 +188,13 @@ export default function CreateLeadPage() {
   }, [suggestedLeadImageUrl, hasManualBackgroundPick]);
 
   const galleryOptions = useMemo(
-    () => buildRegistryGalleryOptions(suggestedLeadImageUrl, allCampaigns, leads),
-    [suggestedLeadImageUrl, allCampaigns, leads]
+    () =>
+      buildRegistryGalleryOptions(suggestedLeadImageUrl, allCampaigns, leads, {
+        purposeFilter: purpose,
+        purposeBackgrounds,
+        includeAllPurposes: showAllPurposeBackgrounds,
+      }),
+    [suggestedLeadImageUrl, allCampaigns, leads, purpose, purposeBackgrounds, showAllPurposeBackgrounds]
   );
   
   const handleImageFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -257,14 +282,16 @@ export default function CreateLeadPage() {
             });
             
             setProgress(35);
-            setLoadingMessage('Uploading Background Evidence...');
-            const dateStr = new Date().toISOString().split('T')[0];
-            const bgNames = buildInitiativeBackgroundNames('lead', resolvedCaseId, newLeadId, data.name, dateStr);
-            const filePath = `${storageFolder}/${bgNames.storageFileName}`;
-            const fileRef = storageRef(storage, filePath);
-            await uploadBytes(fileRef, resizedBlob);
-            imageUrl = await getDownloadURL(fileRef);
-            imageUrlFilename = bgNames.dbFilename;
+            setLoadingMessage('Storing Background In Shared Purpose Folder...');
+            const uploadedBg = await uploadPurposeBackgroundAsset(firestore, storage, {
+                blob: resizedBlob,
+                purpose: data.purpose,
+                category: data.category,
+                label: data.name,
+                user: userProfile,
+            });
+            imageUrl = uploadedBg.url;
+            imageUrlFilename = uploadedBg.dbFilename;
         } catch (uploadError: any) {
             console.error("Image Upload Failed:", uploadError);
             toast({ title: 'Image Upload Failed', description: 'Lead was not created.', variant: 'destructive'});
@@ -437,92 +464,6 @@ export default function CreateLeadPage() {
               <FormField control={form.control} name="description" render={({ field }) => (
                 <FormItem>{renderLabel('Detailed Description', 'description')}<FormControl><Textarea placeholder="Background And Specific Needs..." {...field} rows={4} className="font-normal" /></FormControl><FormMessage /></FormItem>
               )}/>
-              <FormField control={form.control} name="imageFile" render={({ field }) => (
-                <FormItem>
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <FormLabel className="font-bold text-primary">Appeal Header Background</FormLabel>
-                        <label
-                            htmlFor="imageFile"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary/20 bg-primary/5 hover:bg-primary/10 text-primary text-xs font-bold cursor-pointer transition-colors touch-manipulation"
-                        >
-                            <UploadCloud className="h-3.5 w-3.5" />
-                            Upload Custom Image
-                        </label>
-                    </div>
-                    <label htmlFor="imageFile" className="relative flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-primary/20 rounded-xl cursor-pointer bg-card hover:bg-secondary transition-all overflow-hidden group">
-                        <input type="file" id="imageFile" className="hidden" accept="image/png, image/jpeg, image/webp" onChange={handleImageFileChange} />
-                        {imagePreview || selectedDefaultImageUrl ? (
-                            <>
-                                <Image src={imagePreview || getImageSrc(selectedDefaultImageUrl!)} alt="Preview" fill sizes="100vw" className="object-cover rounded-xl transition-transform duration-700 group-hover:scale-105" />
-                                <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-transparent group-hover:from-black/65 transition-colors" />
-                                {imagePreview ? (
-                                    <Button type="button" variant="destructive" size="icon" className="absolute top-2 right-2 h-7 w-7 shadow-lg z-10" onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleRemoveImage(); }}>
-                                        <Trash2 className="h-4 w-4" />
-                                    </Button>
-                                ) : (
-                                    <div className="absolute top-2 right-2 px-3 py-1 bg-primary text-white text-[9px] font-black uppercase tracking-widest rounded-full shadow-lg z-10 flex items-center gap-1">
-                                        <Sparkles className="h-3 w-3" /> Registry Suggestion
-                                    </div>
-                                )}
-                                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/25 text-white text-[11px] font-bold shadow-lg whitespace-nowrap pointer-events-none">
-                                    <UploadCloud className="h-3.5 w-3.5" />
-                                    Click To Upload Custom Background
-                                </div>
-                            </>
-                        ) : (
-                             <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                                <UploadCloud className="w-8 h-8 mb-2 text-muted-foreground" />
-                                <p className="mb-2 text-sm text-center text-muted-foreground font-normal">
-                                    <span className="font-bold text-primary">Click To Upload</span> Or Drag And Drop
-                                </p>
-                                <p className="text-[10px] text-muted-foreground font-normal tracking-tighter">PNG, JPG, WEBP Recommended</p>
-                            </div>
-                        )}
-                    </label>
-                    
-                    {/* Suggested Assets Selector */}
-                    <div className="pt-4 space-y-2">
-                        <Label className="text-[10px] font-black uppercase tracking-widest text-primary/40">Suggested Registry & Gallery Backgrounds ({galleryOptions.length})</Label>
-                        <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto pr-1">
-                            {galleryOptions.map(asset => (
-                                <button
-                                    key={asset.url}
-                                    type="button"
-                                    title={asset.label}
-                                    onClick={() => {
-                                        handleRemoveImage();
-                                        setHasManualBackgroundPick(true);
-                                        setSelectedDefaultImageUrl(asset.url);
-                                    }}
-                                    className={cn(
-                                        "relative w-full aspect-[3/2] rounded-lg overflow-hidden border-2 transition-all bg-secondary/40",
-                                        selectedDefaultImageUrl === asset.url ? "border-primary ring-2 ring-primary/20 scale-95" : "border-transparent opacity-70 hover:opacity-100"
-                                    )}
-                                >
-                                    <Image src={getImageSrc(asset.url)} alt={asset.label} fill sizes="120px" className="object-cover" />
-                                    {selectedDefaultImageUrl === asset.url && (
-                                        <div className="absolute inset-0 bg-primary/20 flex items-center justify-center">
-                                            <Check className="h-6 w-6 text-white" />
-                                        </div>
-                                    )}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                    <FormMessage />
-                </FormItem>
-              )}/>
-                 <FormItem>
-                    <FormLabel className="font-bold text-primary">Lead Documents & Proof</FormLabel>
-                    <FormControl>
-                        <FileUploader
-                            onFilesChange={setDocumentsToUpload}
-                            multiple={true}
-                            acceptedFileTypes="image/png, image/jpeg, image/webp, application/pdf"
-                        />
-                    </FormControl>
-                    <FormDescription className="text-xs font-normal opacity-70 italic">Upload Medical Reports, Marksheets, Or Verification Documents.</FormDescription>
-                </FormItem>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField control={form.control} name="purpose" render={({ field }) => (
                     <FormItem>
@@ -732,6 +673,41 @@ export default function CreateLeadPage() {
                       <FormMessage />
                   </FormItem>
               )}/>
+              <FormField control={form.control} name="imageFile" render={() => (
+                <FormItem>
+                    <PurposeBackgroundSelector
+                        title="Appeal Header Background"
+                        purpose={purpose}
+                        category={category}
+                        imagePreview={imagePreview}
+                        selectedDefaultImageUrl={selectedDefaultImageUrl}
+                        galleryOptions={galleryOptions}
+                        showAllPurposes={showAllPurposeBackgrounds}
+                        onToggleShowAllPurposes={() => setShowAllPurposeBackgrounds(v => !v)}
+                        onImageFileChange={handleImageFileChange}
+                        onRemoveImage={handleRemoveImage}
+                        onSelectGalleryUrl={(url) => {
+                            handleRemoveImage();
+                            setHasManualBackgroundPick(true);
+                            setSelectedDefaultImageUrl(url);
+                        }}
+                        hasUploadedFile={!!imagePreview}
+                        recommendedSizeText="PNG, JPG, WEBP Recommended"
+                    />
+                    <FormMessage />
+                </FormItem>
+              )}/>
+              <FormItem>
+                  <FormLabel className="font-bold text-primary">Lead Documents & Proof</FormLabel>
+                  <FormControl>
+                      <FileUploader
+                          onFilesChange={setDocumentsToUpload}
+                          multiple={true}
+                          acceptedFileTypes="image/png, image/jpeg, image/webp, application/pdf"
+                      />
+                  </FormControl>
+                  <FormDescription className="text-xs font-normal opacity-70 italic">Upload Medical Reports, Marksheets, Or Verification Documents.</FormDescription>
+              </FormItem>
               <div className="flex flex-col sm:flex-row justify-end gap-3 pt-6 border-t mt-6 bg-background/80 backdrop-blur-sm sticky bottom-0 p-4 z-50 shrink-0">
                   <Button type="button" variant="outline" onClick={() => router.push('/leads-members')} disabled={isLoading} className="w-full sm:w-auto font-bold border-primary/20 text-primary transition-transform active:scale-95">Discard</Button>
                   <Button type="button" variant="secondary" onClick={() => { form.reset(); setDocumentsToUpload([]); }} disabled={isLoading} className="w-full sm:w-auto font-bold transition-transform active:scale-95"><RotateCcw className="mr-2 h-4 w-4"/> Reset Form</Button>

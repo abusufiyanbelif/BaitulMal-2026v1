@@ -102,7 +102,7 @@ export function VerificationRequestDialog({
     // Otherwise, fallback to Admin or User role.
     const isAuthorized = authorizedVerifiers.length > 0 
         ? authorizedVerifiers.includes(u.id)
-        : (u.role === 'Admin' || u.role === 'User');
+        : (u.role === 'Super Admin' || u.role === 'Admin' || u.role === 'User');
 
     return isNotSelf && matchesSearch && isAuthorized;
   });

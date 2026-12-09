@@ -86,7 +86,7 @@
      
      // SECURITY COMPLIANT QUERY:
      // If not an Admin, we MUST filter by assignedVerifierIds to match the security rules.
-     if (userProfile.role !== 'Admin') {
+     if (userProfile.role !== 'Admin' && userProfile.role !== 'Super Admin') {
          return query(
            baseCol,
            where('assignedVerifierIds', 'array-contains', userProfile.id),
@@ -141,7 +141,7 @@
      // For admins, show all except self-requested. For members, show where they haven't approved yet.
      const othersRequests = filteredRequests.filter(req => req.requestedBy.id !== userProfile.id);
 
-     if (userProfile.role === 'Admin') return othersRequests;
+     if (userProfile.role === 'Admin' || userProfile.role === 'Super Admin') return othersRequests;
      return othersRequests.filter(req => 
        req.assignedVerifiers.some(v => v.id === userProfile.id && v.status === 'Pending')
      );

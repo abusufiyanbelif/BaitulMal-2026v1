@@ -339,7 +339,7 @@ export default function AppSettingsPage() {
         portals: false,
     });
     
-    const canUpdateSettings = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.settings.app.update', false);
+    const canUpdateSettings = userProfile?.role === 'Super Admin' || !!getNestedValue(userProfile, 'permissions.settings.app.update', userProfile?.role === 'Admin');
 
     const handleFieldChange = useCallback((field: keyof FormDataType, value: any) => {
         setEditableData(prev => prev ? { ...prev, [field]: value } : null);

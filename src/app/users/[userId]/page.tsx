@@ -36,7 +36,7 @@ import { updateUserAuthAction, mirrorIndividualUserToDonorAction, mirrorIndividu
 import { sendWhatsAppAction } from '@/app/messages/actions';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { recordAuditLogAction } from '@/app/audit/actions';
-import { generateChanges, serializeForAction } from '@/lib/utils';
+import { generateChanges, hasModulePermission, isSovereignAdminProfile, serializeForAction } from '@/lib/utils';
 import { AuditHistory } from '@/components/audit-history';
 
 export default function UserDetailsPage() {
@@ -90,22 +90,18 @@ export default function UserDetailsPage() {
       }
   };
 
-  const canUpdate = currentUserProfile?.role === 'Admin' || 
-                    currentUserProfile?.id === userId ||
-                    !!currentUserProfile?.permissions?.users?.update || 
-                    !!currentUserProfile?.permissions?.users?.create || 
-                    !!currentUserProfile?.permissions?.users?.delete;
+  const isCurrentUserAdmin = isSovereignAdminProfile(currentUserProfile) || hasModulePermission(currentUserProfile, 'users', 'update');
+  const canManageRoles = isSovereignAdminProfile(currentUserProfile) || hasModulePermission(currentUserProfile, 'users', 'update') || hasModulePermission(currentUserProfile, 'users', 'admin');
+  const canUpdate = canManageRoles || currentUserProfile?.id === userId;
 
   const handleSave = async (data: UserFormData) => {
-    if (!firestore || !storage || !user || !canUpdate || !auth) {
+    if (!firestore || !storage || !user || !currentUserProfile || !canUpdate || !auth) {
         toast({ title: 'Error', description: 'You do not have permission or services are unavailable.', variant: 'destructive' });
         setIsSubmitting(false);
         return;
     };
     setIsSubmitting(true);
 
-    const isCurrentUserAdmin = currentUserProfile?.role === 'Admin';
-    
     // Step 1: Update Firebase Auth if necessary
     let authUpdates: { email?: string; password?: string } = {};
     if (isCurrentUserAdmin && data.email && data.email !== user.email) {
@@ -231,17 +227,14 @@ export default function UserDetailsPage() {
     const docRef = doc(firestore, 'users', userId);
     const donorDocRef = doc(firestore, 'donors', userId);
     
-    const permissionsToSave = data.role === 'Admin' ? createAdminPermissions() : data.permissions;
+    const permissionsToSave = (isSovereignAdminProfile(user) || data.role === 'Super Admin') ? createAdminPermissions() : data.permissions;
     const updateData: Partial<UserProfile> = {
         name: data.name,
         phone: data.phone,
-        role: data.role,
-        status: data.status,
         gender: data.gender,
         dob: data.dob,
         address: data.address,
         panNumber: data.panNumber,
-        permissions: permissionsToSave,
         idProofType: data.idProofType,
         idNumber: data.idNumber,
         idProofUrl,
@@ -259,25 +252,34 @@ export default function UserDetailsPage() {
         customTelegramBotUsername: data.customTelegramBotUsername || '',
         notificationsEnabled: data.notificationsEnabled ?? true,
         whatsappNotificationsEnabled: data.whatsappNotificationsEnabled ?? true,
-        organizationGroup: (data.organizationGroup === 'none' ? null : data.organizationGroup) as any,
-        organizationRole: data.organizationRole,
         updatedAt: serverTimestamp(),
         updatedById: currentUserProfile.id,
         updatedByName: currentUserProfile.name,
     };
+
+    // Firestore rules restrict role/status/permissions/organizationGroup/organizationRole updates to Admins / users.update managers
+    if (canManageRoles) {
+        updateData.role = data.role;
+        updateData.status = data.status;
+        updateData.permissions = permissionsToSave;
+        updateData.organizationGroup = (data.organizationGroup === 'none' ? null : data.organizationGroup) as any;
+        updateData.organizationRole = data.organizationRole;
+    }
 
     if (data.password) {
         updateData.password = data.password;
     }
 
     // Mirror updates to Linked Donor Profile
-    const donorUpdateData = {
+    const donorUpdateData: Record<string, any> = {
         name: data.name,
         phone: data.phone || '',
         email: data.email || '',
-        status: data.status === 'Active' ? 'Active' : 'Inactive',
         updatedAt: serverTimestamp(),
     };
+    if (canManageRoles) {
+        donorUpdateData.status = data.status === 'Active' ? 'Active' : 'Inactive';
+    }
     
     let newEmail = user.email;
     let newLoginId = user.loginId;
@@ -294,31 +296,38 @@ export default function UserDetailsPage() {
     }
     
     batch.update(docRef, updateData as any);
-    batch.set(donorDocRef, donorUpdateData, { merge: true });
-
-    // Handle lookup table updates
-    if (user.loginId !== newLoginId) {
-        if (user.loginId) batch.delete(doc(firestore, 'user_lookups', user.loginId));
-        if (newLoginId) batch.set(doc(firestore, 'user_lookups', newLoginId), { email: newEmail, userKey: user.userKey });
-    } else if (user.email !== newEmail && newLoginId) {
-        batch.update(doc(firestore, 'user_lookups', newLoginId), { email: newEmail });
-    }
-    
-    if (user.phone !== data.phone) {
-        if (user.phone) batch.delete(doc(firestore, 'user_lookups', user.phone));
-        if (data.phone) batch.set(doc(firestore, 'user_lookups', data.phone), { email: newEmail, userKey: user.userKey });
-    } else if (user.email !== newEmail && data.phone) {
-        batch.update(doc(firestore, 'user_lookups', data.phone), { email: newEmail });
+    if (canManageRoles || donor) {
+        batch.set(donorDocRef, donorUpdateData, { merge: true });
     }
 
-    if (user.email !== newEmail && user.userKey) {
-        batch.update(doc(firestore, 'user_lookups', user.userKey), { email: newEmail });
+    // Handle lookup table updates safely using set+merge so missing legacy lookup docs do not abort the batch
+    if (canManageRoles || isCurrentUserAdmin) {
+        if (user.loginId !== newLoginId) {
+            if (user.loginId) batch.delete(doc(firestore, 'user_lookups', user.loginId));
+            if (newLoginId) batch.set(doc(firestore, 'user_lookups', newLoginId), { email: newEmail, userKey: user.userKey });
+        } else if (user.email !== newEmail && newLoginId) {
+            batch.set(doc(firestore, 'user_lookups', newLoginId), { email: newEmail, userKey: user.userKey }, { merge: true });
+        }
+        
+        if (user.phone !== data.phone) {
+            if (user.phone) batch.delete(doc(firestore, 'user_lookups', user.phone));
+            if (data.phone) batch.set(doc(firestore, 'user_lookups', data.phone), { email: newEmail, userKey: user.userKey });
+        } else if (user.email !== newEmail && data.phone) {
+            batch.set(doc(firestore, 'user_lookups', data.phone), { email: newEmail, userKey: user.userKey }, { merge: true });
+        }
+
+        if (user.email !== newEmail && user.userKey) {
+            batch.set(doc(firestore, 'user_lookups', user.userKey), { email: newEmail, userKey: user.userKey }, { merge: true });
+        }
     }
 
     try {
         await batch.commit();
         
-        // Log update
+        const { password: _omittedNewPassword, ...auditUpdateData } = updateData as any;
+        const { password: _omittedOldPassword, ...auditOriginalUser } = user as any;
+
+        // Log update (never store raw password in audit history)
         await recordAuditLogAction({
             targetId: userId,
             targetCollection: 'users',
@@ -326,9 +335,9 @@ export default function UserDetailsPage() {
             action: 'UPDATE',
             description: `User profile and permissions updated`,
             performedBy: { id: currentUserProfile.id, name: currentUserProfile.name },
-            changes: serializeForAction(generateChanges(user, updateData)),
-            originalValue: serializeForAction(user),
-            newValue: serializeForAction(updateData)
+            changes: serializeForAction(generateChanges(auditOriginalUser, auditUpdateData)),
+            originalValue: serializeForAction(auditOriginalUser),
+            newValue: serializeForAction(auditUpdateData)
         });
 
         // --- TRIGGER SECURITY NOTIFICATION ---
@@ -490,9 +499,11 @@ export default function UserDetailsPage() {
                   ) : (
                       <div className="text-center py-12 bg-primary/[0.01] rounded-2xl border border-dashed border-primary/10">
                           <p className="text-sm font-bold opacity-40 mb-4">No Linked Donor Profile Found.</p>
-                          <Button variant="outline" onClick={handleMirrorToDonor} className="font-bold text-xs h-10 border-primary/20 text-primary">
-                              Initialize Donor Profile
-                          </Button>
+                          {canManageRoles && (
+                              <Button variant="outline" onClick={handleMirrorToDonor} className="font-bold text-xs h-10 border-primary/20 text-primary">
+                                  Initialize Donor Profile
+                              </Button>
+                          )}
                       </div>
                   )}
               </TabsContent>
@@ -531,9 +542,11 @@ export default function UserDetailsPage() {
                   ) : (
                       <div className="text-center py-12 bg-primary/[0.01] rounded-2xl border border-dashed border-primary/10">
                           <p className="text-sm font-bold opacity-40 mb-4">No Linked Beneficiary Profile Found.</p>
-                          <Button variant="outline" onClick={handleMirrorToBeneficiary} className="font-bold text-xs h-10 border-primary/20 text-primary">
-                              Initialize Beneficiary Profile
-                          </Button>
+                          {canManageRoles && (
+                              <Button variant="outline" onClick={handleMirrorToBeneficiary} className="font-bold text-xs h-10 border-primary/20 text-primary">
+                                  Initialize Beneficiary Profile
+                              </Button>
+                          )}
                       </div>
                   )}
               </TabsContent>

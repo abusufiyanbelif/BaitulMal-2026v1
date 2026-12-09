@@ -8,7 +8,7 @@ const DOCS_ROOT = path.join(process.cwd(), 'docs');
 
 export async function GET(req: Request) {
     const session = await getServerSession();
-    if (!session || session.role !== 'Admin') {
+    if (!session || (session.role !== 'Admin' && session.role !== 'Super Admin')) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -71,7 +71,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
     const session = await getServerSession();
-    if (!session || session.role !== 'Admin') {
+    if (!session || (session.role !== 'Admin' && session.role !== 'Super Admin')) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 
@@ -114,7 +114,7 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
     const session = await getServerSession();
-    if (!session || session.role !== 'Admin') {
+    if (!session || (session.role !== 'Admin' && session.role !== 'Super Admin')) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
     }
 

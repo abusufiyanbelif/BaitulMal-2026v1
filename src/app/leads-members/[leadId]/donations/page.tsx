@@ -250,10 +250,12 @@ function LeadDonationListContent() {
   const [bulkLinkMode, setBulkLinkMode] = useState<'link' | 'unlink'>('link');
   
   const canUpdate =
+    userProfile?.role === 'Super Admin' ||
     userProfile?.role === 'Admin' ||
     !!getNestedValue(userProfile, 'permissions.leads-members.donations.update', false) ||
     !!getNestedValue(userProfile, 'permissions.donations.update', false);
   const canCreate =
+    userProfile?.role === 'Super Admin' ||
     userProfile?.role === 'Admin' ||
     !!getNestedValue(userProfile, 'permissions.leads-members.donations.create', false) ||
     !!getNestedValue(userProfile, 'permissions.donations.create', false);

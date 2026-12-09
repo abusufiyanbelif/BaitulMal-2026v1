@@ -112,7 +112,7 @@ export async function authenticatePortalUserAction(identifier: string, password:
 
         // 7. Determine Final Redirect
         let redirect = '/donor-portal';
-        if ((role as any) === 'Admin' || (role as any) === 'User' || (role as any) === 'Member' || (role as any) === 'Staff') redirect = '/dashboard';
+        if ((role as any) === 'Super Admin' || (role as any) === 'Admin' || (role as any) === 'User' || (role as any) === 'Member' || (role as any) === 'Staff') redirect = '/dashboard';
 
         return { 
             success: true, 
@@ -236,7 +236,7 @@ export async function sendPortalOTPAction(identifier: string, requestedRole?: 'D
             mergedName = targetDoc.name || mergedName;
         } else if (userSnap.exists) {
             targetDoc = userSnap.data();
-            profileType = targetDoc.role === 'Admin' ? 'Admin' : 'Member';
+            profileType = (targetDoc.role === 'Super Admin' || targetDoc.role === 'Admin') ? 'Admin' : 'Member';
             mergedName = targetDoc.name || mergedName;
         } else if (donorSnap.exists) {
             targetDoc = donorSnap.data();
@@ -364,7 +364,7 @@ export async function sendPortalOTPViaWhatsAppAction(identifier: string, request
             mergedName = targetDoc.name || mergedName;
         } else if (userSnap.exists) {
             targetDoc = userSnap.data();
-            profileType = targetDoc.role === 'Admin' ? 'Admin' : 'Member';
+            profileType = (targetDoc.role === 'Super Admin' || targetDoc.role === 'Admin') ? 'Admin' : 'Member';
             mergedName = targetDoc.name || mergedName;
         } else if (donorSnap.exists) {
             targetDoc = donorSnap.data();
@@ -515,7 +515,7 @@ export async function verifyPortalOTPAction(identifier: string, otp: string, req
 
         // 7. Determine Final Redirect
         let redirect = '/donor-portal';
-        if ((role as any) === 'Admin' || (role as any) === 'User' || (role as any) === 'Member' || (role as any) === 'Staff') redirect = '/dashboard';
+        if ((role as any) === 'Super Admin' || (role as any) === 'Admin' || (role as any) === 'User' || (role as any) === 'Member' || (role as any) === 'Staff') redirect = '/dashboard';
 
         return { 
             success: true, 

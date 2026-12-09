@@ -85,7 +85,7 @@ export default function NotificationSettingsPage() {
 
     const [editingGroup, setEditingGroup] = useState<Partial<NotificationGroup> | null>(null);
 
-    const canUpdate = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.settings.notifications.update', false);
+    const canUpdate = userProfile?.role === 'Super Admin' || !!getNestedValue(userProfile, 'permissions.settings.notifications.update', userProfile?.role === 'Admin');
 
     useEffect(() => {
         if (!firestore) return;

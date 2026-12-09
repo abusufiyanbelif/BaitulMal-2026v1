@@ -24,7 +24,7 @@ import {
 import { useSession } from '@/hooks/use-session';
 import { useBranding } from '@/hooks/use-branding';
 import { usePaymentSettings } from '@/hooks/use-payment-settings';
-import type { Campaign, Beneficiary, Donation, CampaignDocument, DonationCategory, Lead } from '@/lib/types';
+import type { Campaign, Beneficiary, Donation, CampaignDocument, DonationCategory, Lead, PurposeBackground } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -110,7 +110,10 @@ import type { ChartConfig } from '@/components/ui/chart';
 import { recalculateCampaignGoalAction } from '../../actions';
 import { syncInitiativeTotalsByIdAction } from '@/app/donations/actions';
 import { updateSingleUseCaseIdAction } from '@/app/settings/data-health/actions';
-import { getStorageFolderPath, buildInitiativeBackgroundNames, buildScopedDocumentNames } from '@/lib/storage-path';
+import { getStorageFolderPath, buildScopedDocumentNames } from '@/lib/storage-path';
+import { uploadPurposeBackgroundAsset } from '@/lib/background-gallery';
+import { getPurposeBackgroundsAction } from '@/lib/background-gallery-actions';
+import { PurposeBackgroundSelector } from '@/components/purpose-background-selector';
 import { PendingUpdateWarning } from '@/components/pending-update-warning';
 import { VerificationRequestDialog } from '@/components/verification-request-dialog';
 import { checkPendingVerificationAction, cleanupPendingVerificationsAction } from '@/app/verifications/actions';
@@ -118,7 +121,7 @@ import { recordAuditLogAction } from '@/app/audit/actions';
 import { generateChanges, getImageSrc, serializeForAction, isDonationLinkedToInitiative, getDonationLinkForInitiative } from '@/lib/utils';
 import { notifyCampaignAction } from '@/app/messages/actions';
 import { AuditHistory } from '@/components/audit-history';
-import { getDefaultImage, defaultRegistryAssets } from '@/lib/default-images';
+import { getDefaultImage, buildRegistryGalleryOptions } from '@/lib/default-images';
 import { PurposePlaceholder } from '@/components/purpose-placeholder';
 import type { PendingVerification } from '@/lib/types';
 
@@ -154,11 +157,11 @@ export default function CampaignSummaryPage() {
     const { paymentSettings, isLoading: isPaymentLoading } = usePaymentSettings();
     const { download } = useDownloadAs();
 
-    const canReadSummary = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.summary.read', false);
-    const canReadRation = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.ration.read', false);
-    const canReadBeneficiaries = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.beneficiaries.read', false);
-    const canReadDonations = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.donations.read', false);
-    const canUpdateSummary = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.update', false) || !!getNestedValue(userProfile, 'permissions.campaigns.summary.update', false);
+    const canReadSummary = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.summary.read', false);
+    const canReadRation = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.ration.read', false);
+    const canReadBeneficiaries = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.beneficiaries.read', false);
+    const canReadDonations = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.donations.read', false);
+    const canUpdateSummary = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.campaigns.update', false) || !!getNestedValue(userProfile, 'permissions.campaigns.summary.update', false);
 
 
 
@@ -187,6 +190,7 @@ export default function CampaignSummaryPage() {
     const [pendingSaveData, setPendingSaveData] = useState<any>(null);
     const [existingPendingRequest, setExistingPendingRequest] = useState<PendingVerification | null>(null);
     const [selectedDefaultImageUrl, setSelectedDefaultImageUrl] = useState<string | null>(null);
+    const [showAllPurposeBackgrounds, setShowAllPurposeBackgrounds] = useState(false);
 
     const [isEditCaseIdOpen, setIsEditCaseIdOpen] = useState(false);
     const [newCaseIdInput, setNewCaseIdInput] = useState('');
@@ -232,6 +236,7 @@ export default function CampaignSummaryPage() {
     const allDonationsCollectionRef = useMemoFirebase(() => (firestore) ? collection(firestore, 'donations') : null, [firestore]);
     const allCampaignsRef = useMemoFirebase(() => firestore ? collection(firestore, 'campaigns') : null, [firestore]);
     const allLeadsRef = useMemoFirebase(() => firestore ? collection(firestore, 'leads') : null, [firestore]);
+    const [purposeBackgrounds, setPurposeBackgrounds] = useState<PurposeBackground[]>([]);
 
     const { data: campaign, isLoading: isCampaignLoading, forceRefetch: forceRefetchCampaign } = useDoc<Campaign>(campaignDocRef);
     const { data: beneficiaries, isLoading: areBeneficiariesLoading } = useCollection<Beneficiary>(beneficiariesCollectionRef);
@@ -239,13 +244,46 @@ export default function CampaignSummaryPage() {
     const { data: globalCampaigns } = useCollection<Campaign>(allCampaignsRef);
     const { data: globalLeads } = useCollection<Lead>(allLeadsRef);
 
+    useEffect(() => {
+        let active = true;
+        getPurposeBackgroundsAction().then((rows) => { if (active) setPurposeBackgrounds(rows); }).catch(() => {});
+        return () => { active = false; };
+    }, []);
+
+    const purpose = useMemo(() => {
+        return editableCampaign.category || campaign?.category || 'General';
+    }, [editableCampaign.category, campaign?.category]);
+
+    const galleryOptions = useMemo(() => {
+        const activePurpose = editableCampaign.category || campaign?.category || 'General';
+        const suggested = getDefaultImage(activePurpose, undefined, editableCampaign.name || campaign?.name);
+        return buildRegistryGalleryOptions(
+            (!isImageDeleted ? (editableCampaign.imageUrl || selectedDefaultImageUrl || suggested) : suggested),
+            globalCampaigns,
+            globalLeads,
+            {
+                purposeFilter: activePurpose,
+                purposeBackgrounds,
+                includeAllPurposes: showAllPurposeBackgrounds,
+            }
+        );
+    }, [
+        editableCampaign.category,
+        editableCampaign.name,
+        editableCampaign.imageUrl,
+        campaign?.category,
+        campaign?.name,
+        selectedDefaultImageUrl,
+        isImageDeleted,
+        globalCampaigns,
+        globalLeads,
+        purposeBackgrounds,
+        showAllPurposeBackgrounds,
+    ]);
+
     const galleryImages = useMemo(() => {
-        const urls = new Set<string>();
-        defaultRegistryAssets.forEach(a => urls.add(a.url));
-        if (globalCampaigns) globalCampaigns.forEach(c => { if (c.imageUrl && !c.imageUrl.startsWith('data:')) urls.add(c.imageUrl); });
-        if (globalLeads) globalLeads.forEach(l => { if (l.imageUrl && !l.imageUrl.startsWith('data:')) urls.add(l.imageUrl); });
-        return Array.from(urls);
-    }, [globalCampaigns, globalLeads]);
+        return galleryOptions.map(o => o.url);
+    }, [galleryOptions]);
 
     const isLegacyData = useMemo(() => {
         return !!(campaign && !campaign.itemCategories && (campaign as any).rationLists);
@@ -483,19 +521,14 @@ export default function CampaignSummaryPage() {
         }
     }, [campaign, editMode]);
 
-    const purpose = useMemo(() => {
-        if (editableCampaign.category === 'Ration' || editableCampaign.category === 'Relief') return editableCampaign.category;
-        return 'Charity';
-    }, [editableCampaign.category]);
-
     // Handle default image suggestions when purpose changes
     useEffect(() => {
         // Only suggest a default image if there's no existing image, we're in edit mode, and the user hasn't explicitly deleted the current image
         if (editMode && purpose && !editableCampaign.imageUrl && !imagePreview && !isImageDeleted) {
-            const suggested = getDefaultImage(purpose);
+            const suggested = getDefaultImage(purpose, undefined, editableCampaign.name || campaign?.name);
             setSelectedDefaultImageUrl(suggested);
         }
-    }, [purpose, editMode, editableCampaign.imageUrl, imagePreview, isImageDeleted]);
+    }, [purpose, editableCampaign.name, campaign?.name, editMode, editableCampaign.imageUrl, imagePreview, isImageDeleted]);
 
     const isLoadingPage = isCampaignLoading || isProfileLoading || areBeneficiariesLoading || isBrandingLoading || isPaymentLoading;
 
@@ -565,15 +598,18 @@ export default function CampaignSummaryPage() {
         if (imageFile) {
             try {
                 const resizedBlob = await new Promise<Blob>((resolve) => {
-                    (Resizer as any).imageFileResizer(imageFile, 1024, 1024, 'PNG', 85, 0, (blob: any) => resolve(blob as Blob), 'blob');
+                    (Resizer as any).imageFileResizer(imageFile, 1280, 400, 'PNG', 85, 0, (blob: any) => resolve(blob as Blob), 'blob');
                 });
-                const dateStr = new Date().toISOString().split('T')[0];
-                const bgNames = buildInitiativeBackgroundNames('campaign', effectiveCaseId, campaignId, editableCampaign.name || campaign?.name, dateStr);
-                const filePath = `${storageFolder}/${bgNames.storageFileName}`;
-                const fileRef = storageRef(storage, filePath);
-                await uploadBytes(fileRef, resizedBlob);
-                imageUrl = await getDownloadURL(fileRef);
-                imageUrlFilename = bgNames.dbFilename;
+                const uploadedBg = await uploadPurposeBackgroundAsset(firestore, storage, {
+                    blob: resizedBlob,
+                    purpose: editableCampaign.category || campaign?.category || 'General',
+                    category: editableCampaign.category || campaign?.category,
+                    label: editableCampaign.name || campaign?.name,
+                    user: userProfile,
+                });
+                imageUrl = uploadedBg.url;
+                imageUrlFilename = uploadedBg.dbFilename;
+                getPurposeBackgroundsAction().then(setPurposeBackgrounds).catch(() => {});
             } catch (uploadError) {
                 toast({ title: 'Image Upload Failed', variant: 'destructive'});
                 setIsSubmitting(false);
@@ -742,10 +778,10 @@ export default function CampaignSummaryPage() {
                             { !editMode ? ( 
                                 <Button 
                                     onClick={() => setEditMode(true)} 
-                                    disabled={isLegacyData || (!!existingPendingRequest && userProfile?.role !== 'Admin')} 
+                                    disabled={isLegacyData || (!!existingPendingRequest && userProfile?.role !== 'Admin' && userProfile?.role !== 'Super Admin')} 
                                     className={cn(
                                         "font-bold shadow-md active:scale-95 transition-all duration-300 hover:shadow-xl",
-                                        (isLegacyData || (existingPendingRequest && userProfile?.role !== 'Admin')) ? "bg-muted text-muted-foreground" : "bg-primary hover:bg-primary/90 text-white"
+                                        (isLegacyData || (existingPendingRequest && userProfile?.role !== 'Admin' && userProfile?.role !== 'Super Admin')) ? "bg-muted text-muted-foreground" : "bg-primary hover:bg-primary/90 text-white"
                                     )}
                                 >
                                     <Edit className="mr-2 h-4 w-4" /> 
@@ -787,77 +823,6 @@ export default function CampaignSummaryPage() {
                     <CardContent className="space-y-4 pt-6 text-foreground font-normal">
                         {editMode ? (
                             <div className="space-y-6 font-normal animate-fade-in-zoom">
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <Label className="font-bold text-xs text-muted-foreground tracking-tight capitalize opacity-60">Upload Image</Label>
-                                        <div className="flex items-center gap-2">
-                                            <Label htmlFor="showCustomImage" className="text-[10px] font-bold text-muted-foreground">Show Custom Image</Label>
-                                            <Switch 
-                                                id="showCustomImage" 
-                                                checked={editableCampaign.showCustomImage} 
-                                                onCheckedChange={(val) => handleFieldChange('showCustomImage', val)} 
-                                                className="scale-75"
-                                            />
-                                        </div>
-                                    </div>
-                                    <Input id="imageFile" type="file" accept="image/*" onChange={handleImageFileChange} className="hidden" />
-                                    <label htmlFor="imageFile" className="relative flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-lg cursor-pointer bg-card hover:bg-secondary transition-all duration-300 group border-primary/20 overflow-hidden">
-                                        { (imagePreview || selectedDefaultImageUrl) && editableCampaign.showCustomImage ? ( 
-                                            <>
-                                                <Image src={getImageSrc(imagePreview || selectedDefaultImageUrl!)} alt="Preview" fill sizes="100vw" className="object-cover rounded-lg transition-transform duration-700 group-hover:scale-105" />
-                                                <div className="absolute inset-0 bg-black/20 group-hover:bg-black/10 transition-colors" />
-                                                
-                                                <Button type="button" variant="destructive" size="icon" className="absolute top-2 right-2 h-7 w-7 transition-all duration-300 hover:scale-110 active:scale-90 shadow-lg z-20" onClick={(e) => { e.preventDefault(); handleRemoveImage(); }}>
-                                                    <Trash2 className="h-4 w-4" />
-                                                </Button>
-
-                                                <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/25 text-white text-[11px] font-bold shadow-lg whitespace-nowrap pointer-events-none">
-                                                    <UploadCloud className="h-3.5 w-3.5" />
-                                                    Click To Upload Custom Background
-                                                </div>
-                                            </> 
-                                        ) : ( 
-                                            <div className="w-full h-full relative group">
-                                                <PurposePlaceholder purpose={editableCampaign.category} className="rounded-lg" />
-                                                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/25 group-hover:bg-black/35 transition-colors">
-                                                    <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/95 text-primary shadow-md text-xs font-bold">
-                                                        <UploadCloud className="w-4 h-4" />
-                                                        Click To Upload Custom Image
-                                                    </div>
-                                                </div>
-                                            </div> 
-                                        )}
-                                    </label>
-                                    
-                                    {/* Global Asset Gallery */}
-                                    <div className="pt-2 space-y-2">
-                                        <Label className="text-[10px] font-black uppercase tracking-widest text-primary/40">Global Image Gallery</Label>
-                                        <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
-                                            {galleryImages.map((url, idx) => (
-                                                <button
-                                                    key={idx}
-                                                    type="button"
-                                                    onClick={() => {
-                                                        handleRemoveImage();
-                                                        setIsImageDeleted(false); // Reset deletion state as we are selecting a new one
-                                                        setSelectedDefaultImageUrl(url);
-                                                    }}
-                                                    className={cn(
-                                                        "relative flex-shrink-0 w-24 h-16 rounded-lg overflow-hidden border-2 transition-all",
-                                                        selectedDefaultImageUrl === url ? "border-primary ring-2 ring-primary/20 scale-95" : "border-transparent opacity-60 hover:opacity-100"
-                                                    )}
-                                                >
-                                                    <Image src={getImageSrc(url)} alt={`Gallery Image ${idx}`} fill sizes="96px" className="object-cover" />
-                                                    {selectedDefaultImageUrl === url && (
-                                                        <div className="absolute inset-0 bg-primary/20 flex items-center justify-center">
-                                                            <Check className="h-6 w-6 text-white" />
-                                                        </div>
-                                                    )}
-                                                </button>
-                                            ))}
-                                        </div>
-                                    </div>
-                                </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                                     <div className="space-y-1">
                                         <Label className="font-bold text-xs text-muted-foreground tracking-tight capitalize">Category</Label>
@@ -866,6 +831,8 @@ export default function CampaignSummaryPage() {
                                             <SelectContent className="animate-fade-in-zoom border-primary/10 shadow-dropdown">
                                                 <SelectItem value="Ration" className="font-bold">Ration</SelectItem>
                                                 <SelectItem value="Relief" className="font-bold">Relief</SelectItem>
+                                                <SelectItem value="Medical" className="font-bold">Medical</SelectItem>
+                                                <SelectItem value="Education" className="font-bold">Education</SelectItem>
                                                 <SelectItem value="General" className="font-bold">General</SelectItem>
                                             </SelectContent>
                                         </Select>
@@ -917,6 +884,30 @@ export default function CampaignSummaryPage() {
                                         </Select>
                                     </div>
                                     <div className="space-y-1"><Label className="font-bold text-xs text-muted-foreground tracking-tight capitalize">Target Goal (₹)</Label><Input type="number" value={editableCampaign.targetAmount || 0} onChange={(e) => handleFieldChange('targetAmount', e.target.value)} className="text-primary font-bold transition-all duration-300 focus:shadow-md border-primary/10" /></div>
+                                </div>
+                                <div className="pt-2 border-t border-primary/10">
+                                    <PurposeBackgroundSelector
+                                        title="Campaign Header Background"
+                                        purpose={editableCampaign.category}
+                                        category={editableCampaign.category}
+                                        imagePreview={imageFile ? imagePreview : null}
+                                        selectedDefaultImageUrl={selectedDefaultImageUrl || (!isImageDeleted ? imagePreview : null)}
+                                        galleryOptions={galleryOptions}
+                                        showAllPurposes={showAllPurposeBackgrounds}
+                                        onToggleShowAllPurposes={() => setShowAllPurposeBackgrounds(v => !v)}
+                                        onImageFileChange={handleImageFileChange}
+                                        onRemoveImage={handleRemoveImage}
+                                        onSelectGalleryUrl={(url) => {
+                                            handleRemoveImage();
+                                            setIsImageDeleted(false);
+                                            setSelectedDefaultImageUrl(url);
+                                            setImagePreview(url);
+                                        }}
+                                        hasUploadedFile={!!imageFile}
+                                        inputId="summaryCampaignImageFile"
+                                        showCustomImage={editableCampaign.showCustomImage ?? true}
+                                        onShowCustomImageChange={(val) => handleFieldChange('showCustomImage', val)}
+                                    />
                                 </div>
                                 <div><Label className="font-bold text-xs text-muted-foreground tracking-tight capitalize">Description</Label><Textarea id="description" value={editableCampaign.description || ''} onChange={(e: any) => handleFieldChange('description', e.target.value)} className="mt-1 text-foreground font-normal transition-all duration-300 focus:shadow-md border-primary/10" rows={4} /></div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1422,14 +1413,14 @@ export default function CampaignSummaryPage() {
                     isOpen={isVerificationDialogOpen}
                     onOpenChange={setIsVerificationDialogOpen}
                     user={{ id: userProfile.id, name: userProfile.name }}
-                    isOptional={effectiveVerificationMode.toLowerCase() === 'optional' || userProfile.role === 'Admin'}
+                    isOptional={effectiveVerificationMode.toLowerCase() === 'optional' || userProfile.role === 'Admin' || userProfile.role === 'Super Admin'}
                     minApprovals={configSettings?.minApprovalsRequired || 1}
                     authorizedVerifiers={configSettings?.authorizedVerifiers}
                     onBypass={async () => {
                         setIsVerificationDialogOpen(false);
                         if (campaignId && firestore) {
                             // Automatically clean up any existing pending requests when Admin bypasses
-                            if (userProfile.role === 'Admin') {
+                            if (userProfile.role === 'Admin' || userProfile.role === 'Super Admin') {
                                 await cleanupPendingVerificationsAction(campaignId);
                             }
 

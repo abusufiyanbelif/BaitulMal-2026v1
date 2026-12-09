@@ -14,7 +14,7 @@ import { Progress } from '@/components/ui/progress';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { usePublicData } from '@/hooks/use-public-data';
 import Link from 'next/link';
-import { cn, getImageSrc } from '@/lib/utils';
+import { cn, getImageSrc, isCompletedInitiativeStatus } from '@/lib/utils';
 import { PurposePlaceholder } from '@/components/purpose-placeholder';
 import { CauseProgressBar } from '@/components/cause-progress-bar';
 import { InitiativeYearMonthGroups } from '@/components/initiative-year-month-groups';
@@ -257,17 +257,15 @@ export function PublicCampaignsView() {
     return items.sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
   }, [campaignsWithProgress, searchTerm, statusFilter, categoryFilter, dateRange, selectedYear]);
 
-  const isCompletedStatus = (s?: string) => s === 'Completed' || s === 'Closed' || s === 'Finished' || s === 'Archived' || s === 'completed' || s === 'closed';
-
   const sections = useMemo(() => {
-    const priorityItems = filteredCampaigns.filter(c => (c.priority === 'Urgent' || c.priority === 'High') && !isCompletedStatus(c.status));
+    const priorityItems = filteredCampaigns.filter(c => (c.priority === 'Urgent' || c.priority === 'High') && !isCompletedInitiativeStatus(c.status));
     const ongoingItems = filteredCampaigns.filter(c => (c.status === 'Active' || c.status === 'Upcoming') && !priorityItems.find(p => p.id === c.id));
-    const completedItems = filteredCampaigns.filter(c => isCompletedStatus(c.status));
+    const completedItems = filteredCampaigns.filter(c => isCompletedInitiativeStatus(c.status));
 
     return [
       { id: 'priority', title: 'Critical Initiatives', icon: AlertTriangle, items: priorityItems, color: 'text-red-600' },
       { id: 'ongoing_upcoming', title: 'Ongoing Campaigns', icon: Clock, items: ongoingItems, color: 'text-primary' },
-      { id: 'completed', title: 'Archived Campaigns', icon: CheckCircle2, items: completedItems, color: 'text-muted-foreground' }
+      { id: 'completed', title: 'Completed Campaigns', icon: CheckCircle2, items: completedItems, color: 'text-muted-foreground' }
     ].filter(s => s.items.length > 0);
   }, [filteredCampaigns]);
 
@@ -292,7 +290,7 @@ export function PublicCampaignsView() {
               </div>
               <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto">
                 <Select value={statusFilter} onValueChange={setStatusFilter} disabled={isLoading}><SelectTrigger className="w-full sm:w-[130px] h-9 text-xs font-normal border-primary/20 text-primary capitalize"><SelectValue placeholder="Status" /></SelectTrigger><SelectContent className="rounded-[12px] shadow-dropdown"><SelectItem value="All" className="font-normal capitalize">All Statuses</SelectItem><SelectItem value="Active" className="font-normal capitalize">Active</SelectItem><SelectItem value="Completed" className="font-normal capitalize">Completed</SelectItem><SelectItem value="Upcoming" className="font-normal capitalize">Upcoming</SelectItem></SelectContent></Select>
-                <Select value={categoryFilter} onValueChange={setCategoryFilter} disabled={isLoading}><SelectTrigger className="w-full sm:w-[130px] h-9 text-xs font-normal border-primary/20 text-primary capitalize"><SelectValue placeholder="Category" /></SelectTrigger><SelectContent className="rounded-[12px] shadow-dropdown"><SelectItem value="All" className="font-normal capitalize">All Categories</SelectItem><SelectItem value="Ration" className="font-normal capitalize">Ration</SelectItem><SelectItem value="Relief" className="font-normal capitalize">Relief</SelectItem><SelectItem value="General" className="font-normal capitalize">General</SelectItem></SelectContent></Select>
+                <Select value={categoryFilter} onValueChange={setCategoryFilter} disabled={isLoading}><SelectTrigger className="w-full sm:w-[130px] h-9 text-xs font-normal border-primary/20 text-primary capitalize"><SelectValue placeholder="Category" /></SelectTrigger><SelectContent className="rounded-[12px] shadow-dropdown"><SelectItem value="All" className="font-normal capitalize">All Categories</SelectItem><SelectItem value="Ration" className="font-normal capitalize">Ration</SelectItem><SelectItem value="Relief" className="font-normal capitalize">Relief</SelectItem><SelectItem value="Medical" className="font-normal capitalize">Medical</SelectItem><SelectItem value="Education" className="font-normal capitalize">Education</SelectItem><SelectItem value="General" className="font-normal capitalize">General</SelectItem></SelectContent></Select>
               </div>
               <div className="flex items-center gap-2 w-full sm:w-auto sm:border-l sm:border-primary/10 sm:pl-3">
                   <Select value={selectedYear} onValueChange={(val) => { setSelectedYear(val); setDateRange(undefined); }} disabled={isLoading}><SelectTrigger className="flex-1 sm:w-[100px] h-9 text-xs text-primary font-normal"><SelectValue placeholder="Year" /></SelectTrigger><SelectContent className="rounded-[12px] shadow-dropdown"><SelectItem value="All" className="font-normal">Year</SelectItem>{availableYears.map(y => <SelectItem key={y} value={y} className="font-normal">{y}</SelectItem>)}</SelectContent></Select>

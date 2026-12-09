@@ -118,7 +118,7 @@ export default function DonationsSummaryPage() {
     }, [firestore]);
     const { data: leads, isLoading: areLeadsLoading } = useCollection<Lead>(leadsCollectionRef);
 
-    const canRead = userProfile?.role === 'Admin' || !!userProfile?.permissions?.donations?.read;
+    const canRead = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!userProfile?.permissions?.donations?.read;
 
     const filteredDonations = useMemo(() => {
         if (!donations) return [];

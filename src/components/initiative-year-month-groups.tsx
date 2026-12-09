@@ -43,7 +43,7 @@ function resolveItemDate(item: YearMonthGroupItem): Date | null {
 }
 
 /**
- * Groups archived campaigns or leads inside collapsible Year accordions
+ * Groups completed campaigns or leads inside collapsible Year accordions
  * with Month sub-headers sorted newest-first.
  */
 export function InitiativeYearMonthGroups<T extends YearMonthGroupItem>({

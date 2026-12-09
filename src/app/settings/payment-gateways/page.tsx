@@ -43,7 +43,7 @@ export default function PaymentGatewaysSettingsPage() {
   const [formData, setFormData] = useState<PaymentGatewaySettings | null>(null);
   const [testingGateway, setTestingGateway] = useState<string | null>(null);
 
-  const canEdit = userProfile?.role === 'Admin';
+  const canEdit = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin';
 
   useEffect(() => {
     if (!formData) {

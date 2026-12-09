@@ -131,7 +131,7 @@ export default function LogManagementPage() {
     };
 
     useEffect(() => {
-        if (userProfile?.role === 'Admin') {
+        if (userProfile?.role === 'Admin' || userProfile?.role === 'Super Admin') {
             if (activeCategory === 'health') {
                 fetchHealth();
             } else {
@@ -210,7 +210,7 @@ export default function LogManagementPage() {
         }
     };
 
-    if (userProfile?.role !== 'Admin') {
+    if (userProfile?.role !== 'Admin' && userProfile?.role !== 'Super Admin') {
         return (
             <div className="flex flex-col items-center justify-center min-h-screen bg-slate-50 p-6">
                 <AlertCircle className="h-16 w-16 text-destructive mb-4" />

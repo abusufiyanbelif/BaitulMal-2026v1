@@ -163,6 +163,8 @@ export type UserPermissions = Partial<
 };
 
 
+export const ADMIN_CORE_MODULE_IDS = ['campaigns', 'leads-members', 'donations', 'donors', 'beneficiaries'] as const;
+
 export function createAdminPermissions(): UserPermissions {
   const allPermissions: UserPermissions = {};
   for (const mod of modules) {
@@ -179,4 +181,37 @@ export function createAdminPermissions(): UserPermissions {
     }
   }
   return allPermissions;
+}
+
+/**
+ * Creates a scoped Admin permissions map:
+ * - Always grants full access to core operational modules (Campaigns, Leads, Donations, Donors, Beneficiaries)
+ * - Optionally grants User Creation & Management (`users`) and System Settings / Tools
+ */
+export function createScopedAdminPermissions(options?: {
+  allowUserCreation?: boolean;
+  allowAllModules?: boolean;
+}): UserPermissions {
+  const allowUsers = Boolean(options?.allowUserCreation);
+  const allowAll = Boolean(options?.allowAllModules);
+  const result: UserPermissions = {};
+
+  for (const mod of modules) {
+    const modId = mod.id;
+    const isCore = (ADMIN_CORE_MODULE_IDS as readonly string[]).includes(modId);
+    const grantModule = isCore || (modId === 'users' ? allowUsers : allowAll);
+
+    for (const perm of mod.permissions) {
+      set(result, `${modId}.${perm}`, grantModule);
+    }
+    if ('subModules' in mod && mod.subModules) {
+      for (const subMod of mod.subModules) {
+        for (const subPerm of subMod.permissions) {
+          set(result, `${modId}.${subMod.id}.${subPerm}`, grantModule);
+        }
+      }
+    }
+  }
+
+  return result;
 }

@@ -474,8 +474,8 @@ export default function DonorProfilePage() {
     };
 
     const isLoading = donorLoading || sessionLoading || donationsLoading;
-    const canUpdate = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.donors.update', false);
-    const canDelete = userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.donors.delete', false);
+    const canUpdate = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.donors.update', false);
+    const canDelete = userProfile?.role === 'Super Admin' || userProfile?.role === 'Admin' || !!getNestedValue(userProfile, 'permissions.donors.delete', false);
 
     if (isLoading && !donor) return <BrandedLoader />;
     if (!donor) return <div className="p-20 text-center font-bold text-primary">Donor Profile Not Found.</div>;
@@ -493,14 +493,14 @@ export default function DonorProfilePage() {
                         {canUpdate && !isEditMode && (
                             <Button 
                                 onClick={() => setIsEditMode(true)} 
-                                disabled={!!existingPendingRequest && userProfile?.role !== 'Admin'}
+                                disabled={!!existingPendingRequest && userProfile?.role !== 'Admin' && userProfile?.role !== 'Super Admin'}
                                 className={cn(
                                     "font-bold shadow-sm active:scale-95 transition-transform h-9 px-4",
-                                    (existingPendingRequest && userProfile?.role !== 'Admin') ? "bg-muted text-muted-foreground" : "bg-primary hover:bg-primary/90 text-white"
+                                    (existingPendingRequest && userProfile?.role !== 'Admin' && userProfile?.role !== 'Super Admin') ? "bg-muted text-muted-foreground" : "bg-primary hover:bg-primary/90 text-white"
                                 )}
                             >
                                 <Edit className="mr-2 h-4 w-4"/> 
-                                {existingPendingRequest ? (userProfile?.role === 'Admin' ? "Admin Override" : "Approval Pending") : "Edit Profile"}
+                                {existingPendingRequest ? ((userProfile?.role === 'Admin' || userProfile?.role === 'Super Admin') ? "Admin Override" : "Approval Pending") : "Edit Profile"}
                             </Button>
                         )}
                         {canUpdate && (

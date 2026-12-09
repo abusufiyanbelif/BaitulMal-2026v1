@@ -13,7 +13,7 @@ Stores all staff and volunteer profiles.
   - `phone`: (string) 10-digit mobile number.
   - `loginId`: (string) Unique ID for sign-in.
   - `userKey`: (string) System-generated ID.
-  - `role`: (string) 'Admin' or 'User'.
+  - `role`: (string) `'Super Admin'`, `'Admin'`, `'User'`, `'Donor'`, or `'Beneficiary'` (`Admin` grants full access to Campaigns, Leads, Donations, Donors, and Beneficiaries, with optional User Creation & System Settings toggles).
   - `status`: (string) 'Active' or 'Inactive'.
   - `permissions`: (object) Granular module access flags.
   - `organizationGroup`: (string) 'founder', 'finance', 'member', etc.
@@ -69,12 +69,26 @@ Shared structure for community projects and individual cases.
   - `collectedAmount`: (number) Reconciled goal-eligible collected total synced via `syncInitiativeCollectedTotals`.
   - `zakatAllocatedAmount`: (number) Sum of separate cash Zakat allocated across eligible beneficiaries in the initiative's sub-collection.
   - `allowedDonationTypes`: (array) Donation categories allowed to contribute toward the fundraising goal progress bar.
-  - `status`: (string) `'Active'`, `'Upcoming'`, `'Completed'`.
+  - `status`: (string) `'Active'`, `'Upcoming'`, `'Completed'` (legacy `'Archived'` / `'Closed'` read-only aliases are normalized to `'Completed'` via Data Health).
   - `priority`: (string) `'Urgent'`, `'High'`, `'Medium'`, `'Low'`.
   - `publicVisibility`: (string) `'Published'`, `'Hold'`, `'Ready'`.
   - `itemCategories`: (array) Breakdown of required items and costs.
 - **Sub-collections**:
   - `beneficiaries`: Specific list of recipients for this project. Includes `kitAmount`, `isEligibleForZakat`, `zakatAllocation` (separate cash Zakat), and `status` (`Given` / `Pending`).
+
+### `purpose_backgrounds`
+Shared registry of deduplicated header background images stored in Firebase Storage under `backgrounds/{Purpose}/...`.
+- **Fields**:
+  - `purpose`: (string) Normalized folder/purpose name (`Medical`, `Education`, `Ration`, `Relief`, `Wedding`, `Loan`, `Masjid`, `Dargah`, `General`).
+  - `category`: (string|null) Optional campaign category mapping.
+  - `label`: (string) Display label in the background selector.
+  - `filename`: (string) Stored filename in `backgrounds/{Purpose}/`.
+  - `storagePath`: (string) Full Cloud Storage object path.
+  - `imageUrl`: (string) Reusable download URL linked by Campaigns & Appeals (`leads`).
+  - `fileHash`: (string) SHA-256 hex digest used to avoid duplicate uploads of identical images.
+  - `sourceType`: (string) `'upload'` or `'migration'`.
+  - `migratedFromPaths`: (array, optional) Legacy per-record paths consolidated into this shared asset.
+  - `usageCount`: (number) Reference counter incremented when linked or deduplicated.
 
 ## 3. Configuration & Metadata
 

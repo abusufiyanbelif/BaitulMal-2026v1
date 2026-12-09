@@ -168,7 +168,7 @@ export default function RegistryIndexPage() {
 
     if (isSessionLoading) return <BrandedLoader />;
 
-    if (userProfile?.role !== 'Admin') {
+    if (userProfile?.role !== 'Admin' && userProfile?.role !== 'Super Admin') {
         return (
             <div className="flex flex-col items-center justify-center min-h-screen bg-slate-50 p-6 text-center">
                 <div className="p-4 bg-red-50 rounded-full mb-6">

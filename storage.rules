@@ -35,11 +35,12 @@ service firebase.storage {
         ] ||
         (request.auth.token.email != null && request.auth.token.email in [
           'baitulmalss.solapur@gmail.com',
+          'baitulmal.samajiksanstha.solapur@gmail.com',
           'abusufiyan.belif@gmail.com',
           'maazshaikh.official@gmail.com',
           'admin@example.com'
         ]) ||
-        (userDocExists() && getUserData().get('role', 'User') == 'Admin')
+        (userDocExists() && getUserData().get('role', 'User') in ['Admin', 'Super Admin'])
       );
     }
 
@@ -186,6 +187,21 @@ service firebase.storage {
     match /diagnostics/{allPaths=**} {
       allow read: if isAdmin() || hasPermission('diagnostics', 'read');
       allow write: if isAdmin();
+    }
+
+    // =========================================================================
+    // SHARED PURPOSE BACKGROUND GALLERY
+    // Reusable cover images grouped by Purpose (`backgrounds/{Purpose}/...`)
+    // =========================================================================
+
+    match /backgrounds/{purpose}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin() ||
+                    hasPermission('campaigns', 'create') ||
+                    hasPermission('campaigns', 'update') ||
+                    hasPermission('leads-members', 'create') ||
+                    hasPermission('leads-members', 'update') ||
+                    isStaff();
     }
 
     // =========================================================================
