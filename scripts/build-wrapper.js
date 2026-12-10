@@ -44,7 +44,14 @@ function runBuild() {
     console.log(`🚀 Initiating Organization Build Sequence [v${version}]...`);
     
     try {
-        const output = execSync('npx next build', { encoding: 'utf8' });
+        const existingNodeOpts = process.env.NODE_OPTIONS || '';
+        const nodeOptions = existingNodeOpts.includes('--max-old-space-size')
+            ? existingNodeOpts
+            : `${existingNodeOpts} --max-old-space-size=3072`.trim();
+        const output = execSync('npx next build', {
+            encoding: 'utf8',
+            env: { ...process.env, NODE_OPTIONS: nodeOptions },
+        });
         console.log(output);
         
         const successLog = `BUILD SUCCESS LOG - ${new Date().toLocaleString()}\nVersion: ${version}\n\n${output}`;

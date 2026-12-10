@@ -30,7 +30,6 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { useSession } from '@/hooks/use-session';
 import { resolvePageHelp } from '@/lib/page-help-registry';
-import { readRegistryDocAction } from '@/app/registry-index/actions';
 import { MarkdownDocViewer } from '@/components/markdown-doc-viewer';
 
 export function PageHelpButton() {
@@ -78,13 +77,14 @@ export function PageHelpButton() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [helpEntry]);
 
-  // Load markdown doc when Doc tab opens
+  // Load markdown doc via dedicated /api/docs route when Doc tab opens
   useEffect(() => {
     if (!open || activeTab !== 'doc' || !selectedDocPath) return;
     let active = true;
     setIsDocLoading(true);
     setDocError(null);
-    readRegistryDocAction(selectedDocPath)
+    fetch(`/api/docs?path=${encodeURIComponent(selectedDocPath)}`)
+      .then((r) => r.json())
       .then((res) => {
         if (!active) return;
         if (res.success && res.content) {

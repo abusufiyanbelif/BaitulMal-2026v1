@@ -34,9 +34,24 @@ const nextConfig = {
   },
   experimental: {
     serverComponentsExternalPackages: ['genkit', '@genkit-ai/google-genai', '@genkit-ai/core', '@genkit-ai/ai', '@genkit-ai/flow'],
+    outputFileTracingExcludes: {
+      '*': ['./docs/**/history/**', './logs/**', './scripts/**'],
+    },
     outputFileTracingIncludes: {
-      '/registry-index': ['./docs/**/*'],
-      '/*': ['./docs/**/*'],
+      '/registry-index': [
+        './docs/*.md',
+        './docs/system_manual/*.md',
+        './docs/user-guides/*.md',
+        './docs/architecture/*.md',
+        './docs/releases/*.md',
+      ],
+      '/api/docs': [
+        './docs/*.md',
+        './docs/system_manual/*.md',
+        './docs/user-guides/*.md',
+        './docs/architecture/*.md',
+        './docs/releases/*.md',
+      ],
     },
     serverActions: {
       allowedOrigins: [
