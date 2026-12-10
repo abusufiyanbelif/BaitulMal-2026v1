@@ -87,5 +87,7 @@ export {
   signOut,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
-  signInWithCustomToken
+  signInWithCustomToken,
+  verifyPasswordResetCode,
+  confirmPasswordReset
 } from 'firebase/auth';

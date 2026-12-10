@@ -1,34 +1,29 @@
 'use server';
-/**
- * @fileOverview AI flow to extract structured data from an educational document image.
- *
- * - extractEducationFindings - Function to extract educational details from an image.
- * - ExtractEducationFindingsInput - Input type for extractEducationFindings.
- * - ExtractEducationFindingsOutput - Output type for extractEducationFindings.
- */
 
-import {ai} from '@/ai/genkit';
-import {z} from 'zod';
+import { ai } from '@/ai/genkit';
+import { z } from 'genkit';
+import { withAIRetry } from '@/lib/ai-retry';
+import { resolveMediaDataUri } from '@/lib/ai-media';
 
 const ExtractEducationFindingsInputSchema = z.object({
   reportDataUri: z
     .string()
     .describe(
-      "An image of an educational document as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'."
+      "An image or PDF of an educational document as a data URI or remote URL."
     ),
 });
 
 export type ExtractEducationFindingsInput = z.infer<typeof ExtractEducationFindingsInputSchema>;
 
 const AchievementSchema = z.object({
-    achievement: z.string().describe('A specific achievement, grade, or score from the document.'),
-    details: z.string().describe('Any relevant details, dates, or notes about the achievement.'),
+  achievement: z.string().describe('A specific achievement, grade, or score from the document.'),
+  details: z.string().optional().default('').describe('Any relevant details, dates, or notes about the achievement.'),
 });
 
 const ExtractEducationFindingsOutputSchema = z.object({
-  institution: z.string().describe('The name of the educational center.'),
-  degree: z.string().describe('The degree, course, or examination name.'),
-  achievements: z.array(AchievementSchema).describe('A structured list of key achievements, scores, or grades.'),
+  institution: z.string().optional().default('').describe('The name of the educational center.'),
+  degree: z.string().optional().default('').describe('The degree, course, or examination name.'),
+  achievements: z.array(AchievementSchema).default([]).describe('A structured list of key achievements, scores, or grades.'),
 });
 
 export type ExtractEducationFindingsOutput = z.infer<typeof ExtractEducationFindingsOutputSchema>;
@@ -36,7 +31,8 @@ export type ExtractEducationFindingsOutput = z.infer<typeof ExtractEducationFind
 export async function extractEducationFindings(
   input: ExtractEducationFindingsInput
 ): Promise<ExtractEducationFindingsOutput> {
-  return extractEducationFindingsFlow(input);
+  const normalizedUri = await resolveMediaDataUri(input.reportDataUri);
+  return extractEducationFindingsFlow({ reportDataUri: normalizedUri });
 }
 
 const prompt = ai.definePrompt({
@@ -44,13 +40,13 @@ const prompt = ai.definePrompt({
   model: 'googleai/gemini-2.5-flash',
   input: { schema: ExtractEducationFindingsInputSchema },
   output: { schema: ExtractEducationFindingsOutputSchema },
-  prompt: `You are an expert academic registrar tasked with extracting key information from an image of an educational document.
+  prompt: `You are an expert academic registrar tasked with extracting key information from an educational document (image or PDF).
 
-  Analyze the provided image and extract the center name, degree/examination, and key achievements or grades.
+  Analyze the provided document and extract the center name, degree/examination, and key achievements or grades.
 
-  Here is the image from the educational document:
+  Document:
   ---
-  Image: {{media url=reportDataUri}}
+  {{media url=reportDataUri}}
   ---
 
   Ensure that the extracted information is accurate and comprehensive.
@@ -64,9 +60,9 @@ const extractEducationFindingsFlow = ai.defineFlow(
     outputSchema: ExtractEducationFindingsOutputSchema,
   },
   async (input: ExtractEducationFindingsInput) => {
-    const { output } = await prompt(input);
+    const { output } = await withAIRetry(() => prompt(input));
     if (!output) {
-      throw new Error("The AI model did not return a valid output.");
+      throw new Error('The AI model did not return valid educational details.');
     }
     return output;
   }

@@ -1,54 +1,56 @@
-# 📘 User Guide: /leads-members/[leadId]
-    
-**Build Version:** `2026.10.10.1`
-**Last Updated:** 10/12/2026, 3:26:39 am
-**Internal Route:** `/leads-members/[leadId]`
+# User Guide: Appeal Expense Breakdown Workspace
+
+**Who This Page Is For:** Organization Staff & Admins  
+**Page Location:** `/leads-members/[leadId]`  
+**App Version:** `2026.10.10.1`
 
 ---
 
-## 🎯 Purpose
-Application Module
+## 1. What This Page Does
+Manage individual family Help Appeals (Hospital Bills, Operations, Medicines, School/College Fees, Utility Bills, Ration): separate Hold/Rejected/Completed sections, itemized costs, recipients, and multi-select donations.
 
-## 📋 Primary Use Cases
-- Track potential support requests and initial inquiry data.
-- Generate and download data reports for external audit.
+## 2. Mandatory vs Optional Fields (What to Fill)
+- **Appeal Title & Case Number** _(Mandatory)_
+  - **Choices / Examples:** Clear headline + Auto DDMMYYYYXX Case Number
+  - **What it means:** Identifies the appeal across donations and public pages.
+- **Purpose & Category** _(Mandatory)_
+  - **Choices / Examples:** Medical (Surgery/Medication/Hospital Bill/Doctor Fees), Education (School/College/Books), Relief (Ration/Utility Bill), General
+  - **What it means:** Unlocks Medical or Education sub-fields and auto-suggests matching cover images.
+- **Medical Disease & Seriousness** _(Conditional)_
+  - **Choices / Examples:** High / Moderate / Low + Disease keyword (e.g. Heart, Kidney, Child Operation, Medicine)
+  - **What it means:** Required when Purpose is Medical.
+- **Education Degree / Year / Semester** _(Conditional)_
+  - **Choices / Examples:** SSC to MBBS/B.Pharm/M.E., Year, Semester
+  - **What it means:** Shown when Purpose is Education.
+- **Target Amount (₹), Dates & Allowed Categories** _(Mandatory)_
+  - **Choices / Examples:** Rupee target + Start Date + Zakat/Sadaqah/Lillah selection
+  - **What it means:** Defines the fundraising goal and permitted funds.
+- **Progress, Authenticity & Website Visibility** _(Mandatory)_
+  - **Choices / Examples:** Status (Upcoming/Active/Completed) + Authenticity (Verified/Pending/Hold/Rejected) + Visibility (Hold/Ready/Published)
+  - **What it means:** Only Verified + Published appeals show publicly; Hold/Rejected stay separated in team sections.
+- **Cover Background & Proof Documents** _(Optional)_
+  - **Choices / Examples:** Purpose-filtered Gallery, Custom Photo, Hospital/Fee Docs (Public/Private flag)
+  - **What it means:** Keep sensitive IDs/phone numbers Private when publishing.
 
-## 🧪 Reproducible Steps
-- Navigate to `/leads-members/[leadId]` through the organization dashboard.
-- Interact with the available data fields and action buttons listed below.
+## 3. Common Tasks (Step-by-Step)
+### 1. Create a Medical Surgery or Medicine Appeal
+1. Fill Title, Date, Target Amount, and Purpose = Medical.
+2. Pick Category (e.g. Surgery or Medication), Seriousness, and Disease name.
+3. Choose Allowed Categories, Authenticity, Website Visibility, and a matched cover image below it -> Save.
 
-## 🏗️ Data Architecture (Firestore)
-*No direct Firestore collection interactions detected.*
+### 2. Manage Linked Donations or Recipients in Bulk
+1. Open the Appeal Donations or Beneficiaries tab -> check multiple rows -> apply Verify, Map Donor, Unlink, or Aid Status = Given.
 
-## ⌨️ Fields & Data Mapping
-The following fields are mapped within this interface:
-- Input: Category Name...
-- Input: Description...
-- Input: 0
-- Input: Select Type...
+## 4. Buttons You Will See on Screen
+- **Back To Leads**
+- **Cancel**
+- **Save Changes**
+- **Sync All Allotments**
+- **Add Line Item**
 
-## ⚡ Interactive Action Items
-- **Back To Leads**: Interactive button to initiate back to leads operation.
-- **Back To Leads**: Interactive button to initiate back to leads operation.
-- **Cancel**: Interactive button to initiate cancel operation (Triggers handleCancel).
-- **Save Changes**: Interactive button to initiate save changes operation (Triggers handleSave).
-- **setIsAddingCategory(false)}>**: Interactive button to initiate setisaddingcategory(false)}> operation (Triggers () => setIsAddingCategory(false)).
-- **handleDeleteItemClick(item.id, item.name)}>**: Interactive button to initiate handledeleteitemclick(item.id, item.name)}> operation (Triggers () => handleDeleteItemClick(item.id, item.name)).
-- **Add Line Item**: Interactive button to initiate add line item operation (Triggers handleAddItem).
-- **handleFieldChange**: Internal logic handler for FieldChange workflow.
-- **handleItemChange**: Internal logic handler for ItemChange workflow.
-- **handleAddItem**: Internal logic handler for AddItem workflow.
-- **handleAddCategory**: Internal logic handler for AddCategory workflow.
-- **handleDeleteCategory**: Internal logic handler for DeleteCategory workflow.
-- **handleDeleteItem**: Internal logic handler for DeleteItem workflow.
-- **handleDeleteItemClick**: Internal logic handler for DeleteItemClick workflow.
-- **handleDeleteItemConfirm**: Internal logic handler for DeleteItemConfirm workflow.
-- **handleSave**: Internal logic handler for Save workflow.
-- **handleCancel**: Internal logic handler for Cancel workflow.
-- **handleSyncKitAmounts**: Internal logic handler for SyncKitAmounts workflow.
-
-## 🛡️ Security & Access
-Access to this module is restricted based on organization roles (Admin, Staff, or Portal User). Ensure you have the necessary clearance before attempting modifications.
+## 5. How Totals & Privacy Rules Work
+- Completed appeals show Monthly and Yearly counts on both team and public pages.
+- Only Verified donations matching Allowed Categories count toward the goal bar.
 
 ---
-*Generated by Organization Documentation Engine v1.2*
+*Need quick help while working? Click the **Page Guide** button (or press `?`) in the top bar anytime.*

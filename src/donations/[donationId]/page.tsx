@@ -11,6 +11,7 @@ import { doc, DocumentReference, setDoc, serverTimestamp, collection, deleteFiel
 import Link from 'next/link';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import Resizer from 'react-image-file-resizer';
+import { prepareFileWithResizer } from '@/lib/client-scan-helper';
 import { useToast } from '@/hooks/use-toast';
 import { useDownloadAs } from '@/hooks/use-download-as';
 import type { Donation, Campaign, BrandingSettings, PaymentSettings, Lead, DonationLink, TransactionDetail } from '@/lib/types';
@@ -94,12 +95,10 @@ export default function UnlinkedDonationDetailsPage() {
                 if (transaction.screenshotFile) {
                     const file = (transaction.screenshotFile as FileList)[0];
                     if(file) {
-                        const resizedBlob = await new Promise<Blob>((resolve) => {
-                            (Resizer as any).imageFileResizer(file, 1024, 1024, 'PNG', 100, 0, (blob: any) => resolve(blob as Blob), 'blob');
-                        });
-                        const filePath = `donations/${docRef.id}/${data.donationDate}_${transaction.id}.png`;
+                        const { blobOrFile, extension } = await prepareFileWithResizer(file, Resizer);
+                        const filePath = `donations/${docRef.id}/${data.donationDate}_${transaction.id}.${extension}`;
                         const fileRef = storageRef(storage, filePath);
-                        const uploadResult = await uploadBytes(fileRef, resizedBlob);
+                        const uploadResult = await uploadBytes(fileRef, blobOrFile);
                         screenshotUrl = await getDownloadURL(uploadResult.ref);
                     }
                 }

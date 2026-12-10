@@ -20,7 +20,10 @@ import {
     MessageSquare,
     ShieldQuestion,
     Smartphone,
-    AlertTriangle
+    AlertTriangle,
+    Eye,
+    EyeOff,
+    CheckCircle2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useBranding } from '@/hooks/use-branding';
@@ -73,8 +76,11 @@ function PortalLoginContent() {
     const [showForgotDialog, setShowForgotDialog] = useState(false);
     const [forgotIdentifier, setForgotIdentifier] = useState('');
     const [forgotOtp, setForgotOtp] = useState('');
-    const [forgotStep, setForgotStep] = useState<'ID' | 'OTP' | 'RESET'>('ID');
+    const [forgotStep, setForgotStep] = useState<'ID' | 'OTP' | 'RESET' | 'SUCCESS'>('ID');
     const [newPassword, setNewPassword] = useState('');
+    const [confirmNewPassword, setConfirmNewPassword] = useState('');
+    const [showNewPassword, setShowNewPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [isForgotLoading, setIsForgotLoading] = useState(false);
 
     const handleLogin = async (e: React.FormEvent) => {
@@ -165,16 +171,21 @@ function PortalLoginContent() {
             setIsForgotLoading(false);
         } else if (forgotStep === 'RESET') {
             if (newPassword.length < 6) { toast({ title: "Too Short", description: "Min 6 characters", variant: "destructive" }); return; }
+            if (newPassword !== confirmNewPassword) { toast({ title: "Mismatch", description: "Passwords do not match.", variant: "destructive" }); return; }
             setIsForgotLoading(true);
             const res = await resetPasswordWithOTPAction(forgotIdentifier, forgotOtp, newPassword);
             if (res.success) {
                 toast({ title: "Password Reset", description: "You can now log in with your new password.", variant: "success" });
-                setShowForgotDialog(false);
-                setForgotStep('ID');
+                setForgotStep('SUCCESS');
             } else {
                 toast({ title: "Update Failed", description: res.message, variant: "destructive" });
             }
             setIsForgotLoading(false);
+        } else if (forgotStep === 'SUCCESS') {
+            setShowForgotDialog(false);
+            setForgotStep('ID');
+            setNewPassword('');
+            setConfirmNewPassword('');
         }
     };
 
@@ -401,7 +412,8 @@ function PortalLoginContent() {
                         <DialogDescription className="text-xs font-medium">
                             {forgotStep === 'ID' && "Enter your identification to receive a recovery code via Telegram."}
                             {forgotStep === 'OTP' && "A secure code has been sent to your Telegram account."}
-                            {forgotStep === 'RESET' && "Identity verified. Please set your new portal password."}
+                            {forgotStep === 'RESET' && "Identity verified. Please set and confirm your new portal password."}
+                            {forgotStep === 'SUCCESS' && "Password updated successfully. You may now sign in."}
                         </DialogDescription>
                     </DialogHeader>
                     
@@ -430,15 +442,59 @@ function PortalLoginContent() {
                             </div>
                         )}
                         {forgotStep === 'RESET' && (
-                            <div className="space-y-2">
-                                <Label className="text-[10px] font-black tracking-widest text-slate-400">New Password</Label>
-                                <Input 
-                                    type="password"
-                                    placeholder="••••••••" 
-                                    className="h-12 rounded-2xl border-slate-100 bg-slate-50 font-medium"
-                                    value={newPassword}
-                                    onChange={(e) => setNewPassword(e.target.value)}
-                                />
+                            <div className="space-y-4">
+                                <div className="space-y-2">
+                                    <Label className="text-[10px] font-black tracking-widest text-slate-400">New Password</Label>
+                                    <div className="relative">
+                                        <Input 
+                                            type={showNewPassword ? 'text' : 'password'}
+                                            placeholder="At least 6 characters" 
+                                            className="h-12 rounded-2xl border-slate-100 bg-slate-50 font-medium pr-10"
+                                            value={newPassword}
+                                            onChange={(e) => setNewPassword(e.target.value)}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowNewPassword((prev) => !prev)}
+                                            aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary transition-colors"
+                                        >
+                                            {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label className="text-[10px] font-black tracking-widest text-slate-400">Confirm New Password</Label>
+                                    <div className="relative">
+                                        <Input 
+                                            type={showConfirmPassword ? 'text' : 'password'}
+                                            placeholder="Re-enter new password" 
+                                            className="h-12 rounded-2xl border-slate-100 bg-slate-50 font-medium pr-10"
+                                            value={confirmNewPassword}
+                                            onChange={(e) => setConfirmNewPassword(e.target.value)}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowConfirmPassword((prev) => !prev)}
+                                            aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-primary transition-colors"
+                                        >
+                                            {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                        </button>
+                                    </div>
+                                    {confirmNewPassword && newPassword !== confirmNewPassword && (
+                                        <p className="text-[11px] font-semibold text-destructive">Passwords do not match.</p>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                        {forgotStep === 'SUCCESS' && (
+                            <div className="py-4 text-center space-y-3">
+                                <div className="h-14 w-14 rounded-full bg-emerald-100 flex items-center justify-center mx-auto">
+                                    <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+                                </div>
+                                <p className="text-sm font-bold text-slate-800">Your portal password has been updated.</p>
+                                <p className="text-xs text-slate-500">Click below to return cleanly to Portal Login and sign in.</p>
                             </div>
                         )}
                     </div>
@@ -450,7 +506,7 @@ function PortalLoginContent() {
                             disabled={isForgotLoading}
                         >
                             {isForgotLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : (
-                                forgotStep === 'ID' ? "Send Recovery Code" : (forgotStep === 'OTP' ? "Verify Code" : "Update Password")
+                                forgotStep === 'ID' ? "Send Recovery Code" : (forgotStep === 'OTP' ? "Verify Code" : (forgotStep === 'RESET' ? "Update Password" : "Continue to Portal Login"))
                             )}
                         </Button>
                     </DialogFooter>

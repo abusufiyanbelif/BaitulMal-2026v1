@@ -1,4 +1,5 @@
 import Resizer from 'react-image-file-resizer';
+import { prepareFileWithResizer } from '@/lib/client-scan-helper';
 import { ref as storageRef, uploadBytes, getDownloadURL, type FirebaseStorage } from 'firebase/storage';
 import type { Campaign, Lead } from '@/lib/types';
 import {
@@ -74,18 +75,7 @@ export async function prepareDonationSubmissionWithUploads({
     if (fileList && fileList.length > 0) {
       const file = fileList[0];
       if (file) {
-        const resizedBlob = await new Promise<Blob>((resolve) => {
-          (Resizer as any).imageFileResizer(
-            file,
-            1024,
-            1024,
-            'PNG',
-            100,
-            0,
-            (blob: any) => resolve(blob as Blob),
-            'blob'
-          );
-        });
+        const { blobOrFile, extension } = await prepareFileWithResizer(file, Resizer);
         const fileName = buildDonationEvidenceFileName(
           {
             caseIds: linkedCaseIds,
@@ -94,10 +84,10 @@ export async function prepareDonationSubmissionWithUploads({
             donorName: data.donorName,
           },
           `${data.donationDate || new Date().toISOString().split('T')[0]}_${transaction.id || Date.now()}`,
-          'png'
+          extension
         );
         const fileRef = storageRef(storage, `${storageFolder}/${fileName}`);
-        await uploadBytes(fileRef, resizedBlob);
+        await uploadBytes(fileRef, blobOrFile);
         screenshotUrl = await getDownloadURL(fileRef);
         screenshotFilename = fileName;
       }

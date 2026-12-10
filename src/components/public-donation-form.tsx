@@ -58,8 +58,10 @@ import {
     HelpCircle,
     PhoneCall,
     Building2,
-    Lock
+    Lock,
+    FileText
 } from 'lucide-react';
+import { prepareScanPayload, readApiErrorMessage, normalizeIsoDate } from '@/lib/client-scan-helper';
 import { useToast } from '@/hooks/use-toast';
 import { 
     processPublicDonationAction, 
@@ -295,19 +297,14 @@ export function PublicDonationForm({
     const handleScanScreenshot = async () => {
         const fileList = getValues('screenshotFile');
         if (!fileList || fileList.length === 0) {
-            toast({ title: 'No Evidence', description: 'Please upload a payment screenshot first.', variant: 'destructive' });
+            toast({ title: 'No Evidence', description: 'Please upload a payment receipt (image or PDF) first.', variant: 'destructive' });
             return;
         }
 
         setIsScanning(true);
         try {
             const file = fileList[0];
-            const dataUri = await new Promise<string>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onload = (e) => resolve(e.target?.result as string);
-                reader.onerror = reject;
-                reader.readAsDataURL(file);
-            });
+            const dataUri = await prepareScanPayload(file);
 
             const apiResponse = await fetch('/api/scan-payment', { 
                 method: 'POST', 
@@ -315,14 +312,25 @@ export function PublicDonationForm({
                 body: JSON.stringify({ photoDataUri: dataUri }) 
             });
             
-            if (!apiResponse.ok) throw new Error('AI Scan Request Failed');
+            if (!apiResponse.ok) {
+                throw new Error(await readApiErrorMessage(apiResponse, 'AI Scan Request Failed'));
+            }
             const response = await apiResponse.json();
             
-            if (response.amount) setValue('amount', response.amount, { shouldDirty: true, shouldValidate: true });
+            if (response.amount !== undefined && response.amount !== null && Number(response.amount) > 0) {
+                setValue('amount', response.amount, { shouldDirty: true, shouldValidate: true });
+            }
             if (response.transactionId) setValue('transactionId', response.transactionId, { shouldDirty: true, shouldValidate: true });
-            if (response.upiId) setValue('paymentProvider', response.upiId, { shouldDirty: true, shouldValidate: true });
-            if (response.date) setValue('donationDate', response.date, { shouldDirty: true, shouldValidate: true });
-            if (response.onlineProvider) setValue('paymentMethod', 'UPI');
+            if (response.onlineProvider || response.upiId) {
+                setValue('paymentMethod', 'UPI', { shouldDirty: true, shouldValidate: true });
+                setValue('paymentProvider', response.onlineProvider || response.upiId, { shouldDirty: true, shouldValidate: true });
+            }
+            if (response.date) {
+                setValue('donationDate', normalizeIsoDate(response.date) || response.date, { shouldDirty: true, shouldValidate: true });
+            }
+            if (response.senderName && !getValues('donorName')) {
+                setValue('donorName', response.senderName, { shouldDirty: true, shouldValidate: true });
+            }
 
             toast({ title: 'AI Scan Successful', description: 'Transaction details extracted and date synced.', variant: "success"});
         } catch (error: any) {
@@ -1228,11 +1236,11 @@ export function PublicDonationForm({
                                             name="screenshotFile"
                                             render={({ field: { value, onChange, ...field } }) => (
                                                 <FormItem>
-                                                    <FormLabel className="font-bold text-xs uppercase tracking-widest text-slate-500">Payment Screenshot Proof (Optional)</FormLabel>
+                                                    <FormLabel className="font-bold text-xs uppercase tracking-widest text-slate-500">Payment Receipt Proof (Image / PDF, Optional)</FormLabel>
                                                     <FormControl>
                                                         <Input 
                                                             type="file" 
-                                                            accept="image/*" 
+                                                            accept="image/*,application/pdf" 
                                                             onChange={(e) => onChange(e.target.files)}
                                                             className="h-11 rounded-xl border-slate-200 font-medium" 
                                                         />
@@ -1245,11 +1253,20 @@ export function PublicDonationForm({
                                         {preview && (
                                             <div className="space-y-2">
                                                 <div className="relative w-full h-36 rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden">
-                                                    <Image src={preview} alt="Evidence Preview" fill className="object-contain p-2" />
+                                                    {preview.startsWith('data:application/pdf') || screenshotFile?.[0]?.type === 'application/pdf' || screenshotFile?.[0]?.name?.toLowerCase().endsWith('.pdf') ? (
+                                                        <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-emerald-700 p-3">
+                                                            <FileText className="h-8 w-8" />
+                                                            <span className="text-xs font-bold truncate max-w-full">
+                                                                {screenshotFile?.[0]?.name || 'PDF Receipt Attached'}
+                                                            </span>
+                                                        </div>
+                                                    ) : (
+                                                        <Image src={preview} alt="Evidence Preview" fill className="object-contain p-2" />
+                                                    )}
                                                 </div>
                                                 <Button type="button" onClick={handleScanScreenshot} disabled={isScanning} className="w-full h-9 text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">
                                                     {isScanning ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ScanLine className="mr-2 h-4 w-4" />}
-                                                    Auto-Fill Details From Image
+                                                    Auto-Fill Details From Receipt (Image / PDF)
                                                 </Button>
                                             </div>
                                         )}

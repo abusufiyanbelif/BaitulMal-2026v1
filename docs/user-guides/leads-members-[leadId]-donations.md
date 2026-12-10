@@ -1,56 +1,56 @@
-# 📘 User Guide: /leads-members/[leadId]/donations
-    
-**Build Version:** `2026.10.10.1`
-**Last Updated:** 10/12/2026, 3:26:39 am
-**Internal Route:** `/leads-members/[leadId]/donations`
+# User Guide: Appeal Linked Donations
+
+**Who This Page Is For:** Organization Staff & Admins  
+**Page Location:** `/leads-members/[leadId]/donations`  
+**App Version:** `2026.10.10.1`
 
 ---
 
-## 🎯 Purpose
-Application Module
+## 1. What This Page Does
+Manage individual family Help Appeals (Hospital Bills, Operations, Medicines, School/College Fees, Utility Bills, Ration): separate Hold/Rejected/Completed sections, itemized costs, recipients, and multi-select donations.
 
-## 📋 Primary Use Cases
-- Manage financial contributions, verify receipts, and track donor history.
-- Track potential support requests and initial inquiry data.
-- Generate and download data reports for external audit.
-- Attach supporting documentation or evidence to organization records.
+## 2. Mandatory vs Optional Fields (What to Fill)
+- **Appeal Title & Case Number** _(Mandatory)_
+  - **Choices / Examples:** Clear headline + Auto DDMMYYYYXX Case Number
+  - **What it means:** Identifies the appeal across donations and public pages.
+- **Purpose & Category** _(Mandatory)_
+  - **Choices / Examples:** Medical (Surgery/Medication/Hospital Bill/Doctor Fees), Education (School/College/Books), Relief (Ration/Utility Bill), General
+  - **What it means:** Unlocks Medical or Education sub-fields and auto-suggests matching cover images.
+- **Medical Disease & Seriousness** _(Conditional)_
+  - **Choices / Examples:** High / Moderate / Low + Disease keyword (e.g. Heart, Kidney, Child Operation, Medicine)
+  - **What it means:** Required when Purpose is Medical.
+- **Education Degree / Year / Semester** _(Conditional)_
+  - **Choices / Examples:** SSC to MBBS/B.Pharm/M.E., Year, Semester
+  - **What it means:** Shown when Purpose is Education.
+- **Target Amount (₹), Dates & Allowed Categories** _(Mandatory)_
+  - **Choices / Examples:** Rupee target + Start Date + Zakat/Sadaqah/Lillah selection
+  - **What it means:** Defines the fundraising goal and permitted funds.
+- **Progress, Authenticity & Website Visibility** _(Mandatory)_
+  - **Choices / Examples:** Status (Upcoming/Active/Completed) + Authenticity (Verified/Pending/Hold/Rejected) + Visibility (Hold/Ready/Published)
+  - **What it means:** Only Verified + Published appeals show publicly; Hold/Rejected stay separated in team sections.
+- **Cover Background & Proof Documents** _(Optional)_
+  - **Choices / Examples:** Purpose-filtered Gallery, Custom Photo, Hospital/Fee Docs (Public/Private flag)
+  - **What it means:** Keep sensitive IDs/phone numbers Private when publishing.
 
-## 🧪 Reproducible Steps
-- Navigate to `/leads-members/[leadId]/donations` through the organization dashboard.
-- Interact with the available data fields and action buttons listed below.
+## 3. Common Tasks (Step-by-Step)
+### 1. Create a Medical Surgery or Medicine Appeal
+1. Fill Title, Date, Target Amount, and Purpose = Medical.
+2. Pick Category (e.g. Surgery or Medication), Seriousness, and Disease name.
+3. Choose Allowed Categories, Authenticity, Website Visibility, and a matched cover image below it -> Save.
 
-## 🏗️ Data Architecture (Firestore)
-*No direct Firestore collection interactions detected.*
+### 2. Manage Linked Donations or Recipients in Bulk
+1. Open the Appeal Donations or Beneficiaries tab -> check multiple rows -> apply Verify, Map Donor, Unlink, or Aid Status = Given.
 
-## ⌨️ Fields & Data Mapping
-The following fields are mapped within this interface:
-- Input: Search Donor...
+## 4. Buttons You Will See on Screen
+- **Back**
+- **Back To Leads**
+- **Export CSV**
+- **Clear Filters**
+- **Reset All Filters**
 
-## ⚡ Interactive Action Items
-- **Back**: Interactive button to initiate back operation.
-- **Back To Leads**: Interactive button to initiate back to leads operation.
-- **Export CSV**: Interactive button to initiate export csv operation (Triggers handleExport).
-- **Clear Filters**: Interactive button to initiate clear filters operation (Triggers resetAllFilters).
-- **{ setDateRange(undefined); setCurrentPage(1); }}>**: Interactive button to initiate { setdaterange(undefined); setcurrentpage(1); }}> operation (Triggers () => { setDateRange(undefined); setCurrentPage(1); ).
-- **Reset All Filters**: Interactive button to initiate reset all filters operation (Triggers resetAllFilters).
-- **{isOpen ?  : }**: Interactive button to initiate {isopen ?  : } operation.
-- **handleSort**: Internal logic handler for Sort workflow.
-- **handleUnlinkClick**: Internal logic handler for UnlinkClick workflow.
-- **handleUnlinkConfirm**: Internal logic handler for UnlinkConfirm workflow.
-- **handleBulkDeallocate**: Internal logic handler for BulkDeallocate workflow.
-- **handleEdit**: Internal logic handler for Edit workflow.
-- **handleViewImage**: Internal logic handler for ViewImage workflow.
-- **handleFormSubmit**: Internal logic handler for FormSubmit workflow.
-- **handleBulkStatusChange**: Internal logic handler for BulkStatusChange workflow.
-- **handleBulkMapDonors**: Internal logic handler for BulkMapDonors workflow.
-- **handleBulkUnmapDonors**: Internal logic handler for BulkUnmapDonors workflow.
-- **handleBulkManualMap**: Internal logic handler for BulkManualMap workflow.
-- **handleBulkLinkConfirm**: Internal logic handler for BulkLinkConfirm workflow.
-- **handleExport**: Internal logic handler for Export workflow.
-- **handleImport**: Internal logic handler for Import workflow.
-
-## 🛡️ Security & Access
-Access to this module is restricted based on organization roles (Admin, Staff, or Portal User). Ensure you have the necessary clearance before attempting modifications.
+## 5. How Totals & Privacy Rules Work
+- Completed appeals show Monthly and Yearly counts on both team and public pages.
+- Only Verified donations matching Allowed Categories count toward the goal bar.
 
 ---
-*Generated by Organization Documentation Engine v1.2*
+*Need quick help while working? Click the **Page Guide** button (or press `?`) in the top bar anytime.*

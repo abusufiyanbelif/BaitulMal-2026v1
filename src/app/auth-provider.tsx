@@ -46,11 +46,13 @@ function RouteGuard({ children }: { children: ReactNode }) {
     const sessionRef = useMemoFirebase(() => (firestore && sessionId) ? doc(firestore, 'user_sessions', sessionId) : null, [firestore, sessionId]);
     const { data: sessionData } = useDoc<any>(sessionRef);
 
-    const isPublicRoute = ['/login', '/seed', '/', '/portal-login', '/portal-register', '/donate', '/campaign-public', '/leads-public'].includes(pathname) || 
+    const isPublicRoute = ['/login', '/seed', '/', '/portal-login', '/portal-register', '/donate', '/campaign-public', '/leads-public', '/auth/action'].includes(pathname) || 
                           pathname.startsWith('/campaign-public/') || 
                           pathname.startsWith('/leads-public/') || 
                           pathname.startsWith('/info/') ||
-                          pathname.startsWith('/public/');
+                          pathname.startsWith('/public/') ||
+                          pathname.startsWith('/auth/') ||
+                          pathname.startsWith('/__/auth/');
 
     useEffect(() => {
         if (isLoading) return;

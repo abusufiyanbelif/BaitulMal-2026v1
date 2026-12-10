@@ -20,6 +20,7 @@ import { useSession as useCurrentUserSession } from '@/hooks/use-session';
 import type { UserProfile, Donor, Beneficiary } from '@/lib/types';
 import { createAdminPermissions } from '@/lib/modules';
 import Resizer from 'react-image-file-resizer';
+import { prepareFileWithResizer } from '@/lib/client-scan-helper';
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 
 import { Button } from '@/components/ui/button';
@@ -152,7 +153,6 @@ export default function UserDetailsPage() {
 
         if (hasFileToUpload) {
             const file = fileList[0];
-            let fileToUpload: Blob | File = file;
             
             if (idProofUrl) {
                 const fileRefToDelete = storageRef(storage, idProofUrl);
@@ -161,15 +161,10 @@ export default function UserDetailsPage() {
                 });
             }
 
-            fileToUpload = await new Promise<Blob>((resolve) => {
-                (Resizer as any).imageFileResizer(file, 1024, 1024, 'PNG', 100, 0, (blob: any) => {
-                    resolve(blob as Blob);
-                }, 'blob');
-            });
-            
-            const filePath = `users/${userId}/id_proof.png`;
+            const { blobOrFile, extension } = await prepareFileWithResizer(file, Resizer);
+            const filePath = `users/${userId}/id_proof.${extension}`;
             const fileRef = storageRef(storage, filePath);
-            const uploadResult = await uploadBytes(fileRef, fileToUpload);
+            const uploadResult = await uploadBytes(fileRef, blobOrFile);
             idProofUrl = await getDownloadURL(uploadResult.ref);
         }
     } catch (uploadError: any) {
@@ -191,7 +186,6 @@ export default function UserDetailsPage() {
     if (hasAadhaarFileToUpload) {
         try {
             const file = aadhaarFileList[0];
-            let fileToUpload: Blob | File = file;
             
             if (aadhaarProofUrl) {
                 const fileRefToDelete = storageRef(storage, aadhaarProofUrl);
@@ -200,15 +194,10 @@ export default function UserDetailsPage() {
                 });
             }
 
-            fileToUpload = await new Promise<Blob>((resolve) => {
-                (Resizer as any).imageFileResizer(file, 1024, 1024, 'PNG', 100, 0, (blob: any) => {
-                    resolve(blob as Blob);
-                }, 'blob');
-            });
-            
-            const filePath = `users/${userId}/aadhaar_proof.png`;
+            const { blobOrFile, extension } = await prepareFileWithResizer(file, Resizer);
+            const filePath = `users/${userId}/aadhaar_proof.${extension}`;
             const fileRef = storageRef(storage, filePath);
-            const uploadResult = await uploadBytes(fileRef, fileToUpload);
+            const uploadResult = await uploadBytes(fileRef, blobOrFile);
             aadhaarProofUrl = await getDownloadURL(uploadResult.ref);
         } catch (aadhaarError: any) {
             console.error("Error during Aadhaar upload:", aadhaarError);

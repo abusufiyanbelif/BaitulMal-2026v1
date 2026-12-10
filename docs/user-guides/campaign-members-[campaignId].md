@@ -1,79 +1,67 @@
-# 📘 User Guide: /campaign-members/[campaignId]
-    
-**Build Version:** `2026.10.10.1`
-**Last Updated:** 10/12/2026, 3:26:39 am
-**Internal Route:** `/campaign-members/[campaignId]`
+# User Guide: Campaign Ration & Cost Workspace
+
+**Who This Page Is For:** Organization Staff & Admins  
+**Page Location:** `/campaign-members/[campaignId]`  
+**App Version:** `2026.10.10.1`
 
 ---
 
-## 🎯 Purpose
-Application Module
+## 1. What This Page Does
+Manage community fundraising Campaigns: organize Live, Ready to Publish, On Hold, Rejected, and Completed (Year & Month) drives, edit Ration Kit tiers, record beneficiary aid/Zakat cash, and verify linked donations in bulk.
 
-## 📋 Primary Use Cases
-- Generate and download data reports for external audit.
+## 2. Mandatory vs Optional Fields (What to Fill)
+- **Campaign Title & Description** _(Mandatory)_
+  - **Choices / Examples:** Clear campaign title and summary
+  - **What it means:** Displayed internally and on the public website.
+- **Case Number** _(Mandatory)_
+  - **Choices / Examples:** Auto DDMMYYYYXX or custom unique code
+  - **What it means:** Uniquely identifies the campaign across linked donations and documents.
+- **Category** _(Mandatory)_
+  - **Choices / Examples:** Ration, Relief, General, Medical, Education
+  - **What it means:** Filters matching cover artwork automatically.
+- **Target Amount (₹) & Dates** _(Mandatory)_
+  - **Choices / Examples:** Target amount in Rupees + Start/End Date
+  - **What it means:** Sets the progress bar target.
+- **Progress Status** _(Mandatory)_
+  - **Choices / Examples:** Upcoming, Active, Completed
+  - **What it means:** Tracks whether the campaign is planned, live, or finished.
+- **Verification / Authenticity Status** _(Mandatory)_
+  - **Choices / Examples:** Pending Verification, Verified, On Hold, Need More Details, Rejected
+  - **What it means:** Only Verified campaigns can publish live.
+- **Show on Public Website** _(Mandatory)_
+  - **Choices / Examples:** Hold (Hidden), Ready to Publish, Published (Live)
+  - **What it means:** Controls public visibility.
+- **Allowed Charity Categories** _(Mandatory)_
+  - **Choices / Examples:** Zakat, Sadaqah, Lillah, Fitra, Fidiya, Interest, Loan, Monthly Contribution
+  - **What it means:** Only Verified donations matching these categories add to the Goal progress bar.
+- **Header Cover & Proof Documents** _(Optional)_
+  - **Choices / Examples:** Shared Category Gallery, Custom Cover Image, Public/Private Attachments
+  - **What it means:** Positioned below Website Visibility; shared images avoid duplicate uploads.
 
-## 🧪 Reproducible Steps
-- Navigate to `/campaign-members/[campaignId]` through the organization dashboard.
-- Interact with the available data fields and action buttons listed below.
+**Other On-Screen Inputs & Filters:** Vetting Date, Supplier Store, Supplier Phone, Procurement Hub, Category Name, Min Family Members, Max Family Members, Min Family Size, Max Family Size, Move Dependents To, Source Group, Check All, @ ₹
 
-## 🏗️ Data Architecture (Firestore)
-*No direct Firestore collection interactions detected.*
+## 3. Common Tasks (Step-by-Step)
+### 1. Publish a Verified Campaign
+1. Open Summary -> confirm Authenticity = Verified and Status = Active/Upcoming.
+2. Set Show on Public Website = Published and pick a cover image below it -> Save.
 
-## ⌨️ Fields & Data Mapping
-The following fields are mapped within this interface:
-- Vetting Date
-- Supplier Store
-- Supplier Phone
-- Procurement Hub
-- Category Name
-- Min Family Members
-- Max Family Members
-- Min Family Size
-- Max Family Size
-- Move Dependents To
-- Source Group
-- Check All
-- Input: Item Name...
-- Input: 0
-- Input: Select Type...
-- Input: Supplier Name
-- Input: Phone Number
-- Input: Store Address
-- Input: e.g. Large Family Kit
-- Input: 1
-- Input: 4
-- Input: Select Destination Category...
-- Input: Select Source Template...
+### 2. Verify or Unlink Multiple Donations at Once
+1. Open Donations tab -> check multiple rows.
+2. Use the top selection bar to Auto-Map Donors, Verify Selection, or Unlink from Campaign / All Causes.
 
-## ⚡ Interactive Action Items
-- **Back To Campaigns**: Interactive button to initiate back to campaigns operation.
-- **Back To Campaigns**: Interactive button to initiate back to campaigns operation.
-- **Cancel**: Interactive button to initiate cancel operation (Triggers handleCancel).
-- **Save Procurement**: Interactive button to initiate save procurement operation (Triggers handleSave).
-- **handleEditCategoryClick(category)}>**: Interactive button to initiate handleeditcategoryclick(category)}> operation (Triggers () => handleEditCategoryClick(category)).
-- **Add Category**: Interactive button to initiate add category operation.
-- **Create Category**: Interactive button to initiate create category operation (Triggers handleAddNewCategory).
-- **Save Modifications**: Interactive button to initiate save modifications operation (Triggers handleUpdateCategory).
-- **Replicate Items**: Interactive button to initiate replicate items operation (Triggers handleCopyItemsConfirm).
-- **handleSave**: Internal logic handler for Save workflow.
-- **handleCancel**: Internal logic handler for Cancel workflow.
-- **handleFieldChange**: Internal logic handler for FieldChange workflow.
-- **handleItemChange**: Internal logic handler for ItemChange workflow.
-- **handleAddItem**: Internal logic handler for AddItem workflow.
-- **handleDeleteItem**: Internal logic handler for DeleteItem workflow.
-- **handleDeleteItemClick**: Internal logic handler for DeleteItemClick workflow.
-- **handleDeleteItemConfirm**: Internal logic handler for DeleteItemConfirm workflow.
-- **handleAddNewCategory**: Internal logic handler for AddNewCategory workflow.
-- **handleEditCategoryClick**: Internal logic handler for EditCategoryClick workflow.
-- **handleUpdateCategory**: Internal logic handler for UpdateCategory workflow.
-- **handleDeleteCategoryClick**: Internal logic handler for DeleteCategoryClick workflow.
-- **handleDeleteCategoryConfirm**: Internal logic handler for DeleteCategoryConfirm workflow.
-- **handleCopyItemsClick**: Internal logic handler for CopyItemsClick workflow.
-- **handleCopyItemsConfirm**: Internal logic handler for CopyItemsConfirm workflow.
-- **handleSyncKitAmounts**: Internal logic handler for SyncKitAmounts workflow.
+## 4. Buttons You Will See on Screen
+- **Back To Campaigns**
+- **Sync All Allotments**
+- **Cancel**
+- **Save Procurement**
+- **Add Category**
+- **Create Category**
+- **Save Modifications**
+- **Replicate Items**
 
-## 🛡️ Security & Access
-Access to this module is restricted based on organization roles (Admin, Staff, or Portal User). Ensure you have the necessary clearance before attempting modifications.
+## 5. How Totals & Privacy Rules Work
+- Only Verified donations matching Allowed Charity Categories count toward Goal Progress.
+- Separate Cash Zakat given to families is deducted cleanly from Zakat goal surplus so totals never double-count.
 
 ---
-*Generated by Organization Documentation Engine v1.2*
+*Need quick help while working? Click the **Page Guide** button (or press `?`) in the top bar anytime.*

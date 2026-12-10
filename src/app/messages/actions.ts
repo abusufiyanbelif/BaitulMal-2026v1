@@ -237,18 +237,9 @@ async function sendWhatsAppCore(params: {
         }
         // 4. Handle Template if provided (Secondary Priority)
         else if (params.templateId) {
-            const templateSnap = await adminDb.collection('settings').doc('message_templates').collection('templates').doc(params.templateId).get();
-            if (templateSnap.exists) {
-                const template = templateSnap.data() as MessageTemplate;
-                finalMessage = template.body;
-                
-                // Interpolate variables
-                if (params.variables) {
-                    Object.entries(params.variables).forEach(([key, value]) => {
-                        // Safe replacement for all occurrences
-                        finalMessage = finalMessage.split(`{{${key}}}`).join(value || '');
-                    });
-                }
+            const template = await resolveMessageTemplate(adminDb, params.templateId);
+            if (template) {
+                finalMessage = interpolateTemplateText(template.body, params.variables);
             }
         }
 
@@ -360,6 +351,282 @@ async function sendWhatsAppCore(params: {
 }
 
 
+const DEFAULT_MESSAGE_TEMPLATES: MessageTemplate[] = [
+    // --- AUTH & OTP (MultiChannel) ---
+    {
+        id: 'otp_staff',
+        name: 'Staff: Portal Login OTP',
+        subject: 'Organization Access Code',
+        body: '🔐 *Staff Portal Access*\n\nHello {{name}},\n\nYour One-Time Password (OTP) for Staff Dashboard is: *{{otp}}*\n\nThis code expires in {{validity}} minutes. If you did not request this, please secure your account immediately.',
+        type: 'MultiChannel',
+        category: 'Security',
+        profileType: 'Member',
+        variables: ['name', 'otp', 'validity'],
+        isActive: true
+    },
+    {
+        id: 'otp_donor',
+        name: 'Donor: Portal Login OTP',
+        subject: 'Donor Portal Access',
+        body: '🔐 *Donor Portal Access*\n\nAssalamualaikum {{name}},\n\nYour verification code is: *{{otp}}*\n\nUse this to access your donation history and tax receipts. Valid for {{validity}} minutes.',
+        type: 'MultiChannel',
+        category: 'Security',
+        profileType: 'Donor',
+        variables: ['name', 'otp', 'validity'],
+        isActive: true
+    },
+    {
+        id: 'otp_beneficiary',
+        name: 'Beneficiary: Portal Login OTP',
+        subject: 'Beneficiary Portal Access',
+        body: '🔐 *Beneficiary Portal Access*\n\nHello {{name}},\n\nYour verification code is: *{{otp}}*\n\nUse this to check your assistance request status. Valid for {{validity}} minutes.',
+        type: 'MultiChannel',
+        category: 'Security',
+        profileType: 'Beneficiary',
+        variables: ['name', 'otp', 'validity'],
+        isActive: true
+    },
+    // --- PASSWORD ALERTS ---
+    {
+        id: 'password_changed_staff',
+        name: 'Staff: Password Reset Success',
+        subject: 'Security Alert: Password Updated',
+        body: '🔐 *Security Update: Staff Portal*\n\nHello {{name}},\n\nYour organization account password was recently changed. If this was not you, please contact the IT department immediately.',
+        type: 'MultiChannel',
+        category: 'Security',
+        profileType: 'Member',
+        variables: ['name'],
+        isActive: true
+    },
+    {
+        id: 'password_changed_donor',
+        name: 'Donor: Password Reset Success',
+        subject: 'Security Alert: Password Updated',
+        body: '🔐 *Security Update: Donor Portal*\n\nAssalamualaikum {{name}},\n\nYour portal password has been successfully updated. You can now login with your new credentials. Jazakallah Khair for keeping your account secure.',
+        type: 'MultiChannel',
+        category: 'Security',
+        profileType: 'Donor',
+        variables: ['name'],
+        isActive: true
+    },
+    {
+        id: 'password_changed_beneficiary',
+        name: 'Beneficiary: Password Reset Success',
+        subject: 'Security Alert: Password Updated',
+        body: '🔐 *Security Update: Beneficiary Portal*\n\nHello {{name}},\n\nYour password for the assistance portal has been successfully changed. If you did not authorize this change, please contact us.',
+        type: 'MultiChannel',
+        category: 'Security',
+        profileType: 'Beneficiary',
+        variables: ['name'],
+        isActive: true
+    },
+    // --- ADMIN & GENERAL ---
+    {
+        id: 'otp_admin',
+        name: 'Admin: Secure Access OTP',
+        subject: 'Admin Dashboard Code',
+        body: '🛡️ *Admin Security Alert*\n\nHello {{name}},\n\nYour Administrative Access Code is: *{{otp}}*\n\nThis code is valid for {{validity}} minutes. Do not share this with anyone.',
+        type: 'MultiChannel',
+        category: 'Security',
+        profileType: 'Admin',
+        variables: ['name', 'otp', 'validity'],
+        isActive: true
+    },
+    {
+        id: 'admin_login_alert',
+        name: 'Admin: New Dashboard Login',
+        subject: 'Security: Admin Login Detected',
+        body: '🛡️ *Admin Access Alert*\n\nHello {{name}},\n\nA successful login to the Admin Dashboard was detected.\n\n*Time:* {{time}}\n*IP:* {{ip}}\n\nIf this was not you, please rotate your API keys and lock your account.',
+        type: 'MultiChannel',
+        category: 'Security',
+        profileType: 'Admin',
+        variables: ['name', 'time', 'ip'],
+        isActive: true
+    },
+    {
+        id: 'general_announcement',
+        name: 'General: Community Update',
+        subject: 'Organization Announcement',
+        body: '📢 *BaitulMal Announcement*\n\nAssalamualaikum,\n\n{{message}}\n\nStay connected for more updates. Jazakallah Khair. ✨',
+        type: 'MultiChannel',
+        category: 'Update',
+        profileType: 'General',
+        variables: ['message'],
+        isActive: true
+    },
+    {
+        id: 'registration_welcome',
+        name: 'General: Welcome Message',
+        subject: 'Welcome to BaitulMal Solapur',
+        body: '👋 *Marhaba & Welcome!*\n\nHello {{name}},\n\nThank you for registering with BaitulMal Samajik Sanstha Solapur.\n\n*Profile:* {{profileType}}\n*Next Steps:* {{steps}}\n\nWe are honored to have you in our community. 🤝',
+        type: 'MultiChannel',
+        category: 'System',
+        profileType: 'General',
+        variables: ['name', 'profileType', 'steps'],
+        isActive: true
+    },
+    // --- DONOR ACTIONS ---
+    {
+        id: 'donor_donation_linked',
+        name: 'Donor: Donation Linked to Cause',
+        subject: 'Your Donation Has Been Allocated',
+        body: '📌 *Donation Allocation Update*\n\nAssalamualaikum {{donorName}},\n\nYour contribution of *₹{{amount}}* has been officially linked to:\n\n*Cause:* {{causeName}}\n*Purpose:* {{purpose}}\n\n*Live Progress:* {{percent}}% reached.\n\nThank you for fueling this mission! 🤲',
+        type: 'MultiChannel',
+        category: 'Donation',
+        profileType: 'Donor',
+        variables: ['donorName', 'amount', 'causeName', 'purpose', 'percent'],
+        isActive: true
+    },
+    {
+        id: 'donor_cause_closed',
+        name: 'Donor: Cause Successfully Completed',
+        subject: 'Mission Accomplished Update',
+        body: '🎉 *Mission Accomplished!*\n\nAssalamualaikum {{donorName}},\n\nThe cause you supported, *{{causeName}}*, has been successfully finalized.\n\n*Total Impact:* {{impactCount}} lives touched\n*Total Raised:* ₹{{totalAmount}}\n\nYour generosity made this possible. Jazakallah Khair! 🌟',
+        type: 'MultiChannel',
+        category: 'Update',
+        profileType: 'Donor',
+        variables: ['donorName', 'causeName', 'impactCount', 'totalAmount'],
+        isActive: true
+    },
+    // --- BENEFICIARY ACTIONS ---
+    {
+        id: 'beneficiary_disbursement',
+        name: 'Beneficiary: Funds Released',
+        subject: 'Assistance Disbursement Alert',
+        body: '💸 *Assistance Disbursement Notification*\n\nHello {{beneficiaryName}},\n\nAssistance funds for your request ({{id}}) have been released.\n\n*Amount:* ₹{{amount}}\n*Method:* {{method}}\n\nPlease verify receipt at your end. 🤝',
+        type: 'MultiChannel',
+        category: 'Update',
+        profileType: 'Beneficiary',
+        variables: ['beneficiaryName', 'id', 'amount', 'method'],
+        isActive: true
+    },
+    // --- UPDATING EXISTING (Example) ---
+    {
+        id: 'lead_created',
+        name: 'Internal: New Lead Entry',
+        subject: 'New Service Request',
+        body: '📍 *New Lead Entry*\n\n*ID:* {{id}}\n*Name:* {{name}}\n*Category:* {{category}}\n*Purpose:* {{purpose}}\n*Details:* {{description}}\n\nReview: {{url}}',
+        type: 'MultiChannel',
+        category: 'Leads',
+        profileType: 'Member',
+        variables: ['id', 'name', 'category', 'purpose', 'description', 'url'],
+        isActive: true
+    },
+    {
+        id: 'lead_updated',
+        name: 'Internal: Lead Modification',
+        subject: 'Lead Record Updated',
+        body: '🔄 *Lead Record Updated*\n\n*Name:* {{name}}\n*Action:* {{actionType}}\n*Summary:* {{summary}}\n*Details:* {{description}}\n\nReview: {{url}}',
+        type: 'MultiChannel',
+        category: 'Leads',
+        profileType: 'Member',
+        variables: ['name', 'actionType', 'summary', 'description', 'url'],
+        isActive: true
+    },
+    // --- ADMIN PASSWORD CHANGE ---
+    {
+        id: 'password_changed_admin',
+        name: 'Admin: Password Reset Success',
+        subject: 'Security Alert: Admin Password Changed',
+        body: '🛡️ *Admin Security Alert*\n\nHello {{name}},\n\nYour administrator password has been successfully changed.\n\n*Time:* {{time}}\n\nIf you did not authorize this change, please contact the security team immediately and rotate all API keys.',
+        type: 'MultiChannel',
+        category: 'Security',
+        profileType: 'Admin',
+        variables: ['name', 'time'],
+        isActive: true
+    },
+    // --- DONOR ADDITIONAL ---
+    {
+        id: 'donor_receipt',
+        name: 'Donor: Donation Receipt',
+        subject: 'Official Donation Receipt',
+        body: '🧾 *Official Donation Receipt*\n\nAssalamualaikum {{donorName}},\n\nReceipt for your contribution:\n\n*Amount:* ₹{{amount}}\n*Receipt No:* {{receiptNo}}\n*Date:* {{date}}\n*Purpose:* {{purpose}}\n\nYou can download your receipt from the Donor Portal. Jazakallah Khair! 🤲',
+        type: 'MultiChannel',
+        category: 'Donation',
+        profileType: 'Donor',
+        variables: ['donorName', 'amount', 'receiptNo', 'date', 'purpose'],
+        isActive: true
+    },
+    {
+        id: 'donor_thank_you',
+        name: 'Donor: Thank You',
+        subject: 'Thank You for Your Generosity',
+        body: '💚 *Jazakallah Khair!*\n\nDear {{donorName}},\n\nThank you for your generous contribution of *₹{{amount}}*.\n\nYour support directly helps those in need in our community. May Allah reward you abundantly. 🤲\n\n— {{orgName}} Team',
+        type: 'MultiChannel',
+        category: 'Donation',
+        profileType: 'Donor',
+        variables: ['donorName', 'amount', 'orgName'],
+        isActive: true
+    },
+    // --- BENEFICIARY ADDITIONAL ---
+    {
+        id: 'beneficiary_status_update',
+        name: 'Beneficiary: Case Status Update',
+        subject: 'Application Status Changed',
+        body: '📋 *Case Status Update*\n\nHello {{beneficiaryName}},\n\nYour assistance request *{{caseId}}* has been updated:\n\n*New Status:* {{status}}\n*Updated By:* {{updatedBy}}\n*Notes:* {{notes}}\n\nPlease check your Beneficiary Portal for details.',
+        type: 'MultiChannel',
+        category: 'Update',
+        profileType: 'Beneficiary',
+        variables: ['beneficiaryName', 'caseId', 'status', 'updatedBy', 'notes'],
+        isActive: true
+    },
+    // --- MEMBER/STAFF ADDITIONAL ---
+    {
+        id: 'member_task_assigned',
+        name: 'Staff: New Task Assignment',
+        subject: 'You Have a New Task',
+        body: '📋 *Task Assignment*\n\nHello {{name}},\n\nA new task has been assigned to you:\n\n*Task:* {{taskName}}\n*Module:* {{module}}\n*Priority:* {{priority}}\n*Deadline:* {{deadline}}\n\nPlease review in the Dashboard.',
+        type: 'MultiChannel',
+        category: 'System',
+        profileType: 'Member',
+        variables: ['name', 'taskName', 'module', 'priority', 'deadline'],
+        isActive: true
+    },
+    // --- GENERAL ADDITIONAL ---
+    {
+        id: 'general_maintenance',
+        name: 'General: System Maintenance',
+        subject: 'Scheduled Maintenance Notice',
+        body: '🔧 *Maintenance Notice*\n\nAssalamualaikum,\n\nThe portal will be undergoing scheduled maintenance:\n\n*Start:* {{startTime}}\n*End:* {{endTime}}\n*Affected:* {{services}}\n\nWe apologize for any inconvenience. Services will be restored as soon as possible.',
+        type: 'MultiChannel',
+        category: 'System',
+        profileType: 'General',
+        variables: ['startTime', 'endTime', 'services'],
+        isActive: true
+    }
+];
+
+function interpolateTemplateText(text: string, variables?: Record<string, string>): string {
+    let output = text || '';
+    if (variables) {
+        Object.entries(variables).forEach(([key, value]) => {
+            output = output.split(`{{${key}}}`).join(value ?? '');
+        });
+    }
+    return output;
+}
+
+/**
+ * Fetches a template from Firestore, automatically falling back to and seeding
+ * matching built-in DEFAULT_MESSAGE_TEMPLATES when missing or empty.
+ */
+async function resolveMessageTemplate(adminDb: any, templateId: string): Promise<MessageTemplate | null> {
+    const ref = adminDb.collection('settings').doc('message_templates').collection('templates').doc(templateId);
+    const snap = await ref.get();
+    if (snap.exists) {
+        const existing = snap.data() as MessageTemplate;
+        if (existing?.body && existing.body.trim().length > 0) {
+            return existing;
+        }
+    }
+
+    const fallback = DEFAULT_MESSAGE_TEMPLATES.find((t) => t.id === templateId) || null;
+    if (fallback) {
+        await ref.set({ ...fallback, updatedAt: Timestamp.now() }, { merge: true }).catch(() => {});
+    }
+    return fallback;
+}
+
 /**
  * Seed default templates if they don't exist
  */
@@ -370,261 +637,8 @@ export async function seedDefaultTemplatesAction() {
     const auth = await checkAuth('settings', 'update');
     if (!auth.isAuthorized) throw new Error('Unauthorized');
 
-    const templates: MessageTemplate[] = [
-        // --- AUTH & OTP (MultiChannel) ---
-        {
-            id: 'otp_staff',
-            name: 'Staff: Portal Login OTP',
-            subject: 'Organization Access Code',
-            body: '🔐 *Staff Portal Access*\n\nHello {{name}},\n\nYour One-Time Password (OTP) for Staff Dashboard is: *{{otp}}*\n\nThis code expires in {{validity}} minutes. If you did not request this, please secure your account immediately.',
-            type: 'MultiChannel',
-            category: 'Security',
-            profileType: 'Member',
-            variables: ['name', 'otp', 'validity'],
-            isActive: true
-        },
-        {
-            id: 'otp_donor',
-            name: 'Donor: Portal Login OTP',
-            subject: 'Donor Portal Access',
-            body: '🔐 *Donor Portal Access*\n\nAssalamualaikum {{name}},\n\nYour verification code is: *{{otp}}*\n\nUse this to access your donation history and tax receipts. Valid for {{validity}} minutes.',
-            type: 'MultiChannel',
-            category: 'Security',
-            profileType: 'Donor',
-            variables: ['name', 'otp', 'validity'],
-            isActive: true
-        },
-        {
-            id: 'otp_beneficiary',
-            name: 'Beneficiary: Portal Login OTP',
-            subject: 'Beneficiary Portal Access',
-            body: '🔐 *Beneficiary Portal Access*\n\nHello {{name}},\n\nYour verification code is: *{{otp}}*\n\nUse this to check your assistance request status. Valid for {{validity}} minutes.',
-            type: 'MultiChannel',
-            category: 'Security',
-            profileType: 'Beneficiary',
-            variables: ['name', 'otp', 'validity'],
-            isActive: true
-        },
-        // --- PASSWORD ALERTS ---
-        {
-            id: 'password_changed_staff',
-            name: 'Staff: Password Reset Success',
-            subject: 'Security Alert: Password Updated',
-            body: '🔐 *Security Update: Staff Portal*\n\nHello {{name}},\n\nYour organization account password was recently changed. If this was not you, please contact the IT department immediately.',
-            type: 'MultiChannel',
-            category: 'Security',
-            profileType: 'Member',
-            variables: ['name'],
-            isActive: true
-        },
-        {
-            id: 'password_changed_donor',
-            name: 'Donor: Password Reset Success',
-            subject: 'Security Alert: Password Updated',
-            body: '🔐 *Security Update: Donor Portal*\n\nAssalamualaikum {{name}},\n\nYour portal password has been successfully updated. You can now login with your new credentials. Jazakallah Khair for keeping your account secure.',
-            type: 'MultiChannel',
-            category: 'Security',
-            profileType: 'Donor',
-            variables: ['name'],
-            isActive: true
-        },
-        {
-            id: 'password_changed_beneficiary',
-            name: 'Beneficiary: Password Reset Success',
-            subject: 'Security Alert: Password Updated',
-            body: '🔐 *Security Update: Beneficiary Portal*\n\nHello {{name}},\n\nYour password for the assistance portal has been successfully changed. If you did not authorize this change, please contact us.',
-            type: 'MultiChannel',
-            category: 'Security',
-            profileType: 'Beneficiary',
-            variables: ['name'],
-            isActive: true
-        },
-        // --- ADMIN & GENERAL ---
-        {
-            id: 'otp_admin',
-            name: 'Admin: Secure Access OTP',
-            subject: 'Admin Dashboard Code',
-            body: '🛡️ *Admin Security Alert*\n\nHello {{name}},\n\nYour Administrative Access Code is: *{{otp}}*\n\nThis code is valid for {{validity}} minutes. Do not share this with anyone.',
-            type: 'MultiChannel',
-            category: 'Security',
-            profileType: 'Admin',
-            variables: ['name', 'otp', 'validity'],
-            isActive: true
-        },
-        {
-            id: 'admin_login_alert',
-            name: 'Admin: New Dashboard Login',
-            subject: 'Security: Admin Login Detected',
-            body: '🛡️ *Admin Access Alert*\n\nHello {{name}},\n\nA successful login to the Admin Dashboard was detected.\n\n*Time:* {{time}}\n*IP:* {{ip}}\n\nIf this was not you, please rotate your API keys and lock your account.',
-            type: 'MultiChannel',
-            category: 'Security',
-            profileType: 'Admin',
-            variables: ['name', 'time', 'ip'],
-            isActive: true
-        },
-        {
-            id: 'general_announcement',
-            name: 'General: Community Update',
-            subject: 'Organization Announcement',
-            body: '📢 *BaitulMal Announcement*\n\nAssalamualaikum,\n\n{{message}}\n\nStay connected for more updates. Jazakallah Khair. ✨',
-            type: 'MultiChannel',
-            category: 'Update',
-            profileType: 'General',
-            variables: ['message'],
-            isActive: true
-        },
-        {
-            id: 'registration_welcome',
-            name: 'General: Welcome Message',
-            subject: 'Welcome to BaitulMal Solapur',
-            body: '👋 *Marhaba & Welcome!*\n\nHello {{name}},\n\nThank you for registering with BaitulMal Samajik Sanstha Solapur.\n\n*Profile:* {{profileType}}\n*Next Steps:* {{steps}}\n\nWe are honored to have you in our community. 🤝',
-            type: 'MultiChannel',
-            category: 'System',
-            profileType: 'General',
-            variables: ['name', 'profileType', 'steps'],
-            isActive: true
-        },
-
-        // --- DONOR ACTIONS ---
-        {
-            id: 'donor_donation_linked',
-            name: 'Donor: Donation Linked to Cause',
-            subject: 'Your Donation Has Been Allocated',
-            body: '📌 *Donation Allocation Update*\n\nAssalamualaikum {{donorName}},\n\nYour contribution of *₹{{amount}}* has been officially linked to:\n\n*Cause:* {{causeName}}\n*Purpose:* {{purpose}}\n\n*Live Progress:* {{percent}}% reached.\n\nThank you for fueling this mission! 🤲',
-            type: 'MultiChannel',
-            category: 'Donation',
-            profileType: 'Donor',
-            variables: ['donorName', 'amount', 'causeName', 'purpose', 'percent'],
-            isActive: true
-        },
-        {
-            id: 'donor_cause_closed',
-            name: 'Donor: Cause Successfully Completed',
-            subject: 'Mission Accomplished Update',
-            body: '🎉 *Mission Accomplished!*\n\nAssalamualaikum {{donorName}},\n\nThe cause you supported, *{{causeName}}*, has been successfully finalized.\n\n*Total Impact:* {{impactCount}} lives touched\n*Total Raised:* ₹{{totalAmount}}\n\nYour generosity made this possible. Jazakallah Khair! 🌟',
-            type: 'MultiChannel',
-            category: 'Update',
-            profileType: 'Donor',
-            variables: ['donorName', 'causeName', 'impactCount', 'totalAmount'],
-            isActive: true
-        },
-
-        // --- BENEFICIARY ACTIONS ---
-        {
-            id: 'beneficiary_disbursement',
-            name: 'Beneficiary: Funds Released',
-            subject: 'Assistance Disbursement Alert',
-            body: '💸 *Assistance Disbursement Notification*\n\nHello {{beneficiaryName}},\n\nAssistance funds for your request ({{id}}) have been released.\n\n*Amount:* ₹{{amount}}\n*Method:* {{method}}\n\nPlease verify receipt at your end. 🤝',
-            type: 'MultiChannel',
-            category: 'Update',
-            profileType: 'Beneficiary',
-            variables: ['beneficiaryName', 'id', 'amount', 'method'],
-            isActive: true
-        },
-
-        // --- UPDATING EXISTING (Example) ---
-        {
-            id: 'lead_created',
-            name: 'Internal: New Lead Entry',
-            subject: 'New Service Request',
-            body: '📍 *New Lead Entry*\n\n*ID:* {{id}}\n*Name:* {{name}}\n*Category:* {{category}}\n*Purpose:* {{purpose}}\n*Details:* {{description}}\n\nReview: {{url}}',
-            type: 'MultiChannel',
-            category: 'Leads',
-            profileType: 'Member',
-            variables: ['id', 'name', 'category', 'purpose', 'description', 'url'],
-            isActive: true
-        },
-        {
-            id: 'lead_updated',
-            name: 'Internal: Lead Modification',
-            subject: 'Lead Record Updated',
-            body: '🔄 *Lead Record Updated*\n\n*Name:* {{name}}\n*Action:* {{actionType}}\n*Summary:* {{summary}}\n*Details:* {{description}}\n\nReview: {{url}}',
-            type: 'MultiChannel',
-            category: 'Leads',
-            profileType: 'Member',
-            variables: ['name', 'actionType', 'summary', 'description', 'url'],
-            isActive: true
-        },
-
-        // --- ADMIN PASSWORD CHANGE ---
-        {
-            id: 'password_changed_admin',
-            name: 'Admin: Password Reset Success',
-            subject: 'Security Alert: Admin Password Changed',
-            body: '🛡️ *Admin Security Alert*\n\nHello {{name}},\n\nYour administrator password has been successfully changed.\n\n*Time:* {{time}}\n\nIf you did not authorize this change, please contact the security team immediately and rotate all API keys.',
-            type: 'MultiChannel',
-            category: 'Security',
-            profileType: 'Admin',
-            variables: ['name', 'time'],
-            isActive: true
-        },
-
-        // --- DONOR ADDITIONAL ---
-        {
-            id: 'donor_receipt',
-            name: 'Donor: Donation Receipt',
-            subject: 'Official Donation Receipt',
-            body: '🧾 *Official Donation Receipt*\n\nAssalamualaikum {{donorName}},\n\nReceipt for your contribution:\n\n*Amount:* ₹{{amount}}\n*Receipt No:* {{receiptNo}}\n*Date:* {{date}}\n*Purpose:* {{purpose}}\n\nYou can download your receipt from the Donor Portal. Jazakallah Khair! 🤲',
-            type: 'MultiChannel',
-            category: 'Donation',
-            profileType: 'Donor',
-            variables: ['donorName', 'amount', 'receiptNo', 'date', 'purpose'],
-            isActive: true
-        },
-        {
-            id: 'donor_thank_you',
-            name: 'Donor: Thank You',
-            subject: 'Thank You for Your Generosity',
-            body: '💚 *Jazakallah Khair!*\n\nDear {{donorName}},\n\nThank you for your generous contribution of *₹{{amount}}*.\n\nYour support directly helps those in need in our community. May Allah reward you abundantly. 🤲\n\n— {{orgName}} Team',
-            type: 'MultiChannel',
-            category: 'Donation',
-            profileType: 'Donor',
-            variables: ['donorName', 'amount', 'orgName'],
-            isActive: true
-        },
-
-        // --- BENEFICIARY ADDITIONAL ---
-        {
-            id: 'beneficiary_status_update',
-            name: 'Beneficiary: Case Status Update',
-            subject: 'Application Status Changed',
-            body: '📋 *Case Status Update*\n\nHello {{beneficiaryName}},\n\nYour assistance request *{{caseId}}* has been updated:\n\n*New Status:* {{status}}\n*Updated By:* {{updatedBy}}\n*Notes:* {{notes}}\n\nPlease check your Beneficiary Portal for details.',
-            type: 'MultiChannel',
-            category: 'Update',
-            profileType: 'Beneficiary',
-            variables: ['beneficiaryName', 'caseId', 'status', 'updatedBy', 'notes'],
-            isActive: true
-        },
-
-        // --- MEMBER/STAFF ADDITIONAL ---
-        {
-            id: 'member_task_assigned',
-            name: 'Staff: New Task Assignment',
-            subject: 'You Have a New Task',
-            body: '📋 *Task Assignment*\n\nHello {{name}},\n\nA new task has been assigned to you:\n\n*Task:* {{taskName}}\n*Module:* {{module}}\n*Priority:* {{priority}}\n*Deadline:* {{deadline}}\n\nPlease review in the Dashboard.',
-            type: 'MultiChannel',
-            category: 'System',
-            profileType: 'Member',
-            variables: ['name', 'taskName', 'module', 'priority', 'deadline'],
-            isActive: true
-        },
-
-        // --- GENERAL ADDITIONAL ---
-        {
-            id: 'general_maintenance',
-            name: 'General: System Maintenance',
-            subject: 'Scheduled Maintenance Notice',
-            body: '🔧 *Maintenance Notice*\n\nAssalamualaikum,\n\nThe portal will be undergoing scheduled maintenance:\n\n*Start:* {{startTime}}\n*End:* {{endTime}}\n*Affected:* {{services}}\n\nWe apologize for any inconvenience. Services will be restored as soon as possible.',
-            type: 'MultiChannel',
-            category: 'System',
-            profileType: 'General',
-            variables: ['startTime', 'endTime', 'services'],
-            isActive: true
-        }
-    ];
-
     const batch = adminDb.batch();
-    for (const t of templates) {
+    for (const t of DEFAULT_MESSAGE_TEMPLATES) {
         const ref = adminDb.collection('settings').doc('message_templates').collection('templates').doc(t.id);
         batch.set(ref, { ...t, updatedAt: Timestamp.now() }, { merge: true });
     }
@@ -956,18 +970,9 @@ export async function sendTelegramAction(params: {
         }
         // Handle Template if provided (Secondary Priority)
         else if (params.templateId) {
-            const templateSnap = await adminDb.collection('settings').doc('message_templates').collection('templates').doc(params.templateId).get();
-            if (templateSnap.exists) {
-                const template = templateSnap.data() as MessageTemplate;
-                finalMessage = template.body;
-                
-                // Interpolate variables
-                if (params.variables) {
-                    Object.entries(params.variables).forEach(([key, value]) => {
-                        // Safe replacement for all occurrences
-                        finalMessage = finalMessage.split(`{{${key}}}`).join(value || '');
-                    });
-                }
+            const template = await resolveMessageTemplate(adminDb, params.templateId);
+            if (template) {
+                finalMessage = interpolateTemplateText(template.body, params.variables);
             }
         }
 
@@ -2041,9 +2046,19 @@ async function sendEmailCore(params: {
     if (!adminDb) return { success: false, message: 'DB Unavailable' };
 
     try {
-        // Fetch configuration
+        // Fetch configuration (Firestore Settings > Resources with env fallback)
         const resourceSnap = await adminDb.collection('settings').doc('resources').get();
-        const config = { ...(resourceSnap.data() as ResourceSettings), ...params.configOverride };
+        const storedConfig = (resourceSnap.data() || {}) as Partial<ResourceSettings>;
+        const config = {
+            ...storedConfig,
+            smtpHost: storedConfig.smtpHost || process.env.SMTP_HOST || '',
+            smtpPort: storedConfig.smtpPort || Number(process.env.SMTP_PORT || 587),
+            smtpUser: storedConfig.smtpUser || process.env.SMTP_USER || '',
+            smtpPass: storedConfig.smtpPass || process.env.SMTP_PASS || '',
+            fromName: storedConfig.fromName || process.env.SMTP_FROM_NAME || 'BaitulMal Alerts',
+            fromEmail: storedConfig.fromEmail || process.env.SMTP_FROM_EMAIL || '',
+            ...params.configOverride,
+        };
 
         if (!params.bypassAutoCheck && !config.isEmailEnabled) {
             return { success: false, message: 'Email Service is globally disabled.' };
@@ -2119,20 +2134,10 @@ export async function sendEmailAction(params: {
     if (params.templateId) {
         const { adminDb } = getAdminServices();
         if (adminDb) {
-            const templateSnap = await adminDb.collection('settings').doc('message_templates').collection('templates').doc(params.templateId).get();
-            if (templateSnap.exists) {
-                const template = templateSnap.data() as MessageTemplate;
-                finalSubject = template.subject || 'Notification';
-                finalBody = template.body;
-                
-                // Process variables
-                if (params.variables) {
-                    Object.entries(params.variables).forEach(([key, val]) => {
-                        const regex = new RegExp(`{{${key}}}`, 'g');
-                        finalSubject = finalSubject.replace(regex, val);
-                        finalBody = finalBody.replace(regex, val);
-                    });
-                }
+            const template = await resolveMessageTemplate(adminDb, params.templateId);
+            if (template) {
+                finalSubject = interpolateTemplateText(template.subject || 'Notification', params.variables);
+                finalBody = interpolateTemplateText(template.body, params.variables);
             }
         }
     }
@@ -2175,10 +2180,9 @@ export async function sendMultiChannelNotificationAction(params: {
         if (!userSnap.exists) return { success: false, message: 'Target user profile not found.' };
         const user = userSnap.data() as UserProfile;
 
-        // 2. Fetch Template to check channel support
-        const templateSnap = await adminDb.collection('settings').doc('message_templates').collection('templates').doc(params.templateId).get();
-        if (!templateSnap.exists) return { success: false, message: `Template "${params.templateId}" not found. Please seed defaults in Message Settings.` };
-        const template = templateSnap.data() as MessageTemplate;
+        // 2. Fetch Template (falling back to built-in default template if unseeded)
+        const template = await resolveMessageTemplate(adminDb, params.templateId);
+        if (!template) return { success: false, message: `Template "${params.templateId}" not found. Please seed defaults in Message Settings.` };
 
         const results: any[] = [];
 
@@ -2304,5 +2308,117 @@ export async function searchMessagingUsersAction(query: string) {
     } catch (e) {
         console.error('User search failed:', e);
         return [];
+    }
+}
+
+/**
+ * Generates a Firebase Password Reset code on the server, rewrites the link to our
+ * active custom domain `/auth/action` handler (eliminating generic `*.firebaseapp.com` URLs),
+ * and dispatches a branded email via configured SMTP. If SMTP is unavailable, instructs
+ * the caller to fall back cleanly to Firebase Auth with the branded continue URL.
+ */
+export async function sendPasswordResetEmailCustomAction(email: string, continuePath = '/login') {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return { success: false, fallbackToFirebase: false, message: 'Please provide a valid email address.' };
+    }
+
+    const { adminAuth, adminDb } = getAdminServices();
+    if (!adminDb || !adminAuth) {
+        return { success: false, fallbackToFirebase: true, continueUrl: continuePath, message: 'Server auth unavailable.' };
+    }
+
+    try {
+        const [resourceSnap, brandingSnap] = await Promise.all([
+            adminDb.collection('settings').doc('resources').get(),
+            adminDb.collection('settings').doc('branding').get(),
+        ]);
+
+        const resources = resourceSnap.data() as ResourceSettings | undefined;
+        const branding = brandingSnap.data() as any;
+        const orgName = branding?.name || 'Baitulmal Samajik Sanstha (Solapur)';
+        const baseUrl = await resolveServerBaseUrl(resources?.baseUrl);
+        const safePath = continuePath.startsWith('/') ? continuePath : `/${continuePath}`;
+        const continueUrl = `${baseUrl}${safePath}`;
+
+        // Call without actionCodeSettings so Firebase never rejects localhost / custom domains
+        // before we rewrite the oobCode link onto our own branded /auth/action route.
+        const rawFirebaseLink = await adminAuth.generatePasswordResetLink(cleanEmail);
+
+        const parsedLink = new URL(rawFirebaseLink);
+        const oobCode = parsedLink.searchParams.get('oobCode');
+        if (!oobCode) {
+            return { success: false, fallbackToFirebase: true, continueUrl, message: 'Could not extract reset token.' };
+        }
+
+        const apiKey = parsedLink.searchParams.get('apiKey') || process.env.NEXT_PUBLIC_FIREBASE_API_KEY || '';
+        const customResetUrl = `${baseUrl}/__/auth/action?mode=resetPassword&oobCode=${encodeURIComponent(oobCode)}${apiKey ? `&apiKey=${encodeURIComponent(apiKey)}` : ''}&lang=en&continueUrl=${encodeURIComponent(continueUrl)}`;
+
+        // Best-effort recipient name lookup
+        let displayName = 'Member';
+        const userByEmail = await adminDb.collection('users').where('email', '==', cleanEmail).limit(1).get().catch(() => null);
+        if (userByEmail && !userByEmail.empty) {
+            displayName = userByEmail.docs[0].data()?.name || displayName;
+        }
+
+        const subject = `Reset Your Password - ${orgName}`;
+        const plainBody =
+            `Assalamualaikum ${displayName},\n\n` +
+            `We received a request to reset the password for your ${orgName} account (${cleanEmail}).\n\n` +
+            `Reset your password using the link below:\n${customResetUrl}\n\n` +
+            `After updating your password, you will be redirected back to Sign In (${continueUrl}).\n\n` +
+            `If you did not request this, you can safely ignore this email.`;
+
+        const htmlBody = `
+            <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; color: #0f172a;">
+                <div style="background: #14532d; color: #ffffff; padding: 20px 24px;">
+                    <h2 style="margin: 0; font-size: 18px;">${orgName}</h2>
+                    <p style="margin: 4px 0 0; font-size: 13px; opacity: 0.9;">Password Reset Instructions</p>
+                </div>
+                <div style="padding: 24px; background: #ffffff;">
+                    <p style="margin-top: 0;">Assalamualaikum <strong>${displayName}</strong>,</p>
+                    <p style="line-height: 1.6; color: #334155;">We received a request to reset the password for your account (<strong>${cleanEmail}</strong>).</p>
+                    <p style="margin: 24px 0; text-align: center;">
+                        <a href="${customResetUrl}" style="display: inline-block; background: #15803d; color: #ffffff; text-decoration: none; font-weight: bold; padding: 12px 24px; border-radius: 10px;">
+                            Reset Password Now
+                        </a>
+                    </p>
+                    <p style="font-size: 12px; color: #64748b; word-break: break-all;">Or copy and paste this link into your browser:<br/><a href="${customResetUrl}" style="color: #15803d;">${customResetUrl}</a></p>
+                    <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+                    <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">If you did not request this password reset, you can safely ignore this message.</p>
+                </div>
+            </div>
+        `;
+
+        const emailRes = await sendEmailCore({
+            to: cleanEmail,
+            subject,
+            body: plainBody,
+            html: htmlBody,
+            bypassAutoCheck: true,
+            metadata: { type: 'password_reset', moduleId: 'auth' },
+        });
+
+        if (emailRes.success) {
+            return { success: true, customUrlUsed: true, resetUrl: customResetUrl, continueUrl };
+        }
+
+        // SMTP not configured yet -> fallback cleanly to Firebase Auth with branded continueUrl
+        return {
+            success: false,
+            fallbackToFirebase: true,
+            continueUrl,
+            message: emailRes.message || 'SMTP not configured.',
+        };
+    } catch (error: any) {
+        if (error?.code === 'auth/user-not-found') {
+            return { success: false, fallbackToFirebase: false, message: 'No user account found with this email address.' };
+        }
+        return {
+            success: false,
+            fallbackToFirebase: true,
+            continueUrl: continuePath,
+            message: error?.message || 'Failed to generate custom reset email.',
+        };
     }
 }

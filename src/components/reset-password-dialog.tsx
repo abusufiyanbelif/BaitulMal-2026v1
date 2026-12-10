@@ -27,13 +27,19 @@ interface ResetPasswordDialogProps {
 export function ResetPasswordDialog({ targetId, collectionName, trigger }: ResetPasswordDialogProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const { toast } = useToast();
 
     const handleReset = async () => {
         if (password.length < 4) {
             toast({ title: 'Invalid Password', description: 'Security standard requires at least 4 characters.', variant: 'destructive' });
+            return;
+        }
+        if (password !== confirmPassword) {
+            toast({ title: 'Passwords Do Not Match', description: 'Please make sure both password fields match.', variant: 'destructive' });
             return;
         }
 
@@ -44,6 +50,7 @@ export function ResetPasswordDialog({ targetId, collectionName, trigger }: Reset
                 toast({ title: 'Portal Access Secured', description: 'Credential Updated Successfully.', variant: 'success' });
                 setIsOpen(false);
                 setPassword('');
+                setConfirmPassword('');
             } else {
                 throw new Error(res.message);
             }
@@ -87,11 +94,36 @@ export function ResetPasswordDialog({ targetId, collectionName, trigger }: Reset
                             <button
                                 type="button"
                                 onClick={() => setShowPassword(!showPassword)}
+                                aria-label={showPassword ? 'Hide password' : 'Show password'}
                                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary transition-colors"
                             >
                                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                             </button>
                         </div>
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="confirm-portal-password" className="text-xs font-bold opacity-60">Confirm Password</Label>
+                        <div className="relative">
+                            <Input
+                                id="confirm-portal-password"
+                                type={showConfirmPassword ? 'text' : 'password'}
+                                value={confirmPassword}
+                                onChange={(e) => setConfirmPassword(e.target.value)}
+                                className="font-bold h-11 border-primary/10 pr-10"
+                                placeholder="Re-enter password"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary transition-colors"
+                            >
+                                {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                            </button>
+                        </div>
+                        {confirmPassword && password !== confirmPassword && (
+                            <p className="text-[11px] font-semibold text-destructive">Passwords do not match.</p>
+                        )}
                     </div>
                 </div>
                 <DialogFooter>

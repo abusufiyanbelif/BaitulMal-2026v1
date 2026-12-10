@@ -22,6 +22,7 @@ import type { Beneficiary, Campaign } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
 import { useSession } from '@/hooks/use-session';
 import Resizer from 'react-image-file-resizer';
+import { prepareFileWithResizer } from '@/lib/client-scan-helper';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import Link from 'next/link';
@@ -355,10 +356,10 @@ function BeneficiaryListContent() {
         const fileList = data.idProofFile as FileList | undefined;
         if (fileList && fileList.length > 0) {
             const file = fileList[0];
-            const resizedBlob = await new Promise<Blob>((resolve) => { (Resizer as any).imageFileResizer(file, 1024, 1024, 'PNG', 100, 0, (blob: any) => resolve(blob as Blob), 'blob'); });
+            const { blobOrFile, extension } = await prepareFileWithResizer(file, Resizer);
             const tempId = masterId || doc(collection(firestore, 'beneficiaries')).id;
-            const fRef = storageRef(storage, `beneficiaries/${tempId}/id_proof.png`);
-            await uploadBytes(fRef, resizedBlob);
+            const fRef = storageRef(storage, `beneficiaries/${tempId}/id_proof.${extension}`);
+            await uploadBytes(fRef, blobOrFile);
             idProofUrl = await getDownloadURL(fRef);
         }
         

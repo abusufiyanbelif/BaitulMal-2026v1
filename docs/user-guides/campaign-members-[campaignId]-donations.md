@@ -1,51 +1,61 @@
-# 📘 User Guide: /campaign-members/[campaignId]/donations
-    
-**Build Version:** `2026.10.10.1`
-**Last Updated:** 10/12/2026, 3:26:39 am
-**Internal Route:** `/campaign-members/[campaignId]/donations`
+# User Guide: Campaign Linked Donations
+
+**Who This Page Is For:** Organization Staff & Admins  
+**Page Location:** `/campaign-members/[campaignId]/donations`  
+**App Version:** `2026.10.10.1`
 
 ---
 
-## 🎯 Purpose
-Application Module
+## 1. What This Page Does
+Manage community fundraising Campaigns: organize Live, Ready to Publish, On Hold, Rejected, and Completed (Year & Month) drives, edit Ration Kit tiers, record beneficiary aid/Zakat cash, and verify linked donations in bulk.
 
-## 📋 Primary Use Cases
-- Manage financial contributions, verify receipts, and track donor history.
-- Generate and download data reports for external audit.
-- Attach supporting documentation or evidence to organization records.
+## 2. Mandatory vs Optional Fields (What to Fill)
+- **Campaign Title & Description** _(Mandatory)_
+  - **Choices / Examples:** Clear campaign title and summary
+  - **What it means:** Displayed internally and on the public website.
+- **Case Number** _(Mandatory)_
+  - **Choices / Examples:** Auto DDMMYYYYXX or custom unique code
+  - **What it means:** Uniquely identifies the campaign across linked donations and documents.
+- **Category** _(Mandatory)_
+  - **Choices / Examples:** Ration, Relief, General, Medical, Education
+  - **What it means:** Filters matching cover artwork automatically.
+- **Target Amount (₹) & Dates** _(Mandatory)_
+  - **Choices / Examples:** Target amount in Rupees + Start/End Date
+  - **What it means:** Sets the progress bar target.
+- **Progress Status** _(Mandatory)_
+  - **Choices / Examples:** Upcoming, Active, Completed
+  - **What it means:** Tracks whether the campaign is planned, live, or finished.
+- **Verification / Authenticity Status** _(Mandatory)_
+  - **Choices / Examples:** Pending Verification, Verified, On Hold, Need More Details, Rejected
+  - **What it means:** Only Verified campaigns can publish live.
+- **Show on Public Website** _(Mandatory)_
+  - **Choices / Examples:** Hold (Hidden), Ready to Publish, Published (Live)
+  - **What it means:** Controls public visibility.
+- **Allowed Charity Categories** _(Mandatory)_
+  - **Choices / Examples:** Zakat, Sadaqah, Lillah, Fitra, Fidiya, Interest, Loan, Monthly Contribution
+  - **What it means:** Only Verified donations matching these categories add to the Goal progress bar.
+- **Header Cover & Proof Documents** _(Optional)_
+  - **Choices / Examples:** Shared Category Gallery, Custom Cover Image, Public/Private Attachments
+  - **What it means:** Positioned below Website Visibility; shared images avoid duplicate uploads.
 
-## 🧪 Reproducible Steps
-- Navigate to `/campaign-members/[campaignId]/donations` through the organization dashboard.
-- Interact with the available data fields and action buttons listed below.
+## 3. Common Tasks (Step-by-Step)
+### 1. Publish a Verified Campaign
+1. Open Summary -> confirm Authenticity = Verified and Status = Active/Upcoming.
+2. Set Show on Public Website = Published and pick a cover image below it -> Save.
 
-## 🏗️ Data Architecture (Firestore)
-*No direct Firestore collection interactions detected.*
+### 2. Verify or Unlink Multiple Donations at Once
+1. Open Donations tab -> check multiple rows.
+2. Use the top selection bar to Auto-Map Donors, Verify Selection, or Unlink from Campaign / All Causes.
 
-## ⌨️ Fields & Data Mapping
-The following fields are mapped within this interface:
-- Input: Search Donor...
+## 4. Buttons You Will See on Screen
+- **Back**
+- **Back To Campaigns**
+- **Clear Filters**
+- **Reset All Filters**
 
-## ⚡ Interactive Action Items
-- **Back**: Interactive button to initiate back operation.
-- **Back To Campaigns**: Interactive button to initiate back to campaigns operation.
-- **Clear Filters**: Interactive button to initiate clear filters operation (Triggers resetAllFilters).
-- **Reset All Filters**: Interactive button to initiate reset all filters operation (Triggers resetAllFilters).
-- **{isOpen ?  : }**: Interactive button to initiate {isopen ?  : } operation.
-- **handleSort**: Internal logic handler for Sort workflow.
-- **handleUnlinkClick**: Internal logic handler for UnlinkClick workflow.
-- **handleViewImage**: Internal logic handler for ViewImage workflow.
-- **handleBulkStatusChange**: Internal logic handler for BulkStatusChange workflow.
-- **handleBulkMapDonors**: Internal logic handler for BulkMapDonors workflow.
-- **handleBulkUnmapDonors**: Internal logic handler for BulkUnmapDonors workflow.
-- **handleBulkManualMap**: Internal logic handler for BulkManualMap workflow.
-- **handleBulkLinkConfirm**: Internal logic handler for BulkLinkConfirm workflow.
-- **handleUnlinkConfirm**: Internal logic handler for UnlinkConfirm workflow.
-- **handleBulkDeallocate**: Internal logic handler for BulkDeallocate workflow.
-- **handleFormSubmit**: Internal logic handler for FormSubmit workflow.
-- **handleImport**: Internal logic handler for Import workflow.
-
-## 🛡️ Security & Access
-Access to this module is restricted based on organization roles (Admin, Staff, or Portal User). Ensure you have the necessary clearance before attempting modifications.
+## 5. How Totals & Privacy Rules Work
+- Only Verified donations matching Allowed Charity Categories count toward Goal Progress.
+- Separate Cash Zakat given to families is deducted cleanly from Zakat goal surplus so totals never double-count.
 
 ---
-*Generated by Organization Documentation Engine v1.2*
+*Need quick help while working? Click the **Page Guide** button (or press `?`) in the top bar anytime.*

@@ -96,7 +96,16 @@ export default function RegistryIndexPage() {
         (page.fields && page.fields.some((f: string) => f.toLowerCase().includes(searchQuery.toLowerCase())))
     );
 
+    const roleGuidesList: { name: string; title: string; audience: string; path: string }[] = [
+        { name: 'role-donor.md', title: 'Donor Simple User Guide', audience: 'Donor Pages Only', path: 'docs/user-guides/role-donor.md' },
+        { name: 'role-beneficiary.md', title: 'Beneficiary Simple User Guide', audience: 'Beneficiary Pages Only', path: 'docs/user-guides/role-beneficiary.md' },
+        { name: 'role-normal-user.md', title: 'Normal User Guide (By Privileges)', audience: 'Role & Permission Filtered', path: 'docs/user-guides/role-normal-user.md' },
+        { name: 'role-admin.md', title: 'Normal Admin Guide', audience: 'Core Operations + Optional Settings', path: 'docs/user-guides/role-admin.md' },
+        { name: 'role-super-admin.md', title: 'Super Admin Complete Guide', audience: 'Unrestricted System Control', path: 'docs/user-guides/role-super-admin.md' },
+    ];
+
     const filteredGuides = docs.userGuides.filter(doc => 
+        !doc.name.startsWith('role-') &&
         doc.name.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
@@ -595,6 +604,33 @@ export default function RegistryIndexPage() {
                     </CollapsibleTrigger>
 
                     <CollapsibleContent>
+                        <div className="mb-6 pt-2">
+                            <div className="flex items-center gap-2 mb-3">
+                                <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                                <h3 className="text-sm font-black text-slate-800 tracking-tight">Role-Based Simple User Guides</h3>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                                {roleGuidesList.map((rg) => (
+                                    <button
+                                        key={rg.path}
+                                        type="button"
+                                        onClick={() => handleOpenDoc({ name: rg.name, path: rg.path, kind: 'guide' })}
+                                        className="text-left p-5 rounded-2xl bg-gradient-to-br from-emerald-50/80 to-white border border-emerald-200/70 hover:border-emerald-400 hover:shadow-lg transition-all cursor-pointer group"
+                                    >
+                                        <span className="inline-block text-[10px] font-black text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-md mb-2">
+                                            {rg.audience}
+                                        </span>
+                                        <h4 className="text-sm font-black text-slate-900 group-hover:text-emerald-700 transition-colors">
+                                            {rg.title}
+                                        </h4>
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 mt-3">
+                                            Open Simple Guide <ExternalLink className="h-3 w-3" />
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 pt-2">
                             {filteredGuides.map((guide, idx) => (
                                 <button

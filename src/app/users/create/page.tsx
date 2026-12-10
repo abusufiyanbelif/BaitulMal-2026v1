@@ -18,6 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import Image from 'next/image';
 import Resizer from 'react-image-file-resizer';
+import { prepareFileWithResizer } from '@/lib/client-scan-helper';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -120,17 +121,10 @@ export default function CreateUserPage() {
     if (aadhaarFileList && aadhaarFileList.length > 0 && storage) {
         try {
             const file = aadhaarFileList[0];
-            let fileToUpload: Blob | File = file;
-            
-            if (file.type.startsWith('image/')) {
-                fileToUpload = await new Promise<Blob>((resolve) => {
-                     (Resizer as any).imageFileResizer(file, 1024, 1024, 'PNG', 100, 0, (blob: any) => resolve(blob as Blob), 'blob');
-                });
-            }
-            
-            const filePath = `users/${newUserUid}/aadhaar_proof.png`;
+            const { blobOrFile, extension } = await prepareFileWithResizer(file, Resizer);
+            const filePath = `users/${newUserUid}/aadhaar_proof.${extension}`;
             const fileRef = storageRef(storage, filePath);
-            await uploadBytes(fileRef, fileToUpload);
+            await uploadBytes(fileRef, blobOrFile);
             aadhaarProofUrl = await getDownloadURL(fileRef);
         } catch (aadhaarError: any) {
             console.error("Error during Aadhaar upload on create:", aadhaarError);

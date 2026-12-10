@@ -17,6 +17,7 @@ import {
 } from '@/firebase';
 import type { Beneficiary, Campaign, Lead } from '@/lib/types';
 import Resizer from 'react-image-file-resizer';
+import { prepareFileWithResizer } from '@/lib/client-scan-helper';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
@@ -193,9 +194,9 @@ export default function BeneficiaryDetailsPage() {
         const fileList = data.idProofFile as FileList | undefined;
         if (fileList && fileList.length > 0) {
             const file = fileList[0];
-            const resized = await new Promise<Blob>((res) => { (Resizer as any).imageFileResizer(file, 1024, 1024, 'PNG', 100, 0, (b: any) => res(b as Blob), 'blob'); });
-            const fRef = storageRef(storage, `beneficiaries/${beneficiaryId}/id_proof.png`);
-            await uploadBytes(fRef, resized);
+            const { blobOrFile, extension } = await prepareFileWithResizer(file, Resizer);
+            const fRef = storageRef(storage, `beneficiaries/${beneficiaryId}/id_proof.${extension}`);
+            await uploadBytes(fRef, blobOrFile);
             idProofUrl = await getDownloadURL(fRef);
         }
 

@@ -1,110 +1,41 @@
-# 📘 User Guide: /settings/app
-    
-**Build Version:** `2026.10.10.1`
-**Last Updated:** 10/12/2026, 3:26:39 am
-**Internal Route:** `/settings/app`
+# User Guide: Organization Settings
+
+**Who This Page Is For:** Super Admin & Permitted Admins  
+**Page Location:** `/settings/app`  
+**App Version:** `2026.10.10.1`
 
 ---
 
-## 🎯 Purpose
-Application Module
+## 1. What This Page Does
+Configure organization name, logo, public team & hospital info pages, color theme, mandatory fields per module, verification rules, official UPI QR/bank details, alert groups, and Data Health cleanup.
 
-## 📋 Primary Use Cases
-- Configure administrative parameters, API keys, and resource limits.
-- Generate and download data reports for external audit.
-- Attach supporting documentation or evidence to organization records.
+## 2. Mandatory vs Optional Fields (What to Fill)
+- **Verification Mode (Campaigns / Leads)** _(Mandatory)_
+  - **Choices / Examples:** Mandatory, Optional, Disabled
+  - **What it means:** Choose whether edits must go through Verifications before taking effect.
+- **Mandatory Field Toggles** _(Optional)_
+  - **Choices / Examples:** Checkboxes per Module (Settings -> Campaign / Lead / Donation / Beneficiary / Donor / User)
+  - **What it means:** Checked items become Mandatory (*) across forms.
+- **Payment QR & Bank Details** _(Conditional)_
+  - **Choices / Examples:** Official UPI ID, QR Image, Account No, IFSC
+  - **What it means:** Displayed live on the public Donate page.
 
-## 🧪 Reproducible Steps
-- Navigate to `/settings/app` through the organization dashboard.
-- Interact with the available data fields and action buttons listed below.
+**Other On-Screen Inputs & Filters:** Visible, Test Note / Remark, Big Title / Headline, Short Description, Max Feed Items, Archive Depth, Update Vector, Secondary / Backup UPI ID, Mobile Number for Payment, Display QR & UPI Publicly, Public View, Account Holder Name, Bank Name, Branch Name, Account Number, Bank IFSC Code, Account Type, SWIFT / BIC Code
 
-## 🏗️ Data Architecture (Firestore)
-*No direct Firestore collection interactions detected.*
+## 3. Common Tasks (Step-by-Step)
+### 1. Update Payment QR or Mandatory Form Rules
+1. Open Payment Gateways or the desired Module Settings tab -> adjust settings -> click Save.
 
-## ⌨️ Fields & Data Mapping
-The following fields are mapped within this interface:
-- Visible
-- Test Amount (₹)
-- Test Note / Remark
-- Big Title / Headline
-- Short Description
-- {ticker.label}
-- Max Feed Items
-- Archive Depth
-- Update Vector
-- Primary UPI ID (VPA Handle)
-- Secondary / Backup UPI ID
-- Mobile Number for Payment
-- Display QR & UPI Publicly
-- Public View
-- Account Holder Name
-- Bank Name
-- Branch Name
-- Account Number
-- Bank IFSC Code
-- Account Type
-- SWIFT / BIC Code
-- Inbound Portal (Donors)
-- Outbound Portal (Recipients)
-- Primary Auth Method
-- Donor Self-Reporting
-- Organization Name
-- Registration No.
-- PAN Vector
-- Banner Color Theme
-- Smart Message Generator
-- Custom Alert Message (Fully Editable)
-- Official Portal URL
-- Contact Email Vector
-- Instagram Profile URL
-- Facebook Profile URL
-- YouTube Channel URL
-- Twitter / X Profile URL
-- LinkedIn Profile URL
-- WhatsApp Link / Number
-- Telegram Channel / Link
-- Input: 100
-- Input: Donation Test Note
-- Input: handle@upi
-- Input: backup@icici
-- Input: +91-XXXXX-XXXXX
-- Input: Baitulmal Samajik Sanstha
-- Input: State Bank of India
-- Input: Solapur Main Branch
-- Input: 0000000000
-- Input: SBIN0000000
-- Input: Select Account Type
-- Input: SBININBBXXX
-- Input: Notice: Official domain registration & web URL setup is in progress. All online donation options and community portals are fully operational.
-- Input: https://organization.org
-- Input: admin@organization.org
-- Input: https://instagram.com/your_profile
-- Input: https://facebook.com/your_page
-- Input: https://youtube.com/@your_channel
-- Input: https://x.com/your_handle
-- Input: https://linkedin.com/company/your_org
-- Input: https://wa.me/919876543210 or +919876543210
-- Input: https://t.me/your_channel or @your_channel
+## 4. Buttons You Will See on Screen
+- **Cancel**
+- **Save Settings**
+- **View Usage & Billing**
+- **Manage Gateways**
+- **Discard Updates**
+- **Commit Sync**
 
-## ⚡ Interactive Action Items
-- **Cancel**: Interactive button to initiate cancel operation (Triggers handleCancel).
-- **View Usage & Billing**: Interactive button to initiate view usage & billing operation.
-- **Manage Gateways**: Interactive button to initiate manage gateways operation.
-- **Discard Updates**: Interactive button to initiate discard updates operation (Triggers handleCancel).
-- **handleFieldChange**: Internal logic handler for FieldChange workflow.
-- **handleRemoveLogo**: Internal logic handler for RemoveLogo workflow.
-- **handleRemoveQrCode**: Internal logic handler for RemoveQrCode workflow.
-- **handleAddPrinciple**: Internal logic handler for AddPrinciple workflow.
-- **handleRemovePrinciple**: Internal logic handler for RemovePrinciple workflow.
-- **handlePrincipleChange**: Internal logic handler for PrincipleChange workflow.
-- **handleAddFocusArea**: Internal logic handler for AddFocusArea workflow.
-- **handleRemoveFocusArea**: Internal logic handler for RemoveFocusArea workflow.
-- **handleFocusAreaChange**: Internal logic handler for FocusAreaChange workflow.
-- **handleSave**: Internal logic handler for Save workflow.
-- **handleCancel**: Internal logic handler for Cancel workflow.
-
-## 🛡️ Security & Access
-Access to this module is restricted based on organization roles (Admin, Staff, or Portal User). Ensure you have the necessary clearance before attempting modifications.
+## 5. How Totals & Privacy Rules Work
+- Settings changes apply across the website immediately after saving.
 
 ---
-*Generated by Organization Documentation Engine v1.2*
+*Need quick help while working? Click the **Page Guide** button (or press `?`) in the top bar anytime.*

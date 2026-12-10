@@ -615,3 +615,33 @@ export async function resetPasswordWithOTPAction(identifier: string, otp: string
         return { success: false, message: `Reset Failed: ${error.message}` };
     }
 }
+
+/**
+ * Syncs the Firestore profile password after a verified Firebase Auth email reset
+ * so Login ID / Phone authentication remains consistent with Firebase Auth.
+ */
+export async function syncPasswordFromVerifiedTokenAction(idToken: string, newPassword: string) {
+    try {
+        const { adminDb, adminAuth } = getAdminServices();
+        if (!adminDb || !adminAuth) return { success: false, message: ADMIN_SDK_ERROR_MESSAGE };
+        if (!idToken || !newPassword || newPassword.length < 6) {
+            return { success: false, message: 'Invalid verification token or password.' };
+        }
+
+        const decoded = await adminAuth.verifyIdToken(idToken);
+        const uid = decoded.uid;
+        if (!uid) return { success: false, message: 'Could not verify user identity.' };
+
+        const now = new Date();
+        await Promise.all([
+            adminDb.collection('users').doc(uid).update({ password: newPassword, updatedAt: now }).catch(() => {}),
+            adminDb.collection('donors').doc(uid).update({ password: newPassword, updatedAt: now }).catch(() => {}),
+            adminDb.collection('beneficiaries').doc(uid).update({ password: newPassword, updatedAt: now }).catch(() => {}),
+        ]);
+
+        return { success: true };
+    } catch (error: any) {
+        console.error('Failed to sync portal password after email reset:', error);
+        return { success: false, message: error?.message || 'Could not sync password.' };
+    }
+}

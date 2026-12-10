@@ -5,8 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useAuth, useFirestore, sendPasswordResetEmail, doc, getDoc } from '@/firebase';
-import { signInWithLoginId } from '@/lib/auth';
+import { useAuth, useFirestore, doc, getDoc } from '@/firebase';
+import { signInWithLoginId, sendPasswordResetWithFallback } from '@/lib/auth';
 import { useToast } from '@/hooks/use-toast';
 import { useBranding } from '@/hooks/use-branding';
 import { usePageHit } from '@/hooks/use-page-hit';
@@ -25,7 +25,7 @@ import {
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Loader2, AlertTriangle, ExternalLink, ArrowLeft, HeartHandshake, HandHelping, Mail, MessageSquare, Key, Lock, CheckCircle2 } from 'lucide-react';
+import { Loader2, AlertTriangle, ExternalLink, ArrowLeft, HeartHandshake, HandHelping, Mail, MessageSquare, Key, Lock, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { sendPortalOTPAction, resetPasswordWithOTPAction } from '@/app/portal-login/actions';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import Link from 'next/link';
@@ -58,6 +58,9 @@ function LoginContent() {
   const [resetLoginId, setResetLoginId] = useState('');
   const [resetOtp, setResetOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [resetStep, setResetStep] = useState<'request' | 'verify' | 'success'>('request');
   const [resetMethod, setResetMethod] = useState<'email' | 'telegram'>('email');
   const [isSendingReset, setIsSendingReset] = useState(false);
@@ -154,9 +157,9 @@ function LoginContent() {
 
         setIsSendingReset(true);
         try {
-            await sendPasswordResetEmail(auth, resetEmail);
+            await sendPasswordResetWithFallback(auth, resetEmail, '/login');
             toast({ title: "Reset email sent", description: `Instructions have been dispatched to ${resetEmail}.`, variant: "success" });
-            setIsResetDialogOpen(false);
+            setResetStep('success');
         } catch (error: any) {
             toast({ title: "Error", description: error.message, variant: "destructive" });
         } finally {
@@ -189,6 +192,10 @@ function LoginContent() {
             }
             if (!newPassword || newPassword.length < 6) {
                 toast({ title: "Invalid Password", description: "New password must be at least 6 characters.", variant: "destructive"});
+                return;
+            }
+            if (newPassword !== confirmNewPassword) {
+                toast({ title: "Passwords Do Not Match", description: "New Password and Confirm Password must match.", variant: "destructive"});
                 return;
             }
             setIsSendingReset(true);
@@ -332,9 +339,25 @@ function LoginContent() {
                                   <div className="h-20 w-20 bg-green-100 rounded-full flex items-center justify-center">
                                       <CheckCircle2 className="h-10 w-10 text-green-600" />
                                   </div>
-                                  <h3 className="text-xl font-bold text-primary">Identity Restored</h3>
-                                  <p className="text-sm text-muted-foreground max-w-xs">Your password has been securely updated. You can now login with your new credentials.</p>
-                                  <Button className="w-full font-bold h-12" onClick={() => setIsResetDialogOpen(false)}>Close Recovery Portal</Button>
+                                  <h3 className="text-xl font-bold text-primary">
+                                      {resetMethod === 'email' ? 'Reset Link Dispatched' : 'Identity Restored'}
+                                  </h3>
+                                  <p className="text-sm text-muted-foreground max-w-xs">
+                                      {resetMethod === 'email'
+                                          ? `Check ${resetEmail} for your password reset link. After updating your password, you will be redirected back to Sign In.`
+                                          : 'Your password has been securely updated. You can now sign in with your new credentials.'}
+                                  </p>
+                                  <Button
+                                      className="w-full font-bold h-12"
+                                      onClick={() => {
+                                          setIsResetDialogOpen(false);
+                                          setResetStep('request');
+                                          setNewPassword('');
+                                          setConfirmNewPassword('');
+                                      }}
+                                  >
+                                      Continue to Sign In
+                                  </Button>
                               </div>
                           ) : (
                               <>
@@ -419,14 +442,49 @@ function LoginContent() {
 
                                                   <div className="space-y-2">
                                                       <Label htmlFor="new-password" className="font-bold text-primary">New Password</Label>
-                                                      <Input
-                                                          id="new-password"
-                                                          type="password"
-                                                          placeholder="At least 6 characters"
-                                                          value={newPassword}
-                                                          onChange={(e) => setNewPassword(e.target.value)}
-                                                          className="h-12 border-primary/10 rounded-xl"
-                                                      />
+                                                      <div className="relative">
+                                                          <Input
+                                                              id="new-password"
+                                                              type={showNewPassword ? 'text' : 'password'}
+                                                              placeholder="At least 6 characters"
+                                                              value={newPassword}
+                                                              onChange={(e) => setNewPassword(e.target.value)}
+                                                              className="h-12 border-primary/10 rounded-xl pr-10"
+                                                          />
+                                                          <button
+                                                              type="button"
+                                                              onClick={() => setShowNewPassword((prev) => !prev)}
+                                                              aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                                                              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary transition-colors"
+                                                          >
+                                                              {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                                          </button>
+                                                      </div>
+                                                  </div>
+
+                                                  <div className="space-y-2">
+                                                      <Label htmlFor="confirm-new-password" className="font-bold text-primary">Confirm New Password</Label>
+                                                      <div className="relative">
+                                                          <Input
+                                                              id="confirm-new-password"
+                                                              type={showConfirmPassword ? 'text' : 'password'}
+                                                              placeholder="Re-enter new password"
+                                                              value={confirmNewPassword}
+                                                              onChange={(e) => setConfirmNewPassword(e.target.value)}
+                                                              className="h-12 border-primary/10 rounded-xl pr-10"
+                                                          />
+                                                          <button
+                                                              type="button"
+                                                              onClick={() => setShowConfirmPassword((prev) => !prev)}
+                                                              aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                                                              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary transition-colors"
+                                                          >
+                                                              {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                                          </button>
+                                                      </div>
+                                                      {confirmNewPassword && newPassword !== confirmNewPassword && (
+                                                          <p className="text-[11px] font-semibold text-destructive">Passwords do not match.</p>
+                                                      )}
                                                   </div>
 
                                                   <div className="flex gap-2">

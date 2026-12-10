@@ -37,6 +37,7 @@ import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { VerificationRequestDialog } from './verification-request-dialog';
 import { useSession } from '@/hooks/use-session';
+import { prepareScanPayload, readApiErrorMessage, normalizeIsoDate } from '@/lib/client-scan-helper';
 
 const numericOptional = z.preprocess(
   (val) => (val === "" || val === null || val === undefined ? undefined : val),
@@ -267,64 +268,45 @@ export function BeneficiaryForm({
 
     const handleScanAadhaarCard = async () => {
         const fileList = getValues('aadhaarProofFile') as FileList | undefined;
+        const source: File | string | undefined = (fileList && fileList.length > 0) ? fileList[0] : (aadhaarPreview || undefined);
 
-        // Allow scanning existing URL if no file provided
-        if ((!fileList || fileList.length === 0) && aadhaarPreview) {
-            setIsScanningAadhaar(true);
-            toast({ title: "Analyzing Existing Aadhaar..." });
-            try {
-                const apiResponse = await fetch('/api/scan-aadhaar', { 
-                    method: 'POST', 
-                    headers: { 'Content-Type': 'application/json' }, 
-                    body: JSON.stringify({ photoDataUri: aadhaarPreview }) 
-                });
-                if (!apiResponse.ok) throw new Error('API Request Failed');
-                const response = await apiResponse.json();
-                if (response) {
-                    if (response.aadhaarNumber) setValue('aadhaarNumber', response.aadhaarNumber, { shouldValidate: true });
-                    if (response.aadhaarName) setValue('aadhaarName', response.aadhaarName, { shouldValidate: true });
-                    if (response.aadhaarDob) setValue('aadhaarDob', response.aadhaarDob, { shouldValidate: true });
-                    if (response.aadhaarGender) setValue('aadhaarGender', response.aadhaarGender, { shouldValidate: true });
-                    if (response.aadhaarAddress) setValue('aadhaarAddress', response.aadhaarAddress, { shouldValidate: true });
-                    toast({ title: "Aadhaar Extracted Successfully", variant: "success" });
-                }
-            } catch (error: any) {
-                toast({ title: "Scan Failed", description: error.message || "Could Not Analyze Aadhaar.", variant: "destructive" });
-            } finally { 
-                setIsScanningAadhaar(false); 
-            }
-            return;
-        }
-
-        if (!fileList || fileList.length === 0) {
-            toast({ title: "No File", description: "Please Upload An Aadhaar Card Image To Proceed.", variant: "destructive" });
+        if (!source) {
+            toast({ title: "No File", description: "Please Upload An Aadhaar Card Image Or PDF To Proceed.", variant: "destructive" });
             return;
         }
 
         setIsScanningAadhaar(true);
         toast({ title: "Analyzing Aadhaar..." });
-        const file = fileList[0];
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-            const dataUri = e.target?.result as string;
-            if (!dataUri) { setIsScanningAadhaar(false); return; }
-            try {
-                const apiResponse = await fetch('/api/scan-aadhaar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photoDataUri: dataUri }) });
-                if (!apiResponse.ok) throw new Error('API Request Failed');
-                const response = await apiResponse.json();
-                if (response) {
-                    if (response.aadhaarNumber) setValue('aadhaarNumber', response.aadhaarNumber, { shouldValidate: true });
-                    if (response.aadhaarName) setValue('aadhaarName', response.aadhaarName, { shouldValidate: true });
-                    if (response.aadhaarDob) setValue('aadhaarDob', response.aadhaarDob, { shouldValidate: true });
-                    if (response.aadhaarGender) setValue('aadhaarGender', response.aadhaarGender, { shouldValidate: true });
-                    if (response.aadhaarAddress) setValue('aadhaarAddress', response.aadhaarAddress, { shouldValidate: true });
-                    toast({ title: "Aadhaar Extracted Successfully", variant: "success" });
+        try {
+            const dataUri = await prepareScanPayload(source);
+            const apiResponse = await fetch('/api/scan-aadhaar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ photoDataUri: dataUri })
+            });
+            if (!apiResponse.ok) {
+                throw new Error(await readApiErrorMessage(apiResponse, 'Could not analyze Aadhaar document.'));
+            }
+            const response = await apiResponse.json();
+            if (response) {
+                if (response.aadhaarNumber) setValue('aadhaarNumber', response.aadhaarNumber, { shouldDirty: true, shouldValidate: true });
+                if (response.aadhaarName) setValue('aadhaarName', response.aadhaarName, { shouldDirty: true, shouldValidate: true });
+                if (response.aadhaarDob) setValue('aadhaarDob', normalizeIsoDate(response.aadhaarDob) || response.aadhaarDob, { shouldDirty: true, shouldValidate: true });
+                if (response.aadhaarGender) setValue('aadhaarGender', response.aadhaarGender, { shouldDirty: true, shouldValidate: true });
+                if (response.aadhaarAddress) setValue('aadhaarAddress', response.aadhaarAddress, { shouldDirty: true, shouldValidate: true });
+                if (response.aadhaarName && !getValues('name')) setValue('name', response.aadhaarName, { shouldDirty: true, shouldValidate: true });
+                if (response.aadhaarNumber && !getValues('idNumber')) {
+                    setValue('idNumber', response.aadhaarNumber, { shouldDirty: true, shouldValidate: true });
+                    if (!getValues('idProofType')) setValue('idProofType', 'Aadhaar', { shouldDirty: true, shouldValidate: true });
                 }
-            } catch (error: any) {
-                toast({ title: "Scan Failed", description: error.message || "Could Not Analyze Aadhaar.", variant: "destructive" });
-            } finally { setIsScanningAadhaar(false); }
-        };
-        reader.readAsDataURL(file);
+                if (response.aadhaarAddress && !getValues('address')) setValue('address', response.aadhaarAddress, { shouldDirty: true, shouldValidate: true });
+                toast({ title: "Aadhaar Extracted Successfully", variant: "success" });
+            }
+        } catch (error: any) {
+            toast({ title: "Scan Failed", description: error.message || "Could Not Analyze Aadhaar.", variant: "destructive" });
+        } finally {
+            setIsScanningAadhaar(false);
+        }
     };
     const handleDeleteProof = () => {
         setValue('idProofFile', null);
@@ -335,31 +317,42 @@ export function BeneficiaryForm({
 
     const handleScanIdProof = async () => {
         const fileList = getValues('idProofFile') as FileList | undefined;
-        if (!fileList || fileList.length === 0) {
-            toast({ title: "No File", description: "Please Upload An ID Proof Document To Scan.", variant: "destructive" });
+        const source: File | string | undefined = (fileList && fileList.length > 0) ? fileList[0] : (preview || undefined);
+
+        if (!source) {
+            toast({ title: "No File", description: "Please Upload An ID Proof Document (Image / PDF) To Scan.", variant: "destructive" });
             return;
         }
         setIsScanning(true);
-        const file = fileList[0];
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-            const dataUri = e.target?.result as string;
-            if (!dataUri) { setIsScanning(false); return; }
-            try {
-                const apiResponse = await fetch('/api/scan-id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photoDataUri: dataUri }) });
-                const response = await apiResponse.json();
-                if (response) {
-                    if (response.name) setValue('name', response.name, { shouldValidate: true });
-                    if (response.aadhaarNumber) setValue('idNumber', response.aadhaarNumber, { shouldValidate:true });
-                    if (response.address) setValue('address', response.address, { shouldValidate:true });
-                    setValue('idProofType', 'Aadhaar', { shouldValidate: true });
-                    toast({ title: "Autofill Successful", variant: "success" });
-                }
-            } catch (error: any) {
-                toast({ title: "Scan Failed", variant: "destructive" });
-            } finally { setIsScanning(false); }
-        };
-        reader.readAsDataURL(file);
+        toast({ title: "Scanning ID Document..." });
+        try {
+            const dataUri = await prepareScanPayload(source);
+            const apiResponse = await fetch('/api/scan-id', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ photoDataUri: dataUri })
+            });
+            if (!apiResponse.ok) {
+                throw new Error(await readApiErrorMessage(apiResponse, 'Could not scan ID document.'));
+            }
+            const response = await apiResponse.json();
+            if (response) {
+                if (response.name) setValue('name', response.name, { shouldDirty: true, shouldValidate: true });
+                if (response.aadhaarNumber) setValue('idNumber', response.aadhaarNumber, { shouldDirty: true, shouldValidate: true });
+                if (response.address) setValue('address', response.address, { shouldDirty: true, shouldValidate: true });
+                setValue('idProofType', response.idType || getValues('idProofType') || 'Aadhaar', { shouldDirty: true, shouldValidate: true });
+                if (response.aadhaarNumber && !getValues('aadhaarNumber')) setValue('aadhaarNumber', response.aadhaarNumber, { shouldDirty: true, shouldValidate: true });
+                if (response.name && !getValues('aadhaarName')) setValue('aadhaarName', response.name, { shouldDirty: true, shouldValidate: true });
+                if (response.dob && !getValues('aadhaarDob')) setValue('aadhaarDob', normalizeIsoDate(response.dob) || response.dob, { shouldDirty: true, shouldValidate: true });
+                if (response.gender && !getValues('aadhaarGender')) setValue('aadhaarGender', response.gender, { shouldDirty: true, shouldValidate: true });
+                if (response.address && !getValues('aadhaarAddress')) setValue('aadhaarAddress', response.address, { shouldDirty: true, shouldValidate: true });
+                toast({ title: "Autofill Successful", variant: "success" });
+            }
+        } catch (error: any) {
+            toast({ title: "Scan Failed", description: error.message || "Could Not Read ID Document.", variant: "destructive" });
+        } finally {
+            setIsScanning(false);
+        }
     };
 
     const onFormSubmit = (data: BeneficiaryFormData) => {
@@ -511,11 +504,11 @@ export function BeneficiaryForm({
                                     )}
                                     {preview && (
                                         <div className="relative group w-full h-48 mt-2 rounded-xl border bg-white shadow-inner overflow-hidden">
-                                            {preview.startsWith('data:application/pdf') || preview.endsWith('.pdf') ? (<div className="flex flex-col items-center justify-center h-full text-muted-foreground p-4 text-center"><FileIcon className="w-12 h-12 mb-2" /><p className="text-sm font-bold">PDF Document Uploaded</p></div>) : (<Image src={preview} alt="Preview" fill sizes="100vw" className="object-contain" />)}
+                                            {preview.startsWith('data:application/pdf') || preview.toLowerCase().includes('.pdf') || idProofFile?.[0]?.type === 'application/pdf' || idProofFile?.[0]?.name?.toLowerCase().endsWith('.pdf') ? (<div className="flex flex-col items-center justify-center h-full text-muted-foreground p-4 text-center"><FileIcon className="w-12 h-12 mb-2" /><p className="text-sm font-bold">{idProofFile?.[0]?.name || 'PDF Document Uploaded'}</p></div>) : (<Image src={preview} alt="Preview" fill sizes="100vw" className="object-contain" />)}
                                             {!isReadOnly && <div className="absolute inset-0 bg-black/60 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity"><Button type="button" size="icon" variant="outline" className="text-white border-white hover:bg-white/20" onClick={() => document.getElementById('beneficiary-id-proof')?.click()}><Replace className="h-5 w-5"/></Button><Button type="button" size="icon" variant="destructive" onClick={handleDeleteProof}><Trash2 className="h-5 w-5"/></Button></div>}
                                         </div>
                                     )}
-                                    {idProofFile?.length > 0 && !isReadOnly && (<Button type="button" className="w-full mt-2 font-bold shadow-md transition-transform active:scale-95" onClick={handleScanIdProof} disabled={isScanning || formIsDisabled}>{isScanning ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ScanLine className="mr-2 h-4 w-4" />} Scan & Autofill Details</Button>)}
+                                    {(preview || idProofFile?.length > 0) && !isReadOnly && (<Button type="button" className="w-full mt-2 font-bold shadow-md transition-transform active:scale-95" onClick={handleScanIdProof} disabled={isScanning || formIsDisabled}>{isScanning ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ScanLine className="mr-2 h-4 w-4" />} Scan & Autofill Details (Image / PDF)</Button>)}
                                 </div>
 
                                 <div className="space-y-4 rounded-xl border border-primary/5 p-4 bg-muted/10 animate-fade-in-up">
@@ -534,11 +527,18 @@ export function BeneficiaryForm({
 
                                     <div className="space-y-2">
                                         {!isReadOnly && (
-                                            <FormField control={control} name="aadhaarProofFile" render={() => (<FormItem>{renderLabel('Aadhaar Proof Document', 'aadhaarProofFile')}<FormControl><Input id="beneficiary-aadhaar-proof" type="file" accept="image/png, image/jpeg, image/webp" {...register('aadhaarProofFile')} disabled={formIsDisabled} className="font-normal" /></FormControl></FormItem>)}/>
+                                            <FormField control={control} name="aadhaarProofFile" render={() => (<FormItem>{renderLabel('Aadhaar Proof Document', 'aadhaarProofFile')}<FormControl><Input id="beneficiary-aadhaar-proof" type="file" accept="image/png, image/jpeg, image/webp, application/pdf" {...register('aadhaarProofFile')} disabled={formIsDisabled} className="font-normal" /></FormControl></FormItem>)}/>
                                         )}
                                         {aadhaarPreview && (
                                             <div className="relative group w-full h-48 mt-2 rounded-xl border bg-white shadow-inner overflow-hidden">
-                                                <Image src={aadhaarPreview} alt="Aadhaar Preview" fill sizes="100vw" className="object-contain" />
+                                                {aadhaarPreview.startsWith('data:application/pdf') || aadhaarPreview.toLowerCase().includes('.pdf') || aadhaarProofFile?.[0]?.type === 'application/pdf' || aadhaarProofFile?.[0]?.name?.toLowerCase().endsWith('.pdf') ? (
+                                                    <div className="flex flex-col items-center justify-center h-full text-muted-foreground p-4 text-center">
+                                                        <FileIcon className="w-12 h-12 mb-2" />
+                                                        <p className="text-sm font-bold">{aadhaarProofFile?.[0]?.name || 'PDF Aadhaar Uploaded'}</p>
+                                                    </div>
+                                                ) : (
+                                                    <Image src={aadhaarPreview} alt="Aadhaar Preview" fill sizes="100vw" className="object-contain" />
+                                                )}
                                                 {!isReadOnly && (
                                                     <div className="absolute inset-0 bg-black/60 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                                                         <Button type="button" size="icon" variant="outline" className="text-white border-white hover:bg-white/20" onClick={() => document.getElementById('beneficiary-aadhaar-proof')?.click()}><Replace className="h-5 w-5"/></Button>

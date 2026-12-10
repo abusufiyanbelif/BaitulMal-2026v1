@@ -16,16 +16,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/donor-portal/receipt/[donationId]",
-          "name": "[donationId]"
+          "route": "/settings/logs",
+          "name": "logs"
+        },
+        {
+          "route": "/registry-index",
+          "name": "registry-index"
         },
         {
           "route": "/donate",
           "name": "donate"
-        },
-        {
-          "route": "/portal-register",
-          "name": "portal-register"
         }
       ],
       "prev": null,
@@ -46,16 +46,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/settings/info",
-          "name": "info"
+          "route": "/users",
+          "name": "users"
         },
         {
-          "route": "/settings/usage",
-          "name": "usage"
+          "route": "/leads-members/[leadId]/donations",
+          "name": "donations"
         },
         {
-          "route": "/seed",
-          "name": "seed"
+          "route": "/beneficiaries/[beneficiaryId]",
+          "name": "[beneficiaryId]"
         }
       ],
       "prev": "/analytics",
@@ -85,16 +85,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/login",
-          "name": "login"
+          "route": "/beneficiaries/summary",
+          "name": "summary"
+        },
+        {
+          "route": "/settings/campaign",
+          "name": "campaign"
         },
         {
           "route": "/beneficiaries/[beneficiaryId]",
           "name": "[beneficiaryId]"
-        },
-        {
-          "route": "/donations",
-          "name": "donations"
         }
       ],
       "prev": "/beneficiaries/create",
@@ -115,16 +115,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/donors/summary",
-          "name": "summary"
-        },
-        {
-          "route": "/donor-portal/profile",
-          "name": "profile"
-        },
-        {
-          "route": "/leads-members/[leadId]/donations/[donationId]",
+          "route": "/donations/[donationId]",
           "name": "[donationId]"
+        },
+        {
+          "route": "/beneficiaries/[beneficiaryId]",
+          "name": "[beneficiaryId]"
+        },
+        {
+          "route": "/settings/lead",
+          "name": "lead"
         }
       ],
       "prev": "/beneficiaries",
@@ -137,7 +137,7 @@
       "name": "[beneficiaryId]",
       "purpose": "Application Module",
       "createdAt": "2026-03-26T00:44:26.000Z",
-      "updatedAt": "2026-12-09T21:08:19.107Z",
+      "updatedAt": "2026-12-10T07:44:56.118Z",
       "collections": [],
       "actions": [
         "Back To List"
@@ -145,16 +145,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/settings/data-health",
-          "name": "data-health"
+          "route": "/info/organization",
+          "name": "organization"
         },
         {
-          "route": "/settings/campaign",
-          "name": "campaign"
+          "route": "/donations/summary",
+          "name": "summary"
         },
         {
-          "route": "/settings/payment-gateways",
-          "name": "payment-gateways"
+          "route": "/info/donation-info",
+          "name": "donation-info"
         }
       ],
       "prev": "/beneficiaries/summary",
@@ -180,16 +180,16 @@
       "fields": [],
       "suggested": [
         {
+          "route": "/leads-members/[leadId]",
+          "name": "[leadId]"
+        },
+        {
+          "route": "/env-check",
+          "name": "env-check"
+        },
+        {
           "route": "/settings/members",
           "name": "members"
-        },
-        {
-          "route": "/login",
-          "name": "login"
-        },
-        {
-          "route": "/leads-public/[leadId]/summary",
-          "name": "summary"
         }
       ],
       "prev": "/beneficiaries/[beneficiaryId]",
@@ -229,16 +229,16 @@
       ],
       "suggested": [
         {
-          "route": "/messages/templateconfig",
-          "name": "templateconfig"
+          "route": "/settings/migration",
+          "name": "migration"
         },
         {
-          "route": "/leads-members/create",
-          "name": "create"
+          "route": "/campaign-public/[campaignId]",
+          "name": "[campaignId]"
         },
         {
-          "route": "/analytics",
-          "name": "analytics"
+          "route": "/campaign-members/[campaignId]",
+          "name": "[campaignId]"
         }
       ],
       "prev": "/beneficiary-portal",
@@ -263,16 +263,16 @@
       ],
       "suggested": [
         {
-          "route": "/leads-members/[leadId]/donations",
-          "name": "donations"
+          "route": "/portal-register",
+          "name": "portal-register"
         },
         {
-          "route": "/settings/guidance",
-          "name": "guidance"
+          "route": "/campaign-members/create",
+          "name": "create"
         },
         {
-          "route": "/campaign-members/[campaignId]",
-          "name": "[campaignId]"
+          "route": "/extractor",
+          "name": "extractor"
         }
       ],
       "prev": "/beneficiary-portal/profile",
@@ -296,16 +296,16 @@
       ],
       "suggested": [
         {
-          "route": "/profile",
-          "name": "profile"
+          "route": "/settings/data-health",
+          "name": "data-health"
         },
         {
-          "route": "/leads-members/[leadId]/summary",
-          "name": "summary"
-        },
-        {
-          "route": "/leads-members/[leadId]/donations/[donationId]",
+          "route": "/campaign-members/[campaignId]/donations/[donationId]",
           "name": "[donationId]"
+        },
+        {
+          "route": "/leads-members/[leadId]/beneficiaries",
+          "name": "beneficiaries"
         }
       ],
       "prev": "/beneficiary-portal/settings",
@@ -332,16 +332,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/",
-          "name": "Home"
+          "route": "/users",
+          "name": "users"
         },
         {
-          "route": "/beneficiaries/[beneficiaryId]",
-          "name": "[beneficiaryId]"
+          "route": "/leads-members/[leadId]/donations",
+          "name": "donations"
         },
         {
-          "route": "/donor-portal/profile",
-          "name": "profile"
+          "route": "/settings/payment-gateways",
+          "name": "payment-gateways"
         }
       ],
       "prev": "/campaign-members/create",
@@ -362,16 +362,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/beneficiaries",
-          "name": "beneficiaries"
+          "route": "/leads-members/[leadId]/summary",
+          "name": "summary"
         },
         {
-          "route": "/leads-public",
-          "name": "leads-public"
+          "route": "/donations/[donationId]",
+          "name": "[donationId]"
         },
         {
-          "route": "/campaign-members/[campaignId]",
-          "name": "[campaignId]"
+          "route": "/donor-portal/settings",
+          "name": "settings"
         }
       ],
       "prev": "/campaign-members",
@@ -384,7 +384,7 @@
       "name": "beneficiaries",
       "purpose": "Application Module",
       "createdAt": "2026-03-20T10:58:40.000Z",
-      "updatedAt": "2026-12-09T21:48:02.099Z",
+      "updatedAt": "2026-12-10T07:44:56.417Z",
       "collections": [],
       "actions": [
         "Back To Campaigns",
@@ -398,16 +398,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/donor-portal/receipt/[donationId]",
-          "name": "[donationId]"
+          "route": "/settings/migration",
+          "name": "migration"
         },
         {
-          "route": "/leads-members/[leadId]/summary",
+          "route": "/donors",
+          "name": "donors"
+        },
+        {
+          "route": "/donations/summary",
           "name": "summary"
-        },
-        {
-          "route": "/leads-members/[leadId]",
-          "name": "[leadId]"
         }
       ],
       "prev": "/campaign-members/[campaignId]/audit",
@@ -432,16 +432,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/story-creator",
-          "name": "story-creator"
+          "route": "/beneficiaries/summary",
+          "name": "summary"
         },
         {
-          "route": "/beneficiary-portal/settings",
-          "name": "settings"
+          "route": "/settings/guidance",
+          "name": "guidance"
         },
         {
-          "route": "/campaign-members/[campaignId]",
-          "name": "[campaignId]"
+          "route": "/donor-portal/donations",
+          "name": "donations"
         }
       ],
       "prev": "/campaign-members/[campaignId]/beneficiaries",
@@ -462,16 +462,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/settings/resources/fundraising",
-          "name": "fundraising"
+          "route": "/campaign-members",
+          "name": "campaign-members"
         },
         {
-          "route": "/leads-public/[leadId]/summary",
-          "name": "summary"
+          "route": "/leads-members",
+          "name": "leads-members"
         },
         {
-          "route": "/leads-members/[leadId]/donations/summary",
-          "name": "summary"
+          "route": "/settings/migration",
+          "name": "migration"
         }
       ],
       "prev": "/campaign-members/[campaignId]/donations",
@@ -496,16 +496,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/beneficiary-portal/profile",
+          "route": "/profile",
           "name": "profile"
         },
         {
-          "route": "/public",
-          "name": "public"
+          "route": "/beneficiaries/create",
+          "name": "create"
         },
         {
-          "route": "/leads-members/[leadId]/summary",
-          "name": "summary"
+          "route": "/campaign-members/[campaignId]/beneficiaries",
+          "name": "beneficiaries"
         }
       ],
       "prev": "/campaign-members/[campaignId]/donations/summary",
@@ -546,16 +546,16 @@
       ],
       "suggested": [
         {
-          "route": "/public-summary",
-          "name": "public-summary"
+          "route": "/settings/donation",
+          "name": "donation"
         },
         {
-          "route": "/leads-members/[leadId]/summary",
-          "name": "summary"
+          "route": "/settings",
+          "name": "settings"
         },
         {
-          "route": "/registry-index",
-          "name": "registry-index"
+          "route": "/settings/usage",
+          "name": "usage"
         }
       ],
       "prev": "/campaign-members/[campaignId]/donations/[donationId]",
@@ -600,15 +600,15 @@
       ],
       "suggested": [
         {
-          "route": "/settings/migration",
-          "name": "migration"
+          "route": "/settings/usage",
+          "name": "usage"
         },
         {
-          "route": "/campaign-members/[campaignId]/donations/[donationId]",
-          "name": "[donationId]"
+          "route": "/guidance",
+          "name": "guidance"
         },
         {
-          "route": "/leads-members/[leadId]/beneficiaries",
+          "route": "/campaign-members/[campaignId]/beneficiaries",
           "name": "beneficiaries"
         }
       ],
@@ -630,16 +630,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/messages",
-          "name": "messages"
+          "route": "/info/guiding-principles",
+          "name": "guiding-principles"
         },
         {
-          "route": "/settings/data-health",
-          "name": "data-health"
+          "route": "/leads-public/[leadId]",
+          "name": "[leadId]"
         },
         {
-          "route": "/beneficiary-portal/profile",
-          "name": "profile"
+          "route": "/settings/user",
+          "name": "user"
         }
       ],
       "prev": "/campaign-members/[campaignId]/summary",
@@ -658,16 +658,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/leads-members/[leadId]/audit",
-          "name": "audit"
-        },
-        {
-          "route": "/leads-public/[leadId]/summary",
+          "route": "/campaign-members/[campaignId]/donations/summary",
           "name": "summary"
         },
         {
-          "route": "/settings/beneficiary",
-          "name": "beneficiary"
+          "route": "/public",
+          "name": "public"
+        },
+        {
+          "route": "/campaign-members/[campaignId]/donations",
+          "name": "donations"
         }
       ],
       "prev": "/campaign-public",
@@ -692,16 +692,16 @@
       ],
       "suggested": [
         {
-          "route": "/public",
-          "name": "public"
+          "route": "/leads-members/[leadId]/donations/[donationId]",
+          "name": "[donationId]"
         },
         {
-          "route": "/campaign-members/[campaignId]/donations/summary",
-          "name": "summary"
+          "route": "/public-initiatives",
+          "name": "public-initiatives"
         },
         {
-          "route": "/profile",
-          "name": "profile"
+          "route": "/donors/[donorId]",
+          "name": "[donorId]"
         }
       ],
       "prev": "/campaign-public/[campaignId]",
@@ -724,16 +724,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/campaign-members/[campaignId]",
-          "name": "[campaignId]"
-        },
-        {
           "route": "/settings/members",
           "name": "members"
         },
         {
-          "route": "/settings/beneficiary",
-          "name": "beneficiary"
+          "route": "/env-check",
+          "name": "env-check"
+        },
+        {
+          "route": "/leads-members",
+          "name": "leads-members"
         }
       ],
       "prev": "/campaign-public/[campaignId]/summary",
@@ -754,16 +754,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/dashboard",
-          "name": "dashboard"
+          "route": "/donor-portal",
+          "name": "donor-portal"
+        },
+        {
+          "route": "/verifications",
+          "name": "verifications"
         },
         {
           "route": "/leads-members/[leadId]/donations",
           "name": "donations"
-        },
-        {
-          "route": "/registry-index",
-          "name": "registry-index"
         }
       ],
       "prev": "/dashboard",
@@ -784,16 +784,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/donors/summary",
-          "name": "summary"
+          "route": "/campaign-members/[campaignId]/donations/[donationId]",
+          "name": "[donationId]"
         },
         {
-          "route": "/profile",
-          "name": "profile"
+          "route": "/settings/usage",
+          "name": "usage"
         },
         {
-          "route": "/settings/info",
-          "name": "info"
+          "route": "/leads-members/[leadId]",
+          "name": "[leadId]"
         }
       ],
       "prev": "/diagnostics",
@@ -819,16 +819,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/registry-index",
-          "name": "registry-index"
+          "route": "/campaign-members/[campaignId]",
+          "name": "[campaignId]"
         },
         {
-          "route": "/env-check",
-          "name": "env-check"
+          "route": "/messages/templateconfig",
+          "name": "templateconfig"
         },
         {
-          "route": "/users/[userId]",
-          "name": "[userId]"
+          "route": "/leads-members/[leadId]/donations/[donationId]",
+          "name": "[donationId]"
         }
       ],
       "prev": "/donate",
@@ -850,16 +850,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/campaign-members/[campaignId]/beneficiaries",
-          "name": "beneficiaries"
+          "route": "/portal-login",
+          "name": "portal-login"
         },
         {
-          "route": "/beneficiaries/create",
-          "name": "create"
+          "route": "/leads-members/[leadId]",
+          "name": "[leadId]"
         },
         {
-          "route": "/settings/logs",
-          "name": "logs"
+          "route": "/settings/members",
+          "name": "members"
         }
       ],
       "prev": "/donations",
@@ -882,16 +882,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/leads-members/[leadId]/summary",
-          "name": "summary"
+          "route": "/settings/beneficiary",
+          "name": "beneficiary"
         },
         {
-          "route": "/beneficiaries/summary",
-          "name": "summary"
+          "route": "/leads-members/[leadId]/donations/[donationId]",
+          "name": "[donationId]"
         },
         {
-          "route": "/dashboard",
-          "name": "dashboard"
+          "route": "/analytics",
+          "name": "analytics"
         }
       ],
       "prev": "/donations/summary",
@@ -913,16 +913,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/",
-          "name": "Home"
+          "route": "/settings/lead",
+          "name": "lead"
         },
         {
-          "route": "/leads-members/[leadId]/beneficiaries",
-          "name": "beneficiaries"
+          "route": "/settings/viewport",
+          "name": "viewport"
         },
         {
-          "route": "/donations/[donationId]",
-          "name": "[donationId]"
+          "route": "/leads-members/[leadId]/donations",
+          "name": "donations"
         }
       ],
       "prev": "/donations/[donationId]",
@@ -944,16 +944,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/campaign-members/create",
-          "name": "create"
+          "route": "/leads-members/[leadId]/donations/[donationId]",
+          "name": "[donationId]"
         },
         {
-          "route": "/leads-members",
-          "name": "leads-members"
+          "route": "/campaign-members/[campaignId]/donations",
+          "name": "donations"
         },
         {
-          "route": "/extractor",
-          "name": "extractor"
+          "route": "/diagnostics",
+          "name": "diagnostics"
         }
       ],
       "prev": "/donor-portal/causes",
@@ -978,16 +978,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/portal-login",
-          "name": "portal-login"
+          "route": "/leads-public",
+          "name": "leads-public"
         },
         {
-          "route": "/settings/migration",
-          "name": "migration"
+          "route": "/info/organization",
+          "name": "organization"
         },
         {
-          "route": "/campaign-members",
-          "name": "campaign-members"
+          "route": "/beneficiary-portal",
+          "name": "beneficiary-portal"
         }
       ],
       "prev": "/donor-portal/donations",
@@ -1026,16 +1026,16 @@
       ],
       "suggested": [
         {
-          "route": "/leads-members/[leadId]/donations",
-          "name": "donations"
+          "route": "/messages",
+          "name": "messages"
         },
         {
-          "route": "/beneficiaries/summary",
-          "name": "summary"
+          "route": "/guidance",
+          "name": "guidance"
         },
         {
-          "route": "/campaign-members/[campaignId]/donations/summary",
-          "name": "summary"
+          "route": "/settings/guidance",
+          "name": "guidance"
         }
       ],
       "prev": "/donor-portal",
@@ -1058,16 +1058,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/beneficiaries/summary",
+          "route": "/campaign-members/[campaignId]/donations/summary",
           "name": "summary"
         },
         {
-          "route": "/messages/templateconfig",
-          "name": "templateconfig"
+          "route": "/donor-portal/causes",
+          "name": "causes"
         },
         {
-          "route": "/donations",
-          "name": "donations"
+          "route": "/leads-members/[leadId]/beneficiaries",
+          "name": "beneficiaries"
         }
       ],
       "prev": "/donor-portal/profile",
@@ -1092,16 +1092,16 @@
       ],
       "suggested": [
         {
-          "route": "/leads-members/[leadId]/summary",
-          "name": "summary"
+          "route": "/beneficiaries",
+          "name": "beneficiaries"
         },
         {
-          "route": "/settings/guidance",
-          "name": "guidance"
+          "route": "/settings/usage",
+          "name": "usage"
         },
         {
-          "route": "/campaign-public",
-          "name": "campaign-public"
+          "route": "/leads-members/[leadId]/donations",
+          "name": "donations"
         }
       ],
       "prev": "/donor-portal/receipt/[donationId]",
@@ -1114,7 +1114,7 @@
       "name": "donors",
       "purpose": "Application Module",
       "createdAt": "2026-03-20T11:10:00.000Z",
-      "updatedAt": "2026-12-09T21:08:22.603Z",
+      "updatedAt": "2026-12-10T07:43:34.847Z",
       "collections": [],
       "actions": [
         "Dashboard",
@@ -1141,16 +1141,16 @@
       ],
       "suggested": [
         {
-          "route": "/analytics",
-          "name": "analytics"
+          "route": "/",
+          "name": "Home"
         },
         {
-          "route": "/campaign-public/[campaignId]",
-          "name": "[campaignId]"
+          "route": "/beneficiary-portal/profile",
+          "name": "profile"
         },
         {
-          "route": "/story-creator",
-          "name": "story-creator"
+          "route": "/donors/summary",
+          "name": "summary"
         }
       ],
       "prev": "/donor-portal/settings",
@@ -1172,16 +1172,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/campaign-members/[campaignId]/beneficiaries",
-          "name": "beneficiaries"
+          "route": "/campaign-members/create",
+          "name": "create"
         },
         {
-          "route": "/guidance",
-          "name": "guidance"
+          "route": "/campaign-members/[campaignId]/summary",
+          "name": "summary"
         },
         {
-          "route": "/donor-portal/profile",
-          "name": "profile"
+          "route": "/donations/[donationId]",
+          "name": "[donationId]"
         }
       ],
       "prev": "/donors",
@@ -1194,7 +1194,7 @@
       "name": "[donorId]",
       "purpose": "Application Module",
       "createdAt": "2026-03-20T11:10:00.000Z",
-      "updatedAt": "2026-12-09T21:08:25.429Z",
+      "updatedAt": "2026-12-10T07:43:16.315Z",
       "collections": [],
       "actions": [
         "Back To Registry",
@@ -1227,16 +1227,16 @@
       ],
       "suggested": [
         {
-          "route": "/settings/campaign",
-          "name": "campaign"
+          "route": "/leads-members/[leadId]",
+          "name": "[leadId]"
+        },
+        {
+          "route": "/messages/templateconfig",
+          "name": "templateconfig"
         },
         {
           "route": "/settings",
           "name": "settings"
-        },
-        {
-          "route": "/settings/resources",
-          "name": "resources"
         }
       ],
       "prev": "/donors/summary",
@@ -1255,16 +1255,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/",
-          "name": "Home"
+          "route": "/registry-index",
+          "name": "registry-index"
         },
         {
-          "route": "/leads-members",
-          "name": "leads-members"
+          "route": "/beneficiary-portal/settings",
+          "name": "settings"
         },
         {
-          "route": "/leads-public/[leadId]",
-          "name": "[leadId]"
+          "route": "/campaign-members/[campaignId]/summary",
+          "name": "summary"
         }
       ],
       "prev": "/donors/[donorId]",
@@ -1285,16 +1285,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/beneficiaries/[beneficiaryId]",
-          "name": "[beneficiaryId]"
+          "route": "/analytics",
+          "name": "analytics"
         },
         {
-          "route": "/messages",
-          "name": "messages"
+          "route": "/settings/campaign",
+          "name": "campaign"
         },
         {
-          "route": "/profile",
-          "name": "profile"
+          "route": "/donate",
+          "name": "donate"
         }
       ],
       "prev": "/env-check",
@@ -1328,16 +1328,16 @@
       ],
       "suggested": [
         {
-          "route": "/beneficiaries/summary",
+          "route": "/leads-members/[leadId]/donations",
+          "name": "donations"
+        },
+        {
+          "route": "/leads-members/[leadId]/donations/summary",
           "name": "summary"
         },
         {
-          "route": "/settings/user",
-          "name": "user"
-        },
-        {
-          "route": "/analytics",
-          "name": "analytics"
+          "route": "/public-initiatives",
+          "name": "public-initiatives"
         }
       ],
       "prev": "/extractor",
@@ -1359,16 +1359,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/public-summary",
-          "name": "public-summary"
+          "route": "/settings/lead",
+          "name": "lead"
         },
         {
-          "route": "/users/create",
-          "name": "create"
+          "route": "/campaign-public/[campaignId]/summary",
+          "name": "summary"
         },
         {
-          "route": "/settings/donor",
-          "name": "donor"
+          "route": "/donations/summary",
+          "name": "summary"
         }
       ],
       "prev": "/guidance",
@@ -1392,16 +1392,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/donor-portal",
-          "name": "donor-portal"
+          "route": "/settings/lead",
+          "name": "lead"
         },
         {
-          "route": "/analytics",
-          "name": "analytics"
+          "route": "/dashboard",
+          "name": "dashboard"
         },
         {
-          "route": "/env-check",
-          "name": "env-check"
+          "route": "/campaign-public",
+          "name": "campaign-public"
         }
       ],
       "prev": "/info/donation-info",
@@ -1425,16 +1425,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/settings/lead",
-          "name": "lead"
+          "route": "/extractor",
+          "name": "extractor"
         },
         {
-          "route": "/campaign-members/[campaignId]/beneficiaries",
-          "name": "beneficiaries"
+          "route": "/seed",
+          "name": "seed"
         },
         {
-          "route": "/leads-members/[leadId]/donations",
-          "name": "donations"
+          "route": "/donors",
+          "name": "donors"
         }
       ],
       "prev": "/info/guidance",
@@ -1455,16 +1455,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/analytics",
-          "name": "analytics"
+          "route": "/campaign-public",
+          "name": "campaign-public"
         },
         {
-          "route": "/campaign-members/[campaignId]/audit",
-          "name": "audit"
+          "route": "/info/organization",
+          "name": "organization"
         },
         {
-          "route": "/settings/resources",
-          "name": "resources"
+          "route": "/portal-login",
+          "name": "portal-login"
         }
       ],
       "prev": "/info/guiding-principles",
@@ -1485,16 +1485,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/donors",
-          "name": "donors"
+          "route": "/donor-portal",
+          "name": "donor-portal"
         },
         {
-          "route": "/public-summary",
-          "name": "public-summary"
+          "route": "/settings/viewport",
+          "name": "viewport"
         },
         {
-          "route": "/beneficiaries",
-          "name": "beneficiaries"
+          "route": "/leads-public",
+          "name": "leads-public"
         }
       ],
       "prev": "/info/members",
@@ -1518,16 +1518,16 @@
       ],
       "suggested": [
         {
-          "route": "/diagnostics",
-          "name": "diagnostics"
+          "route": "/donor-portal/profile",
+          "name": "profile"
         },
         {
-          "route": "/public",
-          "name": "public"
+          "route": "/campaign-public/[campaignId]",
+          "name": "[campaignId]"
         },
         {
-          "route": "/beneficiary-portal",
-          "name": "beneficiary-portal"
+          "route": "/analytics",
+          "name": "analytics"
         }
       ],
       "prev": "/info/organization",
@@ -1554,16 +1554,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/donate",
-          "name": "donate"
+          "route": "/beneficiary-portal",
+          "name": "beneficiary-portal"
         },
         {
-          "route": "/analytics",
-          "name": "analytics"
+          "route": "/settings/data-health",
+          "name": "data-health"
         },
         {
-          "route": "/donors/[donorId]",
-          "name": "[donorId]"
+          "route": "/leads-members/[leadId]/summary",
+          "name": "summary"
         }
       ],
       "prev": "/leads-members/create",
@@ -1584,16 +1584,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/donations/summary",
+          "route": "/leads-public/[leadId]/summary",
           "name": "summary"
         },
         {
-          "route": "/settings/resources",
-          "name": "resources"
+          "route": "/settings/members",
+          "name": "members"
         },
         {
-          "route": "/donor-portal/causes",
-          "name": "causes"
+          "route": "/public-initiatives",
+          "name": "public-initiatives"
         }
       ],
       "prev": "/leads-members",
@@ -1606,7 +1606,7 @@
       "name": "beneficiaries",
       "purpose": "Application Module",
       "createdAt": "2026-03-20T10:58:40.000Z",
-      "updatedAt": "2026-12-09T21:48:02.534Z",
+      "updatedAt": "2026-12-10T07:44:56.734Z",
       "collections": [],
       "actions": [
         "Back To Leads",
@@ -1623,12 +1623,12 @@
           "name": "audit"
         },
         {
-          "route": "/settings/logs",
-          "name": "logs"
+          "route": "/leads-members/[leadId]/donations/summary",
+          "name": "summary"
         },
         {
-          "route": "/analytics",
-          "name": "analytics"
+          "route": "/leads-members/[leadId]/audit",
+          "name": "audit"
         }
       ],
       "prev": "/leads-members/[leadId]/audit",
@@ -1655,16 +1655,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/leads-members/[leadId]/donations/[donationId]",
-          "name": "[donationId]"
+          "route": "/leads-members/[leadId]",
+          "name": "[leadId]"
         },
         {
-          "route": "/campaign-members/[campaignId]/beneficiaries",
-          "name": "beneficiaries"
+          "route": "/settings/info",
+          "name": "info"
         },
         {
-          "route": "/campaign-members/[campaignId]/donations/[donationId]",
-          "name": "[donationId]"
+          "route": "/profile",
+          "name": "profile"
         }
       ],
       "prev": "/leads-members/[leadId]/beneficiaries",
@@ -1683,16 +1683,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/login",
-          "name": "login"
+          "route": "/leads-members/[leadId]/donations/[donationId]",
+          "name": "[donationId]"
         },
         {
-          "route": "/donor-portal",
-          "name": "donor-portal"
+          "route": "/leads-public",
+          "name": "leads-public"
         },
         {
-          "route": "/campaign-public/[campaignId]/summary",
-          "name": "summary"
+          "route": "/settings/lead",
+          "name": "lead"
         }
       ],
       "prev": "/leads-members/[leadId]/donations",
@@ -1717,16 +1717,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/beneficiary-portal",
-          "name": "beneficiary-portal"
+          "route": "/beneficiary-portal/profile",
+          "name": "profile"
         },
         {
-          "route": "/campaign-members",
-          "name": "campaign-members"
+          "route": "/portal-login",
+          "name": "portal-login"
         },
         {
-          "route": "/settings/members",
-          "name": "members"
+          "route": "/leads-members/create",
+          "name": "create"
         }
       ],
       "prev": "/leads-members/[leadId]/donations/summary",
@@ -1752,16 +1752,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/settings/viewport",
-          "name": "viewport"
+          "route": "/diagnostics",
+          "name": "diagnostics"
         },
         {
-          "route": "/leads-public/[leadId]/summary",
+          "route": "/campaign-members/[campaignId]/donations/summary",
           "name": "summary"
         },
         {
-          "route": "/beneficiaries/summary",
-          "name": "summary"
+          "route": "/donor-portal/receipt/[donationId]",
+          "name": "[donationId]"
         }
       ],
       "prev": "/leads-members/[leadId]/donations/[donationId]",
@@ -1813,16 +1813,16 @@
       ],
       "suggested": [
         {
-          "route": "/leads-public",
-          "name": "leads-public"
+          "route": "/leads-members/[leadId]/beneficiaries",
+          "name": "beneficiaries"
         },
         {
-          "route": "/messages/templateconfig",
-          "name": "templateconfig"
+          "route": "/settings/campaign",
+          "name": "campaign"
         },
         {
-          "route": "/beneficiaries/create",
-          "name": "create"
+          "route": "/settings/members",
+          "name": "members"
         }
       ],
       "prev": "/leads-members/[leadId]",
@@ -1843,16 +1843,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/users/[userId]",
-          "name": "[userId]"
+          "route": "/settings/user",
+          "name": "user"
         },
         {
-          "route": "/donor-portal",
-          "name": "donor-portal"
+          "route": "/settings/donor",
+          "name": "donor"
         },
         {
-          "route": "/campaign-members/[campaignId]/donations/[donationId]",
-          "name": "[donationId]"
+          "route": "/settings/app",
+          "name": "app"
         }
       ],
       "prev": "/leads-members/[leadId]/summary",
@@ -1871,16 +1871,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/portal-login",
-          "name": "portal-login"
+          "route": "/settings/usage",
+          "name": "usage"
         },
         {
-          "route": "/guidance",
-          "name": "guidance"
+          "route": "/settings/info",
+          "name": "info"
         },
         {
-          "route": "/campaign-members/[campaignId]",
-          "name": "[campaignId]"
+          "route": "/beneficiary-portal/profile",
+          "name": "profile"
         }
       ],
       "prev": "/leads-public",
@@ -1905,16 +1905,16 @@
       ],
       "suggested": [
         {
-          "route": "/seed",
-          "name": "seed"
+          "route": "/leads-members/[leadId]/beneficiaries",
+          "name": "beneficiaries"
         },
         {
-          "route": "/settings/logs",
-          "name": "logs"
+          "route": "/info/guiding-principles",
+          "name": "guiding-principles"
         },
         {
-          "route": "/donors/summary",
-          "name": "summary"
+          "route": "/donor-portal/profile",
+          "name": "profile"
         }
       ],
       "prev": "/leads-public/[leadId]",
@@ -1952,12 +1952,12 @@
           "name": "summary"
         },
         {
-          "route": "/analytics",
-          "name": "analytics"
+          "route": "/portal-login",
+          "name": "portal-login"
         },
         {
-          "route": "/leads-members/[leadId]/donations",
-          "name": "donations"
+          "route": "/settings",
+          "name": "settings"
         }
       ],
       "prev": "/leads-public/[leadId]/summary",
@@ -1982,16 +1982,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/portal-login",
-          "name": "portal-login"
+          "route": "/donations",
+          "name": "donations"
         },
         {
-          "route": "/beneficiary-portal/profile",
-          "name": "profile"
+          "route": "/settings/beneficiary",
+          "name": "beneficiary"
         },
         {
-          "route": "/campaign-members/[campaignId]/beneficiaries",
-          "name": "beneficiaries"
+          "route": "/campaign-public",
+          "name": "campaign-public"
         }
       ],
       "prev": "/login",
@@ -2025,16 +2025,16 @@
       ],
       "suggested": [
         {
-          "route": "/public",
-          "name": "public"
+          "route": "/public-summary",
+          "name": "public-summary"
         },
         {
-          "route": "/leads-public/[leadId]/summary",
-          "name": "summary"
+          "route": "/settings/payment-gateways",
+          "name": "payment-gateways"
         },
         {
-          "route": "/campaign-members/[campaignId]/donations",
-          "name": "donations"
+          "route": "/settings/info",
+          "name": "info"
         }
       ],
       "prev": "/messages",
@@ -2059,16 +2059,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/leads-members/[leadId]/beneficiaries",
-          "name": "beneficiaries"
+          "route": "/campaign-members/[campaignId]/donations/summary",
+          "name": "summary"
         },
         {
-          "route": "/seed",
-          "name": "seed"
-        },
-        {
-          "route": "/leads-members/[leadId]/donations",
+          "route": "/donor-portal/donations",
           "name": "donations"
+        },
+        {
+          "route": "/campaign-public",
+          "name": "campaign-public"
         }
       ],
       "prev": "/messages/templateconfig",
@@ -2095,16 +2095,16 @@
       ],
       "suggested": [
         {
-          "route": "/settings/payment-gateways",
-          "name": "payment-gateways"
+          "route": "/beneficiaries",
+          "name": "beneficiaries"
         },
         {
-          "route": "/_offline",
-          "name": "_offline"
+          "route": "/donor-portal",
+          "name": "donor-portal"
         },
         {
-          "route": "/registry-index",
-          "name": "registry-index"
+          "route": "/settings/lead",
+          "name": "lead"
         }
       ],
       "prev": "/",
@@ -2131,16 +2131,16 @@
       ],
       "suggested": [
         {
-          "route": "/settings/viewport",
-          "name": "viewport"
+          "route": "/donate",
+          "name": "donate"
         },
         {
-          "route": "/messages/templateconfig",
-          "name": "templateconfig"
+          "route": "/settings/logs",
+          "name": "logs"
         },
         {
-          "route": "/leads-members/[leadId]/donations/summary",
-          "name": "summary"
+          "route": "/donations/[donationId]",
+          "name": "[donationId]"
         }
       ],
       "prev": "/portal-login",
@@ -2177,16 +2177,16 @@
       ],
       "suggested": [
         {
-          "route": "/leads-members/[leadId]/donations/summary",
-          "name": "summary"
+          "route": "/donor-portal",
+          "name": "donor-portal"
         },
         {
-          "route": "/messages",
-          "name": "messages"
+          "route": "/users/create",
+          "name": "create"
         },
         {
-          "route": "/messages/templateconfig",
-          "name": "templateconfig"
+          "route": "/settings/payment-gateways",
+          "name": "payment-gateways"
         }
       ],
       "prev": "/portal-register",
@@ -2205,16 +2205,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/users/create",
-          "name": "create"
-        },
-        {
-          "route": "/donations",
+          "route": "/campaign-members/[campaignId]/donations",
           "name": "donations"
         },
         {
-          "route": "/leads-members/[leadId]/donations/[donationId]",
-          "name": "[donationId]"
+          "route": "/leads-members",
+          "name": "leads-members"
+        },
+        {
+          "route": "/settings/donation",
+          "name": "donation"
         }
       ],
       "prev": "/profile",
@@ -2235,16 +2235,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/campaign-members/[campaignId]/donations/[donationId]",
-          "name": "[donationId]"
+          "route": "/settings/campaign",
+          "name": "campaign"
         },
         {
-          "route": "/leads-members/[leadId]/donations/[donationId]",
-          "name": "[donationId]"
+          "route": "/leads-members/[leadId]/beneficiaries",
+          "name": "beneficiaries"
         },
         {
-          "route": "/donor-portal/profile",
-          "name": "profile"
+          "route": "/leads-members/[leadId]/donations",
+          "name": "donations"
         }
       ],
       "prev": "/public",
@@ -2265,16 +2265,16 @@
       "fields": [],
       "suggested": [
         {
+          "route": "/donor-portal/causes",
+          "name": "causes"
+        },
+        {
           "route": "/leads-members/[leadId]/beneficiaries",
           "name": "beneficiaries"
         },
         {
-          "route": "/settings/resources/fundraising",
-          "name": "fundraising"
-        },
-        {
-          "route": "/beneficiaries/[beneficiaryId]",
-          "name": "[beneficiaryId]"
+          "route": "/campaign-members/[campaignId]/donations",
+          "name": "donations"
         }
       ],
       "prev": "/public-initiatives",
@@ -2287,7 +2287,7 @@
       "name": "registry-index",
       "purpose": "Administrative Registry Index and Navigational Map",
       "createdAt": "2026-05-02T09:23:49.136Z",
-      "updatedAt": "2026-12-09T21:06:53.634Z",
+      "updatedAt": "2026-12-10T09:36:46.175Z",
       "collections": [],
       "actions": [
         "Return to Home",
@@ -2301,16 +2301,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/leads-public/[leadId]",
-          "name": "[leadId]"
+          "route": "/leads-members/[leadId]/beneficiaries",
+          "name": "beneficiaries"
         },
         {
-          "route": "/campaign-members/[campaignId]/summary",
+          "route": "/leads-public/[leadId]/summary",
           "name": "summary"
         },
         {
-          "route": "/beneficiary-portal/profile",
-          "name": "profile"
+          "route": "/campaign-members/create",
+          "name": "create"
         }
       ],
       "prev": "/public-summary",
@@ -2331,16 +2331,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/donor-portal/settings",
-          "name": "settings"
+          "route": "/campaign-public/[campaignId]",
+          "name": "[campaignId]"
         },
         {
-          "route": "/beneficiaries/summary",
-          "name": "summary"
+          "route": "/settings/logs",
+          "name": "logs"
         },
         {
-          "route": "/analytics",
-          "name": "analytics"
+          "route": "/leads-public",
+          "name": "leads-public"
         }
       ],
       "prev": "/registry-index",
@@ -2405,16 +2405,16 @@
       ],
       "suggested": [
         {
-          "route": "/campaign-public",
-          "name": "campaign-public"
+          "route": "/portal-register",
+          "name": "portal-register"
         },
         {
-          "route": "/analytics",
-          "name": "analytics"
+          "route": "/beneficiaries/summary",
+          "name": "summary"
         },
         {
-          "route": "/info/guidance",
-          "name": "guidance"
+          "route": "/leads-members/[leadId]/audit",
+          "name": "audit"
         }
       ],
       "prev": "/seed",
@@ -2442,16 +2442,16 @@
       ],
       "suggested": [
         {
-          "route": "/leads-members/[leadId]/beneficiaries",
-          "name": "beneficiaries"
+          "route": "/leads-members/[leadId]/donations/[donationId]",
+          "name": "[donationId]"
         },
         {
-          "route": "/analytics",
-          "name": "analytics"
+          "route": "/verifications",
+          "name": "verifications"
         },
         {
-          "route": "/info/members",
-          "name": "members"
+          "route": "/settings/guidance",
+          "name": "guidance"
         }
       ],
       "prev": "/settings/app",
@@ -2482,16 +2482,16 @@
       ],
       "suggested": [
         {
-          "route": "/settings/guidance",
-          "name": "guidance"
+          "route": "/diagnostics",
+          "name": "diagnostics"
         },
         {
-          "route": "/settings/info",
-          "name": "info"
+          "route": "/users/[userId]",
+          "name": "[userId]"
         },
         {
-          "route": "/leads-members/create",
-          "name": "create"
+          "route": "/beneficiaries/[beneficiaryId]",
+          "name": "[beneficiaryId]"
         }
       ],
       "prev": "/settings/beneficiary",
@@ -2512,16 +2512,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/donor-portal/donations",
-          "name": "donations"
+          "route": "/leads-members/[leadId]/audit",
+          "name": "audit"
         },
         {
-          "route": "/beneficiaries/summary",
-          "name": "summary"
+          "route": "/public-summary",
+          "name": "public-summary"
         },
         {
-          "route": "/campaign-public/[campaignId]",
-          "name": "[campaignId]"
+          "route": "/donations/[donationId]",
+          "name": "[donationId]"
         }
       ],
       "prev": "/settings/campaign",
@@ -2551,16 +2551,16 @@
       ],
       "suggested": [
         {
-          "route": "/settings/usage",
-          "name": "usage"
+          "route": "/beneficiary-portal",
+          "name": "beneficiary-portal"
         },
         {
-          "route": "/portal-login",
-          "name": "portal-login"
+          "route": "/campaign-members/[campaignId]/summary",
+          "name": "summary"
         },
         {
-          "route": "/",
-          "name": "Home"
+          "route": "/campaign-public",
+          "name": "campaign-public"
         }
       ],
       "prev": "/settings/data-health",
@@ -2588,16 +2588,16 @@
       ],
       "suggested": [
         {
-          "route": "/leads-members/[leadId]/audit",
-          "name": "audit"
+          "route": "/settings/donation",
+          "name": "donation"
         },
         {
-          "route": "/donors",
-          "name": "donors"
+          "route": "/leads-members/create",
+          "name": "create"
         },
         {
-          "route": "/campaign-public/[campaignId]",
-          "name": "[campaignId]"
+          "route": "/leads-members/[leadId]/beneficiaries",
+          "name": "beneficiaries"
         }
       ],
       "prev": "/settings/donation",
@@ -2627,12 +2627,12 @@
           "name": "create"
         },
         {
-          "route": "/public-summary",
-          "name": "public-summary"
+          "route": "/settings/resources",
+          "name": "resources"
         },
         {
-          "route": "/campaign-members/create",
-          "name": "create"
+          "route": "/seed",
+          "name": "seed"
         }
       ],
       "prev": "/settings/donor",
@@ -2656,16 +2656,16 @@
       ],
       "suggested": [
         {
-          "route": "/messages",
-          "name": "messages"
+          "route": "/messages/templateconfig",
+          "name": "templateconfig"
         },
         {
-          "route": "/campaign-members/[campaignId]/donations",
-          "name": "donations"
+          "route": "/",
+          "name": "Home"
         },
         {
-          "route": "/leads-public/[leadId]",
-          "name": "[leadId]"
+          "route": "/donor-portal",
+          "name": "donor-portal"
         }
       ],
       "prev": "/settings/guidance",
@@ -2696,16 +2696,16 @@
       ],
       "suggested": [
         {
-          "route": "/beneficiaries",
+          "route": "/leads-members/[leadId]/beneficiaries",
           "name": "beneficiaries"
         },
         {
-          "route": "/",
-          "name": "Home"
+          "route": "/campaign-members/[campaignId]/donations",
+          "name": "donations"
         },
         {
-          "route": "/leads-public",
-          "name": "leads-public"
+          "route": "/campaign-members/[campaignId]/audit",
+          "name": "audit"
         }
       ],
       "prev": "/settings/info",
@@ -2724,16 +2724,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/leads-members/[leadId]/beneficiaries",
-          "name": "beneficiaries"
+          "route": "/leads-members/[leadId]/donations/[donationId]",
+          "name": "[donationId]"
         },
         {
-          "route": "/settings/members",
-          "name": "members"
+          "route": "/campaign-public/[campaignId]/summary",
+          "name": "summary"
         },
         {
-          "route": "/verifications",
-          "name": "verifications"
+          "route": "/campaign-members/[campaignId]/donations",
+          "name": "donations"
         }
       ],
       "prev": "/settings/lead",
@@ -2754,16 +2754,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/campaign-members/[campaignId]/donations/summary",
+          "route": "/leads-members/[leadId]/summary",
           "name": "summary"
         },
         {
-          "route": "/donate",
-          "name": "donate"
+          "route": "/settings/donor",
+          "name": "donor"
         },
         {
-          "route": "/campaign-members/create",
-          "name": "create"
+          "route": "/settings/viewport",
+          "name": "viewport"
         }
       ],
       "prev": "/settings/logs",
@@ -2784,16 +2784,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/portal-login",
-          "name": "portal-login"
+          "route": "/donors/[donorId]",
+          "name": "[donorId]"
         },
         {
-          "route": "/guidance",
-          "name": "guidance"
+          "route": "/analytics",
+          "name": "analytics"
         },
         {
-          "route": "/leads-members",
-          "name": "leads-members"
+          "route": "/donations/summary",
+          "name": "summary"
         }
       ],
       "prev": "/settings/members",
@@ -2823,16 +2823,16 @@
       ],
       "suggested": [
         {
-          "route": "/donations/summary",
-          "name": "summary"
+          "route": "/public-summary",
+          "name": "public-summary"
         },
         {
-          "route": "/campaign-members/[campaignId]/audit",
-          "name": "audit"
+          "route": "/_offline",
+          "name": "_offline"
         },
         {
-          "route": "/info/donation-info",
-          "name": "donation-info"
+          "route": "/settings/beneficiary",
+          "name": "beneficiary"
         }
       ],
       "prev": "/settings/migration",
@@ -2851,16 +2851,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/messages/templateconfig",
-          "name": "templateconfig"
+          "route": "/donor-portal/profile",
+          "name": "profile"
         },
         {
-          "route": "/leads-public/[leadId]",
-          "name": "[leadId]"
+          "route": "/leads-members/[leadId]/donations/summary",
+          "name": "summary"
         },
         {
-          "route": "/settings/usage",
-          "name": "usage"
+          "route": "/settings/donor",
+          "name": "donor"
         }
       ],
       "prev": "/settings/notifications",
@@ -2898,16 +2898,16 @@
       ],
       "suggested": [
         {
-          "route": "/profile",
-          "name": "profile"
+          "route": "/donations/summary",
+          "name": "summary"
         },
         {
-          "route": "/settings/guidance",
-          "name": "guidance"
+          "route": "/settings/data-health",
+          "name": "data-health"
         },
         {
-          "route": "/_offline",
-          "name": "_offline"
+          "route": "/donor-portal/settings",
+          "name": "settings"
         }
       ],
       "prev": "/settings",
@@ -2937,16 +2937,16 @@
       ],
       "suggested": [
         {
-          "route": "/campaign-public",
-          "name": "campaign-public"
+          "route": "/settings/lead",
+          "name": "lead"
         },
         {
-          "route": "/story-creator",
-          "name": "story-creator"
+          "route": "/campaign-members/[campaignId]/summary",
+          "name": "summary"
         },
         {
-          "route": "/leads-members/[leadId]/audit",
-          "name": "audit"
+          "route": "/leads-members",
+          "name": "leads-members"
         }
       ],
       "prev": "/settings/payment-gateways",
@@ -3006,15 +3006,15 @@
       ],
       "suggested": [
         {
-          "route": "/settings/members",
-          "name": "members"
+          "route": "/donations/summary",
+          "name": "summary"
         },
         {
-          "route": "/settings/logs",
-          "name": "logs"
+          "route": "/leads-members/[leadId]/donations/summary",
+          "name": "summary"
         },
         {
-          "route": "/leads-members/create",
+          "route": "/campaign-members/create",
           "name": "create"
         }
       ],
@@ -3038,16 +3038,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/settings/lead",
-          "name": "lead"
+          "route": "/leads-members/[leadId]/donations/summary",
+          "name": "summary"
         },
         {
-          "route": "/messages",
-          "name": "messages"
+          "route": "/campaign-members/[campaignId]/donations",
+          "name": "donations"
         },
         {
-          "route": "/campaign-members/[campaignId]",
-          "name": "[campaignId]"
+          "route": "/public-initiatives",
+          "name": "public-initiatives"
         }
       ],
       "prev": "/settings/resources",
@@ -3073,16 +3073,16 @@
       ],
       "suggested": [
         {
-          "route": "/beneficiary-portal/settings",
-          "name": "settings"
+          "route": "/campaign-public/[campaignId]",
+          "name": "[campaignId]"
         },
         {
-          "route": "/portal-register",
-          "name": "portal-register"
+          "route": "/public-summary",
+          "name": "public-summary"
         },
         {
-          "route": "/leads-members/[leadId]",
-          "name": "[leadId]"
+          "route": "/settings/info",
+          "name": "info"
         }
       ],
       "prev": "/settings/usage",
@@ -3113,16 +3113,16 @@
       ],
       "suggested": [
         {
-          "route": "/campaign-members/[campaignId]/audit",
+          "route": "/donor-portal/receipt/[donationId]",
+          "name": "[donationId]"
+        },
+        {
+          "route": "/leads-members/[leadId]/audit",
           "name": "audit"
         },
         {
-          "route": "/leads-public/[leadId]",
-          "name": "[leadId]"
-        },
-        {
-          "route": "/campaign-members/[campaignId]/summary",
-          "name": "summary"
+          "route": "/beneficiary-portal",
+          "name": "beneficiary-portal"
         }
       ],
       "prev": "/settings/user",
@@ -3143,16 +3143,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/leads-members/create",
-          "name": "create"
+          "route": "/donations",
+          "name": "donations"
         },
         {
-          "route": "/beneficiaries/create",
-          "name": "create"
+          "route": "/leads-members/[leadId]/audit",
+          "name": "audit"
         },
         {
-          "route": "/campaign-members/[campaignId]/donations/[donationId]",
-          "name": "[donationId]"
+          "route": "/beneficiary-portal/settings",
+          "name": "settings"
         }
       ],
       "prev": "/settings/viewport",
@@ -3165,7 +3165,7 @@
       "name": "create",
       "purpose": "Application Module",
       "createdAt": "2026-03-14T10:29:30.000Z",
-      "updatedAt": "2026-12-09T20:57:21.910Z",
+      "updatedAt": "2026-12-10T07:44:55.498Z",
       "collections": [],
       "actions": [
         "Back to Users"
@@ -3173,16 +3173,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/beneficiaries/[beneficiaryId]",
-          "name": "[beneficiaryId]"
+          "route": "/leads-members/[leadId]/summary",
+          "name": "summary"
         },
         {
-          "route": "/info/organization",
-          "name": "organization"
+          "route": "/campaign-public/[campaignId]",
+          "name": "[campaignId]"
         },
         {
-          "route": "/beneficiary-portal/profile",
-          "name": "profile"
+          "route": "/analytics",
+          "name": "analytics"
         }
       ],
       "prev": "/story-creator",
@@ -3209,16 +3209,16 @@
       ],
       "suggested": [
         {
-          "route": "/beneficiaries/summary",
+          "route": "/donations/summary",
           "name": "summary"
         },
         {
-          "route": "/settings/donor",
-          "name": "donor"
+          "route": "/beneficiaries/[beneficiaryId]",
+          "name": "[beneficiaryId]"
         },
         {
-          "route": "/beneficiaries",
-          "name": "beneficiaries"
+          "route": "/campaign-members",
+          "name": "campaign-members"
         }
       ],
       "prev": "/users/create",
@@ -3231,7 +3231,7 @@
       "name": "[userId]",
       "purpose": "Application Module",
       "createdAt": "2026-03-14T06:17:12.000Z",
-      "updatedAt": "2026-12-09T21:06:26.816Z",
+      "updatedAt": "2026-12-10T07:44:55.838Z",
       "collections": [],
       "actions": [
         "Back to Users",
@@ -3243,16 +3243,16 @@
       "fields": [],
       "suggested": [
         {
+          "route": "/settings/data-health",
+          "name": "data-health"
+        },
+        {
+          "route": "/settings/usage",
+          "name": "usage"
+        },
+        {
           "route": "/beneficiary-portal",
           "name": "beneficiary-portal"
-        },
-        {
-          "route": "/registry-index",
-          "name": "registry-index"
-        },
-        {
-          "route": "/campaign-members/[campaignId]/donations/summary",
-          "name": "summary"
         }
       ],
       "prev": "/users",
@@ -3279,16 +3279,16 @@
       ],
       "suggested": [
         {
-          "route": "/dashboard",
-          "name": "dashboard"
+          "route": "/leads-members/[leadId]/beneficiaries",
+          "name": "beneficiaries"
         },
         {
-          "route": "/settings/notifications",
-          "name": "notifications"
+          "route": "/donor-portal/donations",
+          "name": "donations"
         },
         {
-          "route": "/leads-members/[leadId]/audit",
-          "name": "audit"
+          "route": "/portal-register",
+          "name": "portal-register"
         }
       ],
       "prev": "/users/[userId]",
@@ -3309,16 +3309,16 @@
       "fields": [],
       "suggested": [
         {
-          "route": "/campaign-public",
-          "name": "campaign-public"
+          "route": "/env-check",
+          "name": "env-check"
         },
         {
-          "route": "/leads-public",
-          "name": "leads-public"
+          "route": "/campaign-members",
+          "name": "campaign-members"
         },
         {
-          "route": "/analytics",
-          "name": "analytics"
+          "route": "/donor-portal/profile",
+          "name": "profile"
         }
       ],
       "prev": "/verifications",
@@ -3412,297 +3412,297 @@
       {
         "name": "analytics.md",
         "path": "docs/user-guides/analytics.md",
-        "updatedAt": "2026-12-09T21:50:55.549Z"
+        "updatedAt": "2026-12-10T08:43:11.508Z"
       },
       {
         "name": "beneficiaries-create.md",
         "path": "docs/user-guides/beneficiaries-create.md",
-        "updatedAt": "2026-12-09T21:50:55.562Z"
+        "updatedAt": "2026-12-10T08:43:11.533Z"
       },
       {
         "name": "beneficiaries-summary.md",
         "path": "docs/user-guides/beneficiaries-summary.md",
-        "updatedAt": "2026-12-09T21:50:55.570Z"
+        "updatedAt": "2026-12-10T08:43:11.565Z"
       },
       {
         "name": "beneficiaries-[beneficiaryId].md",
         "path": "docs/user-guides/beneficiaries-[beneficiaryId].md",
-        "updatedAt": "2026-12-09T21:50:55.574Z"
+        "updatedAt": "2026-12-10T08:43:11.580Z"
       },
       {
         "name": "beneficiaries.md",
         "path": "docs/user-guides/beneficiaries.md",
-        "updatedAt": "2026-12-09T21:50:55.565Z"
+        "updatedAt": "2026-12-10T08:43:11.552Z"
       },
       {
         "name": "beneficiary-portal-profile.md",
         "path": "docs/user-guides/beneficiary-portal-profile.md",
-        "updatedAt": "2026-12-09T21:50:55.583Z"
+        "updatedAt": "2026-12-10T08:43:11.615Z"
       },
       {
         "name": "beneficiary-portal-settings.md",
         "path": "docs/user-guides/beneficiary-portal-settings.md",
-        "updatedAt": "2026-12-09T21:50:55.587Z"
+        "updatedAt": "2026-12-10T08:43:11.628Z"
       },
       {
         "name": "beneficiary-portal.md",
         "path": "docs/user-guides/beneficiary-portal.md",
-        "updatedAt": "2026-12-09T21:50:55.579Z"
+        "updatedAt": "2026-12-10T08:43:11.594Z"
       },
       {
         "name": "campaign-members-create.md",
         "path": "docs/user-guides/campaign-members-create.md",
-        "updatedAt": "2026-12-09T21:50:55.592Z"
+        "updatedAt": "2026-12-10T08:43:11.643Z"
       },
       {
         "name": "campaign-members-[campaignId]-audit.md",
         "path": "docs/user-guides/campaign-members-[campaignId]-audit.md",
-        "updatedAt": "2026-12-09T21:50:55.601Z"
+        "updatedAt": "2026-12-10T08:43:11.671Z"
       },
       {
         "name": "campaign-members-[campaignId]-beneficiaries.md",
         "path": "docs/user-guides/campaign-members-[campaignId]-beneficiaries.md",
-        "updatedAt": "2026-12-09T21:50:55.605Z"
+        "updatedAt": "2026-12-10T08:43:11.686Z"
       },
       {
         "name": "campaign-members-[campaignId]-donations-summary.md",
         "path": "docs/user-guides/campaign-members-[campaignId]-donations-summary.md",
-        "updatedAt": "2026-12-09T21:50:55.610Z"
+        "updatedAt": "2026-12-10T08:43:11.716Z"
       },
       {
         "name": "campaign-members-[campaignId]-donations-[donationId].md",
         "path": "docs/user-guides/campaign-members-[campaignId]-donations-[donationId].md",
-        "updatedAt": "2026-12-09T21:50:55.615Z"
+        "updatedAt": "2026-12-10T08:43:11.726Z"
       },
       {
         "name": "campaign-members-[campaignId]-donations.md",
         "path": "docs/user-guides/campaign-members-[campaignId]-donations.md",
-        "updatedAt": "2026-12-09T21:50:55.610Z"
+        "updatedAt": "2026-12-10T08:43:11.705Z"
       },
       {
         "name": "campaign-members-[campaignId]-summary.md",
         "path": "docs/user-guides/campaign-members-[campaignId]-summary.md",
-        "updatedAt": "2026-12-09T21:50:55.626Z"
+        "updatedAt": "2026-12-10T08:43:11.749Z"
       },
       {
         "name": "campaign-members-[campaignId].md",
         "path": "docs/user-guides/campaign-members-[campaignId].md",
-        "updatedAt": "2026-12-09T21:50:55.619Z"
+        "updatedAt": "2026-12-10T08:43:11.735Z"
       },
       {
         "name": "campaign-members.md",
         "path": "docs/user-guides/campaign-members.md",
-        "updatedAt": "2026-12-09T21:50:55.597Z"
+        "updatedAt": "2026-12-10T08:43:11.657Z"
       },
       {
         "name": "campaign-public-[campaignId]-summary.md",
         "path": "docs/user-guides/campaign-public-[campaignId]-summary.md",
-        "updatedAt": "2026-12-09T21:50:55.639Z"
+        "updatedAt": "2026-12-10T08:43:11.781Z"
       },
       {
         "name": "campaign-public-[campaignId].md",
         "path": "docs/user-guides/campaign-public-[campaignId].md",
-        "updatedAt": "2026-12-09T21:50:55.629Z"
+        "updatedAt": "2026-12-10T08:43:11.769Z"
       },
       {
         "name": "campaign-public.md",
         "path": "docs/user-guides/campaign-public.md",
-        "updatedAt": "2026-12-09T21:50:55.629Z"
+        "updatedAt": "2026-12-10T08:43:11.761Z"
       },
       {
         "name": "dashboard.md",
         "path": "docs/user-guides/dashboard.md",
-        "updatedAt": "2026-12-09T21:50:55.643Z"
+        "updatedAt": "2026-12-10T08:43:11.790Z"
       },
       {
         "name": "diagnostics.md",
         "path": "docs/user-guides/diagnostics.md",
-        "updatedAt": "2026-12-09T21:50:55.646Z"
+        "updatedAt": "2026-12-10T08:43:11.798Z"
       },
       {
         "name": "donate.md",
         "path": "docs/user-guides/donate.md",
-        "updatedAt": "2026-12-09T21:50:55.649Z"
+        "updatedAt": "2026-12-10T08:43:11.806Z"
       },
       {
         "name": "donations-summary.md",
         "path": "docs/user-guides/donations-summary.md",
-        "updatedAt": "2026-12-09T21:50:55.659Z"
+        "updatedAt": "2026-12-10T08:43:11.829Z"
       },
       {
         "name": "donations-[donationId].md",
         "path": "docs/user-guides/donations-[donationId].md",
-        "updatedAt": "2026-12-09T21:50:55.663Z"
+        "updatedAt": "2026-12-10T08:43:11.844Z"
       },
       {
         "name": "donations.md",
         "path": "docs/user-guides/donations.md",
-        "updatedAt": "2026-12-09T21:50:55.649Z"
+        "updatedAt": "2026-12-10T08:43:11.815Z"
       },
       {
         "name": "donor-portal-causes.md",
         "path": "docs/user-guides/donor-portal-causes.md",
-        "updatedAt": "2026-12-09T21:50:55.666Z"
+        "updatedAt": "2026-12-10T08:43:11.854Z"
       },
       {
         "name": "donor-portal-donations.md",
         "path": "docs/user-guides/donor-portal-donations.md",
-        "updatedAt": "2026-12-09T21:50:55.669Z"
+        "updatedAt": "2026-12-10T08:43:11.863Z"
       },
       {
         "name": "donor-portal-profile.md",
         "path": "docs/user-guides/donor-portal-profile.md",
-        "updatedAt": "2026-12-09T21:50:55.676Z"
+        "updatedAt": "2026-12-10T08:43:11.879Z"
       },
       {
         "name": "donor-portal-receipt-[donationId].md",
         "path": "docs/user-guides/donor-portal-receipt-[donationId].md",
-        "updatedAt": "2026-12-09T21:50:55.681Z"
+        "updatedAt": "2026-12-10T08:43:11.885Z"
       },
       {
         "name": "donor-portal-settings.md",
         "path": "docs/user-guides/donor-portal-settings.md",
-        "updatedAt": "2026-12-09T21:50:55.684Z"
+        "updatedAt": "2026-12-10T08:43:11.893Z"
       },
       {
         "name": "donor-portal.md",
         "path": "docs/user-guides/donor-portal.md",
-        "updatedAt": "2026-12-09T21:50:55.672Z"
+        "updatedAt": "2026-12-10T08:43:11.870Z"
       },
       {
         "name": "donors-summary.md",
         "path": "docs/user-guides/donors-summary.md",
-        "updatedAt": "2026-12-09T21:50:55.692Z"
+        "updatedAt": "2026-12-10T08:43:11.914Z"
       },
       {
         "name": "donors-[donorId].md",
         "path": "docs/user-guides/donors-[donorId].md",
-        "updatedAt": "2026-12-09T21:50:55.692Z"
+        "updatedAt": "2026-12-10T08:43:11.923Z"
       },
       {
         "name": "donors.md",
         "path": "docs/user-guides/donors.md",
-        "updatedAt": "2026-12-09T21:50:55.688Z"
+        "updatedAt": "2026-12-10T08:43:11.902Z"
       },
       {
         "name": "env-check.md",
         "path": "docs/user-guides/env-check.md",
-        "updatedAt": "2026-12-09T21:50:55.699Z"
+        "updatedAt": "2026-12-10T08:43:11.933Z"
       },
       {
         "name": "extractor.md",
         "path": "docs/user-guides/extractor.md",
-        "updatedAt": "2026-12-09T21:50:55.699Z"
+        "updatedAt": "2026-12-10T08:43:11.945Z"
       },
       {
         "name": "guidance.md",
         "path": "docs/user-guides/guidance.md",
-        "updatedAt": "2026-12-09T21:50:55.699Z"
+        "updatedAt": "2026-12-10T08:43:11.959Z"
       },
       {
         "name": "home.md",
         "path": "docs/user-guides/home.md",
-        "updatedAt": "2026-12-09T21:50:55.783Z"
+        "updatedAt": "2026-12-10T08:43:12.236Z"
       },
       {
         "name": "info-donation-info.md",
         "path": "docs/user-guides/info-donation-info.md",
-        "updatedAt": "2026-12-09T21:50:55.710Z"
+        "updatedAt": "2026-12-10T08:43:11.973Z"
       },
       {
         "name": "info-guidance.md",
         "path": "docs/user-guides/info-guidance.md",
-        "updatedAt": "2026-12-09T21:50:55.710Z"
+        "updatedAt": "2026-12-10T08:43:11.993Z"
       },
       {
         "name": "info-guiding-principles.md",
         "path": "docs/user-guides/info-guiding-principles.md",
-        "updatedAt": "2026-12-09T21:50:55.710Z"
+        "updatedAt": "2026-12-10T08:43:12.007Z"
       },
       {
         "name": "info-members.md",
         "path": "docs/user-guides/info-members.md",
-        "updatedAt": "2026-12-09T21:50:55.719Z"
+        "updatedAt": "2026-12-10T08:43:12.022Z"
       },
       {
         "name": "info-organization.md",
         "path": "docs/user-guides/info-organization.md",
-        "updatedAt": "2026-12-09T21:50:55.722Z"
+        "updatedAt": "2026-12-10T08:43:12.035Z"
       },
       {
         "name": "leads-members-create.md",
         "path": "docs/user-guides/leads-members-create.md",
-        "updatedAt": "2026-12-09T21:50:55.729Z"
+        "updatedAt": "2026-12-10T08:43:12.048Z"
       },
       {
         "name": "leads-members-[leadId]-audit.md",
         "path": "docs/user-guides/leads-members-[leadId]-audit.md",
-        "updatedAt": "2026-12-09T21:50:55.730Z"
+        "updatedAt": "2026-12-10T08:43:12.074Z"
       },
       {
         "name": "leads-members-[leadId]-beneficiaries.md",
         "path": "docs/user-guides/leads-members-[leadId]-beneficiaries.md",
-        "updatedAt": "2026-12-09T21:50:55.739Z"
+        "updatedAt": "2026-12-10T08:43:12.087Z"
       },
       {
         "name": "leads-members-[leadId]-donations-summary.md",
         "path": "docs/user-guides/leads-members-[leadId]-donations-summary.md",
-        "updatedAt": "2026-12-09T21:50:55.747Z"
+        "updatedAt": "2026-12-10T08:43:12.116Z"
       },
       {
         "name": "leads-members-[leadId]-donations-[donationId].md",
         "path": "docs/user-guides/leads-members-[leadId]-donations-[donationId].md",
-        "updatedAt": "2026-12-09T21:50:55.752Z"
+        "updatedAt": "2026-12-10T08:43:12.137Z"
       },
       {
         "name": "leads-members-[leadId]-donations.md",
         "path": "docs/user-guides/leads-members-[leadId]-donations.md",
-        "updatedAt": "2026-12-09T21:50:55.743Z"
+        "updatedAt": "2026-12-10T08:43:12.101Z"
       },
       {
         "name": "leads-members-[leadId]-summary.md",
         "path": "docs/user-guides/leads-members-[leadId]-summary.md",
-        "updatedAt": "2026-12-09T21:50:55.759Z"
+        "updatedAt": "2026-12-10T08:43:12.165Z"
       },
       {
         "name": "leads-members-[leadId].md",
         "path": "docs/user-guides/leads-members-[leadId].md",
-        "updatedAt": "2026-12-09T21:50:55.754Z"
+        "updatedAt": "2026-12-10T08:43:12.152Z"
       },
       {
         "name": "leads-members.md",
         "path": "docs/user-guides/leads-members.md",
-        "updatedAt": "2026-12-09T21:50:55.730Z"
+        "updatedAt": "2026-12-10T08:43:12.060Z"
       },
       {
         "name": "leads-public-[leadId]-summary.md",
         "path": "docs/user-guides/leads-public-[leadId]-summary.md",
-        "updatedAt": "2026-12-09T21:50:55.770Z"
+        "updatedAt": "2026-12-10T08:43:12.191Z"
       },
       {
         "name": "leads-public-[leadId].md",
         "path": "docs/user-guides/leads-public-[leadId].md",
-        "updatedAt": "2026-12-09T21:50:55.767Z"
+        "updatedAt": "2026-12-10T08:43:12.183Z"
       },
       {
         "name": "leads-public.md",
         "path": "docs/user-guides/leads-public.md",
-        "updatedAt": "2026-12-09T21:50:55.763Z"
+        "updatedAt": "2026-12-10T08:43:12.176Z"
       },
       {
         "name": "login.md",
         "path": "docs/user-guides/login.md",
-        "updatedAt": "2026-12-09T21:50:55.774Z"
+        "updatedAt": "2026-12-10T08:43:12.199Z"
       },
       {
         "name": "messages-templateconfig.md",
         "path": "docs/user-guides/messages-templateconfig.md",
-        "updatedAt": "2026-12-09T21:50:55.781Z"
+        "updatedAt": "2026-12-10T08:43:12.223Z"
       },
       {
         "name": "messages.md",
         "path": "docs/user-guides/messages.md",
-        "updatedAt": "2026-12-09T21:50:55.776Z"
+        "updatedAt": "2026-12-10T08:43:12.210Z"
       },
       {
         "name": "mobile-installation.md",
@@ -3712,179 +3712,204 @@
       {
         "name": "portal-login.md",
         "path": "docs/user-guides/portal-login.md",
-        "updatedAt": "2026-12-09T21:50:55.789Z"
+        "updatedAt": "2026-12-10T08:43:12.255Z"
       },
       {
         "name": "portal-register.md",
         "path": "docs/user-guides/portal-register.md",
-        "updatedAt": "2026-12-09T21:50:55.792Z"
+        "updatedAt": "2026-12-10T08:43:12.269Z"
       },
       {
         "name": "profile.md",
         "path": "docs/user-guides/profile.md",
-        "updatedAt": "2026-12-09T21:50:55.795Z"
+        "updatedAt": "2026-12-10T08:43:12.292Z"
       },
       {
         "name": "public-initiatives.md",
         "path": "docs/user-guides/public-initiatives.md",
-        "updatedAt": "2026-12-09T21:50:55.802Z"
+        "updatedAt": "2026-12-10T08:43:12.322Z"
       },
       {
         "name": "public-summary.md",
         "path": "docs/user-guides/public-summary.md",
-        "updatedAt": "2026-12-09T21:50:55.802Z"
+        "updatedAt": "2026-12-10T08:43:12.334Z"
       },
       {
         "name": "public.md",
         "path": "docs/user-guides/public.md",
-        "updatedAt": "2026-12-09T21:50:55.799Z"
+        "updatedAt": "2026-12-10T08:43:12.309Z"
       },
       {
         "name": "registry-index.md",
         "path": "docs/user-guides/registry-index.md",
-        "updatedAt": "2026-12-09T21:50:55.809Z"
+        "updatedAt": "2026-12-10T08:43:12.346Z"
+      },
+      {
+        "name": "role-admin.md",
+        "path": "docs/user-guides/role-admin.md",
+        "updatedAt": "2026-12-10T09:50:15.114Z"
+      },
+      {
+        "name": "role-beneficiary.md",
+        "path": "docs/user-guides/role-beneficiary.md",
+        "updatedAt": "2026-12-10T09:50:15.093Z"
+      },
+      {
+        "name": "role-donor.md",
+        "path": "docs/user-guides/role-donor.md",
+        "updatedAt": "2026-12-10T09:50:15.061Z"
+      },
+      {
+        "name": "role-normal-user.md",
+        "path": "docs/user-guides/role-normal-user.md",
+        "updatedAt": "2026-12-10T09:50:15.103Z"
+      },
+      {
+        "name": "role-super-admin.md",
+        "path": "docs/user-guides/role-super-admin.md",
+        "updatedAt": "2026-12-10T09:50:15.125Z"
       },
       {
         "name": "seed.md",
         "path": "docs/user-guides/seed.md",
-        "updatedAt": "2026-12-09T21:50:55.813Z"
+        "updatedAt": "2026-12-10T08:43:12.356Z"
       },
       {
         "name": "settings-app.md",
         "path": "docs/user-guides/settings-app.md",
-        "updatedAt": "2026-12-09T21:50:55.815Z"
+        "updatedAt": "2026-12-10T08:43:12.366Z"
       },
       {
         "name": "settings-beneficiary.md",
         "path": "docs/user-guides/settings-beneficiary.md",
-        "updatedAt": "2026-12-09T21:50:55.819Z"
+        "updatedAt": "2026-12-10T08:43:12.376Z"
       },
       {
         "name": "settings-campaign.md",
         "path": "docs/user-guides/settings-campaign.md",
-        "updatedAt": "2026-12-09T21:50:55.823Z"
+        "updatedAt": "2026-12-10T08:43:12.388Z"
       },
       {
         "name": "settings-data-health.md",
         "path": "docs/user-guides/settings-data-health.md",
-        "updatedAt": "2026-12-09T21:50:55.823Z"
+        "updatedAt": "2026-12-10T08:43:12.401Z"
       },
       {
         "name": "settings-donation.md",
         "path": "docs/user-guides/settings-donation.md",
-        "updatedAt": "2026-12-09T21:50:55.829Z"
+        "updatedAt": "2026-12-10T08:43:12.414Z"
       },
       {
         "name": "settings-donor.md",
         "path": "docs/user-guides/settings-donor.md",
-        "updatedAt": "2026-12-09T21:50:55.833Z"
+        "updatedAt": "2026-12-10T08:43:12.426Z"
       },
       {
         "name": "settings-guidance.md",
         "path": "docs/user-guides/settings-guidance.md",
-        "updatedAt": "2026-12-09T21:50:55.833Z"
+        "updatedAt": "2026-12-10T08:43:12.439Z"
       },
       {
         "name": "settings-info.md",
         "path": "docs/user-guides/settings-info.md",
-        "updatedAt": "2026-12-09T21:50:55.839Z"
+        "updatedAt": "2026-12-10T08:43:12.447Z"
       },
       {
         "name": "settings-lead.md",
         "path": "docs/user-guides/settings-lead.md",
-        "updatedAt": "2026-12-09T21:50:55.844Z"
+        "updatedAt": "2026-12-10T08:43:12.456Z"
       },
       {
         "name": "settings-logs.md",
         "path": "docs/user-guides/settings-logs.md",
-        "updatedAt": "2026-12-09T21:50:55.849Z"
+        "updatedAt": "2026-12-10T08:43:12.468Z"
       },
       {
         "name": "settings-members.md",
         "path": "docs/user-guides/settings-members.md",
-        "updatedAt": "2026-12-09T21:50:55.849Z"
+        "updatedAt": "2026-12-10T08:43:12.474Z"
       },
       {
         "name": "settings-migration.md",
         "path": "docs/user-guides/settings-migration.md",
-        "updatedAt": "2026-12-09T21:50:55.855Z"
+        "updatedAt": "2026-12-10T08:43:12.481Z"
       },
       {
         "name": "settings-notifications.md",
         "path": "docs/user-guides/settings-notifications.md",
-        "updatedAt": "2026-12-09T21:50:55.859Z"
+        "updatedAt": "2026-12-10T08:43:12.492Z"
       },
       {
         "name": "settings-payment-gateways.md",
         "path": "docs/user-guides/settings-payment-gateways.md",
-        "updatedAt": "2026-12-09T21:50:55.867Z"
+        "updatedAt": "2026-12-10T08:43:12.512Z"
       },
       {
         "name": "settings-resources-fundraising.md",
         "path": "docs/user-guides/settings-resources-fundraising.md",
-        "updatedAt": "2026-12-09T21:50:55.869Z"
+        "updatedAt": "2026-12-10T08:43:12.528Z"
       },
       {
         "name": "settings-resources.md",
         "path": "docs/user-guides/settings-resources.md",
-        "updatedAt": "2026-12-09T21:50:55.874Z"
+        "updatedAt": "2026-12-10T08:43:12.541Z"
       },
       {
         "name": "settings-usage.md",
         "path": "docs/user-guides/settings-usage.md",
-        "updatedAt": "2026-12-09T21:50:55.879Z"
+        "updatedAt": "2026-12-10T08:43:12.553Z"
       },
       {
         "name": "settings-user.md",
         "path": "docs/user-guides/settings-user.md",
-        "updatedAt": "2026-12-09T21:50:55.887Z"
+        "updatedAt": "2026-12-10T08:43:12.564Z"
       },
       {
         "name": "settings-viewport.md",
         "path": "docs/user-guides/settings-viewport.md",
-        "updatedAt": "2026-12-09T21:50:55.892Z"
+        "updatedAt": "2026-12-10T08:43:12.575Z"
       },
       {
         "name": "settings.md",
         "path": "docs/user-guides/settings.md",
-        "updatedAt": "2026-12-09T21:50:55.859Z"
+        "updatedAt": "2026-12-10T08:43:12.502Z"
       },
       {
         "name": "story-creator.md",
         "path": "docs/user-guides/story-creator.md",
-        "updatedAt": "2026-12-09T21:50:55.895Z"
+        "updatedAt": "2026-12-10T08:43:12.592Z"
       },
       {
         "name": "users-create.md",
         "path": "docs/user-guides/users-create.md",
-        "updatedAt": "2026-12-09T21:50:55.899Z"
+        "updatedAt": "2026-12-10T08:43:12.604Z"
       },
       {
         "name": "users-[userId].md",
         "path": "docs/user-guides/users-[userId].md",
-        "updatedAt": "2026-12-09T21:50:55.909Z"
+        "updatedAt": "2026-12-10T08:43:12.627Z"
       },
       {
         "name": "users.md",
         "path": "docs/user-guides/users.md",
-        "updatedAt": "2026-12-09T21:50:55.903Z"
+        "updatedAt": "2026-12-10T08:43:12.615Z"
       },
       {
         "name": "verifications.md",
         "path": "docs/user-guides/verifications.md",
-        "updatedAt": "2026-12-09T21:50:55.909Z"
+        "updatedAt": "2026-12-10T08:43:12.645Z"
       },
       {
         "name": "_offline.md",
         "path": "docs/user-guides/_offline.md",
-        "updatedAt": "2026-12-09T21:50:55.917Z"
+        "updatedAt": "2026-12-10T08:43:12.657Z"
       }
     ],
     "architecture": [
       {
         "name": "collection-map.md",
         "path": "docs/architecture/collection-map.md",
-        "updatedAt": "2026-12-09T21:50:56.151Z"
+        "updatedAt": "2026-12-09T21:56:39.903Z"
       }
     ]
   }

@@ -1,49 +1,55 @@
-# 📘 User Guide: /donations
-    
-**Build Version:** `2026.10.10.1`
-**Last Updated:** 10/12/2026, 3:26:39 am
-**Internal Route:** `/donations`
+# User Guide: Donations Registry & Financial Ledger
+
+**Who This Page Is For:** Finance Staff & Admins  
+**Page Location:** `/donations`  
+**App Version:** `2026.10.10.1`
 
 ---
 
-## 🎯 Purpose
-Application Module
+## 1. What This Page Does
+Record incoming donations, scan payment screenshots or PDFs with AI to auto-fill Amount/UTR/Date/App, split payments across multiple categories or causes, link Donors, and verify in bulk.
 
-## 📋 Primary Use Cases
-- Manage financial contributions, verify receipts, and track donor history.
-- Generate and download data reports for external audit.
-- Attach supporting documentation or evidence to organization records.
+## 2. Mandatory vs Optional Fields (What to Fill)
+- **Donor Name & Phone Number** _(Mandatory)_
+  - **Choices / Examples:** Donor Name (Mandatory), 10-digit Phone (Optional / Recommended)
+  - **What it means:** Identifies who gave the gift and links it to their Donor Portal.
+- **Donation Date & Amount (₹)** _(Mandatory)_
+  - **Choices / Examples:** Transfer date + Amount > ₹0
+  - **What it means:** Core financial values for reporting and receipts.
+- **Payment Method & App/Bank** _(Mandatory)_
+  - **Choices / Examples:** Online Payment (GPay/PhonePe/Paytm/Amazon Pay/WhatsApp Pay/Bank Transfer), Cash, Check, Other
+  - **What it means:** Updates automatically when you use "Scan Attachment (Image / PDF) With AI".
+- **Reference ID (UTR) & Receipt Attachment** _(Conditional)_
+  - **Choices / Examples:** UTR/Ref ID + JPG/PNG/PDF proof
+  - **What it means:** Upload receipt photo or PDF and click "Scan Attachment With AI" to auto-fill transaction details.
+- **Charity Category Split** _(Mandatory)_
+  - **Choices / Examples:** Zakat, Sadaqah, Lillah, Fitra, Fidiya, Interest, Loan, Monthly Contribution
+  - **What it means:** Split 1 donation across multiple categories if needed.
+- **Allocate to Causes (Campaign / Appeal / General)** _(Optional)_
+  - **Choices / Examples:** Specific Campaign/Appeal or General Unallocated
+  - **What it means:** Assign funds immediately or hold in General Pool.
+- **Verification Status** _(Mandatory)_
+  - **Choices / Examples:** Pending, Verified, Canceled
+  - **What it means:** Verified adds money to progress bars and generates Donor receipts.
 
-## 🧪 Reproducible Steps
-- Navigate to `/donations` through the organization dashboard.
-- Interact with the available data fields and action buttons listed below.
+## 3. Common Tasks (Step-by-Step)
+### 1. Auto-Fill a Donation from a Payment Screenshot or PDF
+1. Click Record Donation -> upload the receipt screenshot or PDF.
+2. Click "Scan Attachment (Image / PDF) With AI" to fill Amount, Date, UTR, App, and match the Donor.
+3. Verify Charity Category and Linked Cause -> Save.
 
-## 🏗️ Data Architecture (Firestore)
-*No direct Firestore collection interactions detected.*
+### 2. Verify or Link Multiple Donations at Once
+1. Check multiple rows in the Donations table.
+2. Use the batch bar to Auto-Map Donors, Allocate to Cause, Unlink, or Verify Selection.
 
-## ⌨️ Fields & Data Mapping
-The following fields are mapped within this interface:
-- Input: Search Donor, Phone, ID...
-- Input: Cause Board
+## 4. Buttons You Will See on Screen
+- **Dashboard**
+- **Clear Filters**
+- **Reset All Filters**
 
-## ⚡ Interactive Action Items
-- **{isOpen ?  : }**: Interactive button to initiate {isopen ?  : } operation.
-- **router.push(`/donations/${donation.id}`)}>**: Interactive button to initiate router.push(`/donations/${donation.id}`)}> operation (Triggers () => router.push(`/donations/${donation.id).
-- **setIsOpen(!isOpen)}>**: Interactive button to initiate setisopen(!isopen)}> operation (Triggers () => setIsOpen(!isOpen)).
-- **Dashboard**: Interactive button to initiate dashboard operation.
-- **Clear Filters**: Interactive button to initiate clear filters operation (Triggers resetAllFilters).
-- **Reset All Filters**: Interactive button to initiate reset all filters operation (Triggers resetAllFilters).
-- **handleSort**: Internal logic handler for Sort workflow.
-- **handleFormSubmit**: Internal logic handler for FormSubmit workflow.
-- **handleBulkStatusChange**: Internal logic handler for BulkStatusChange workflow.
-- **handleDeleteConfirm**: Internal logic handler for DeleteConfirm workflow.
-- **handleImport**: Internal logic handler for Import workflow.
-- **handleBulkMapDonors**: Internal logic handler for BulkMapDonors workflow.
-- **handleBulkLinkConfirm**: Internal logic handler for BulkLinkConfirm workflow.
-- **handleDeallocateInitiative**: Internal logic handler for DeallocateInitiative workflow.
-
-## 🛡️ Security & Access
-Access to this module is restricted based on organization roles (Admin, Staff, or Portal User). Ensure you have the necessary clearance before attempting modifications.
+## 5. How Totals & Privacy Rules Work
+- Only Verified donations count in campaign goals, analytics, and Donor receipts.
+- Changing Verification or Linked Cause recalculates all connected Campaign and Appeal totals automatically.
 
 ---
-*Generated by Organization Documentation Engine v1.2*
+*Need quick help while working? Click the **Page Guide** button (or press `?`) in the top bar anytime.*

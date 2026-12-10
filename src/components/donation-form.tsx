@@ -47,8 +47,10 @@ import {
     CheckCircle2, 
     AlertCircle,
     AlertTriangle,
-    Calendar
+    Calendar,
+    FileText
 } from 'lucide-react';
+import { prepareScanPayload, readApiErrorMessage, normalizeIsoDate } from '@/lib/client-scan-helper';
 import { useToast } from '@/hooks/use-toast';
 import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -156,35 +158,16 @@ const TransactionItem = ({ control, index, remove, register, setValue, getValues
     const handleScanScreenshot = async () => {
         const fileList = getValues(`transactions.${index}.screenshotFile`);
         const existingUrl = getValues(`transactions.${index}.screenshotUrl`);
-        
+        const source: File | string | undefined = (fileList && fileList.length > 0) ? fileList[0] : existingUrl;
+
+        if (!source) {
+            toast({ title: 'No Evidence', description: 'Please upload a payment receipt (image or PDF) first.', variant: 'destructive' });
+            return;
+        }
+
         setIsScanning(true);
         try {
-            let dataUri = '';
-            
-            if (fileList && fileList.length > 0) {
-                const file = fileList[0];
-                dataUri = await new Promise<string>((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = (e) => resolve(e.target?.result as string);
-                    reader.onerror = reject;
-                    reader.readAsDataURL(file);
-                });
-            } else if (existingUrl) {
-                const proxyUrl = `/api/image-proxy?url=${encodeURIComponent(existingUrl)}`;
-                const proxyRes = await fetch(proxyUrl);
-                if (!proxyRes.ok) throw new Error('Failed to retrieve existing receipt image');
-                const blob = await proxyRes.blob();
-                dataUri = await new Promise<string>((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = (e) => resolve(e.target?.result as string);
-                    reader.onerror = reject;
-                    reader.readAsDataURL(blob);
-                });
-            } else {
-                toast({ title: 'No Evidence', description: 'Please upload or verify an existing screenshot.', variant: 'destructive' });
-                setIsScanning(false);
-                return;
-            }
+            const dataUri = await prepareScanPayload(source);
 
             const apiResponse = await fetch('/api/scan-payment', { 
                 method: 'POST', 
@@ -192,19 +175,26 @@ const TransactionItem = ({ control, index, remove, register, setValue, getValues
                 body: JSON.stringify({ photoDataUri: dataUri }) 
             });
             
-            if (!apiResponse.ok) throw new Error('API Request Failed');
+            if (!apiResponse.ok) {
+                throw new Error(await readApiErrorMessage(apiResponse, 'AI payment scan request failed.'));
+            }
             const response = await apiResponse.json();
             
-            if (response.amount) setValue(`transactions.${index}.amount`, response.amount, { shouldDirty: true });
-            if (response.transactionId) setValue(`transactions.${index}.transactionId`, response.transactionId, { shouldDirty: true });
-            if (response.date) setValue(`transactions.${index}.date`, response.date, { shouldDirty: true });
-            if (response.upiId) setValue(`transactions.${index}.upiId`, response.upiId, { shouldDirty: true });
-            if (response.receiverName && !getValues('receiverName')) setValue('receiverName', response.receiverName, { shouldDirty: true });
-            if (response.receiverUpiId && !getValues('receiverUpiId')) setValue('receiverUpiId', response.receiverUpiId, { shouldDirty: true });
-            if (response.receiverBankDetails && !getValues('receiverBankDetails')) setValue('receiverBankDetails', response.receiverBankDetails, { shouldDirty: true });
+            if (response.amount !== undefined && response.amount !== null && Number(response.amount) > 0) {
+                setValue(`transactions.${index}.amount`, response.amount, { shouldDirty: true, shouldValidate: true });
+            }
+            if (response.transactionId) setValue(`transactions.${index}.transactionId`, response.transactionId, { shouldDirty: true, shouldValidate: true });
+            if (response.date) {
+                const normalizedDate = normalizeIsoDate(response.date) || response.date;
+                setValue(`transactions.${index}.date`, normalizedDate, { shouldDirty: true, shouldValidate: true });
+            }
+            if (response.upiId) setValue(`transactions.${index}.upiId`, response.upiId, { shouldDirty: true, shouldValidate: true });
+            if (response.receiverName && !getValues('receiverName')) setValue('receiverName', response.receiverName, { shouldDirty: true, shouldValidate: true });
+            if (response.receiverUpiId && !getValues('receiverUpiId')) setValue('receiverUpiId', response.receiverUpiId, { shouldDirty: true, shouldValidate: true });
+            if (response.receiverBankDetails && !getValues('receiverBankDetails')) setValue('receiverBankDetails', response.receiverBankDetails, { shouldDirty: true, shouldValidate: true });
             if (response.onlineProvider) {
-                setValue('donationType', 'Online Payment', { shouldDirty: true });
-                setValue('onlineProvider', response.onlineProvider, { shouldDirty: true });
+                setValue('donationType', 'Online Payment', { shouldDirty: true, shouldValidate: true });
+                setValue('onlineProvider', response.onlineProvider, { shouldDirty: true, shouldValidate: true });
             }
             
             if (onScanMatch) {
@@ -251,12 +241,24 @@ const TransactionItem = ({ control, index, remove, register, setValue, getValues
             <div className="space-y-2">
                 {!isReadOnly && (
                     <FormField control={control} name={`transactions.${index}.screenshotFile`} render={() => (
-                        <FormItem><FormLabel className="font-bold text-xs text-muted-foreground tracking-tight capitalize">Upload Evidence {mandatoryFields.screenshot ? '*' : ''}</FormLabel><FormControl><Input id={`tx-screenshot-upload-${index}`} type="file" accept="image/*" {...register(`transactions.${index}.screenshotFile`)} className="font-normal" /></FormControl><FormMessage /></FormItem>
+                        <FormItem><FormLabel className="font-bold text-xs text-muted-foreground tracking-tight capitalize">Upload Evidence (Image / PDF) {mandatoryFields.screenshot ? '*' : ''}</FormLabel><FormControl><Input id={`tx-screenshot-upload-${index}`} type="file" accept="image/*,application/pdf" {...register(`transactions.${index}.screenshotFile`)} className="font-normal" /></FormControl><FormMessage /></FormItem>
                     )}/>
                 )}
-                {preview && (
+                {preview && (() => {
+                    const isPdfPreview = preview.startsWith('data:application/pdf') || preview.toLowerCase().includes('.pdf') || Boolean(fileList && fileList.length > 0 && (fileList[0].type === 'application/pdf' || fileList[0].name.toLowerCase().endsWith('.pdf')));
+                    const resolvedPreviewUrl = preview.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(preview)}` : preview;
+                    return (
                     <div className="relative group w-full h-32 rounded-xl border border-primary/10 bg-white shadow-inner overflow-hidden">
-                        <Image src={preview.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(preview)}` : preview} alt="Screenshot" fill sizes="(max-width: 768px) 100vw, 300px" className="object-contain" />
+                        {isPdfPreview ? (
+                            <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 gap-1.5 text-primary p-3">
+                                <FileText className="h-8 w-8" />
+                                <span className="text-xs font-bold tracking-tight truncate max-w-full">
+                                    {fileList?.[0]?.name || 'PDF Receipt Attached'}
+                                </span>
+                            </div>
+                        ) : (
+                            <Image src={resolvedPreviewUrl} alt="Screenshot" fill sizes="(max-width: 768px) 100vw, 300px" className="object-contain" />
+                        )}
                         <div className="absolute inset-0 bg-black/40 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                             <Dialog open={isViewerOpen} onOpenChange={setIsViewerOpen}>
                                 <DialogTrigger asChild>
@@ -265,16 +267,24 @@ const TransactionItem = ({ control, index, remove, register, setValue, getValues
                                 <DialogContent className="max-w-4xl max-h-[95vh] flex flex-col p-0 overflow-hidden rounded-[16px] border-primary/10">
                                     <DialogHeader className="px-6 py-4 bg-primary/5 border-b"><DialogTitle className="font-bold text-primary tracking-tight text-sm">Evidence Viewer</DialogTitle></DialogHeader>
                                     <ScrollArea className="flex-1 bg-secondary/20 p-4">
-                                        <div className="relative min-h-[60vh] w-full flex items-center justify-center">
-                                            <Image src={preview.startsWith('http') ? `/api/image-proxy?url=${encodeURIComponent(preview)}` : preview} alt="Saboot" fill sizes="100vw" className="object-contain transition-transform origin-center" style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }} unoptimized />
-                                        </div>
+                                        {isPdfPreview ? (
+                                            <iframe src={resolvedPreviewUrl} title="PDF Receipt Viewer" className="w-full min-h-[65vh] rounded-lg border bg-white" />
+                                        ) : (
+                                            <div className="relative min-h-[60vh] w-full flex items-center justify-center">
+                                                <Image src={resolvedPreviewUrl} alt="Saboot" fill sizes="100vw" className="object-contain transition-transform origin-center" style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }} unoptimized />
+                                            </div>
+                                        )}
                                         <ScrollBar orientation="vertical" /><ScrollBar orientation="horizontal" />
                                     </ScrollArea>
                                     <DialogFooter className="sm:justify-center p-4 bg-white border-t flex-wrap gap-2">
-                                        <Button variant="outline" size="sm" onClick={() => setZoom(z => Math.min(z * 1.2, 5))} className="font-bold text-primary border-primary/20"><ZoomIn className="mr-2 h-4 w-4"/> Zoom In</Button>
-                                        <Button variant="outline" size="sm" onClick={() => setZoom(z => Math.max(z / 1.2, 0.5))} className="font-bold text-primary border-primary/20"><ZoomOut className="mr-2 h-4 w-4"/> Zoom Out</Button>
-                                        <Button variant="outline" size="sm" onClick={() => setRotation(r => r + 90)} className="font-bold text-primary border-primary/20"><RotateCw className="mr-2 h-4 w-4"/> Rotate</Button>
-                                        <Button variant="outline" size="sm" onClick={() => { setZoom(1); setRotation(0); }} className="font-bold text-primary border-primary/20"><RefreshCw className="mr-2 h-4 w-4"/> Reset</Button>
+                                        {!isPdfPreview && (
+                                            <>
+                                                <Button variant="outline" size="sm" onClick={() => setZoom(z => Math.min(z * 1.2, 5))} className="font-bold text-primary border-primary/20"><ZoomIn className="mr-2 h-4 w-4"/> Zoom In</Button>
+                                                <Button variant="outline" size="sm" onClick={() => setZoom(z => Math.max(z / 1.2, 0.5))} className="font-bold text-primary border-primary/20"><ZoomOut className="mr-2 h-4 w-4"/> Zoom Out</Button>
+                                                <Button variant="outline" size="sm" onClick={() => setRotation(r => r + 90)} className="font-bold text-primary border-primary/20"><RotateCw className="mr-2 h-4 w-4"/> Rotate</Button>
+                                                <Button variant="outline" size="sm" onClick={() => { setZoom(1); setRotation(0); }} className="font-bold text-primary border-primary/20"><RefreshCw className="mr-2 h-4 w-4"/> Reset</Button>
+                                            </>
+                                        )}
                                     </DialogFooter>
                                 </DialogContent>
                             </Dialog>
@@ -286,11 +296,12 @@ const TransactionItem = ({ control, index, remove, register, setValue, getValues
                             )}
                         </div>
                     </div>
-                )}
+                    );
+                })()}
                  {!isReadOnly && ((fileList && fileList.length > 0) || existingUrl) && (
                     <Button type="button" onClick={handleScanScreenshot} disabled={isScanning} className="w-full mt-2 font-bold bg-primary/10 text-primary hover:bg-primary/20 transition-all active:scale-95 shadow-sm">
                         {isScanning ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ScanLine className="mr-2 h-4 w-4" />}
-                        Scan Screenshot With AI
+                        Scan Attachment (Image / PDF) With AI
                     </Button>
                 )}
             </div>
@@ -579,6 +590,9 @@ export function DonationForm({ donation, onSubmit, onCancel, campaigns = [], lea
             }
             setIsDonorSearchOpen(true);
         } else {
+            if (scannedData.senderName && !getValues('donorName')) {
+                setValue('donorName', scannedData.senderName, { shouldDirty: true, shouldValidate: true });
+            }
             toast({ title: 'No Automatic Match', description: 'No exact donor profile matching the scan details found.', variant: 'info' });
         }
     } catch (err) {
@@ -669,7 +683,7 @@ export function DonationForm({ donation, onSubmit, onCancel, campaigns = [], lea
                             <FormField control={control} name="donationType" render={({ field }) => (
                                 <FormItem>
                                     {renderLabel('Payment Method', 'donationType')}
-                                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isReadOnly || !isSubmissionAllowed}>
+                                    <Select onValueChange={field.onChange} value={field.value || ''} disabled={isReadOnly || !isSubmissionAllowed}>
                                         <FormControl>
                                             <SelectTrigger className="font-bold">
                                                 <SelectValue placeholder="Select Method" />
@@ -692,7 +706,7 @@ export function DonationForm({ donation, onSubmit, onCancel, campaigns = [], lea
                             <FormField control={control} name="frequency" render={({ field }) => (
                                 <FormItem>
                                     {renderLabel('Donation Frequency', 'frequency')}
-                                    <Select onValueChange={field.onChange} defaultValue={field.value || 'One-Time'} disabled={isReadOnly || !isSubmissionAllowed}>
+                                    <Select onValueChange={field.onChange} value={field.value || 'One-Time'} disabled={isReadOnly || !isSubmissionAllowed}>
                                         <FormControl>
                                             <SelectTrigger className="font-bold">
                                                 <SelectValue placeholder="Select Frequency" />
@@ -709,7 +723,7 @@ export function DonationForm({ donation, onSubmit, onCancel, campaigns = [], lea
                         </div>
                         {watchedDonationType === 'Online Payment' && (
                             <FormField control={control} name="onlineProvider" render={({ field }) => (
-                                <FormItem>{renderLabel('Online Gateway/App', 'onlineProvider')}<Select onValueChange={field.onChange} defaultValue={field.value} disabled={isReadOnly}><FormControl><SelectTrigger className="font-bold"><SelectValue placeholder="Select Gateway/App" /></SelectTrigger></FormControl><SelectContent className="rounded-[12px] shadow-dropdown border-primary/10"><SelectItem value="Google Pay" className="font-normal">Google Pay (GPay)</SelectItem><SelectItem value="PhonePe" className="font-normal">PhonePe</SelectItem><SelectItem value="Paytm" className="font-normal">Paytm</SelectItem><SelectItem value="Amazon Pay" className="font-normal">Amazon Pay</SelectItem><SelectItem value="WhatsApp Pay" className="font-normal">WhatsApp Pay</SelectItem><SelectItem value="Bank Transfer" className="font-normal">Direct Bank Transfer</SelectItem><SelectItem value="Other" className="font-normal">Other UPI / Digital Wallet</SelectItem></SelectContent></Select><FormMessage /></FormItem>
+                                <FormItem>{renderLabel('Online Gateway/App', 'onlineProvider')}<Select onValueChange={field.onChange} value={field.value || ''} disabled={isReadOnly}><FormControl><SelectTrigger className="font-bold"><SelectValue placeholder="Select Gateway/App" /></SelectTrigger></FormControl><SelectContent className="rounded-[12px] shadow-dropdown border-primary/10"><SelectItem value="Google Pay" className="font-normal">Google Pay (GPay)</SelectItem><SelectItem value="PhonePe" className="font-normal">PhonePe</SelectItem><SelectItem value="Paytm" className="font-normal">Paytm</SelectItem><SelectItem value="Amazon Pay" className="font-normal">Amazon Pay</SelectItem><SelectItem value="WhatsApp Pay" className="font-normal">WhatsApp Pay</SelectItem><SelectItem value="Bank Transfer" className="font-normal">Direct Bank Transfer</SelectItem><SelectItem value="Other" className="font-normal">Other UPI / Digital Wallet</SelectItem></SelectContent></Select><FormMessage /></FormItem>
                             )}/>
                         )}
                         <div className="space-y-4">

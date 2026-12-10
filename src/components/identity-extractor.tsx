@@ -14,8 +14,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { DynamicFields } from './dynamic-fields';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
+import { prepareScanPayload, readApiErrorMessage } from '@/lib/client-scan-helper';
 
-function ResultDisplay({ label, value }: { label: string; value: string }) {
+function ResultDisplay({ label, value }: { label: string; value?: string }) {
   return (
     <div className="space-y-1">
       <h3 className="text-sm font-medium text-muted-foreground">{label}</h3>
@@ -33,46 +34,31 @@ export function IdentityExtractor() {
   const [uploadType, setUploadType] = useState<'image' | 'pdf'>('image');
   const { toast } = useToast();
 
-  const processFile = (file: File, apiPath: string, loadingSetter: (loading: boolean) => void, resultSetter: (result: any) => void, apiBodyKey: string) => {
+  const processFile = async (file: File, apiPath: string, loadingSetter: (loading: boolean) => void, resultSetter: (result: any) => void, apiBodyKey: string) => {
     loadingSetter(true);
     resultSetter(null);
     
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      const dataUri = e.target?.result as string;
-      if (!dataUri) {
-        toast({ title: "Read Error", description: "Could not read the uploaded file.", variant: "destructive" });
-        loadingSetter(false);
-        return;
+    try {
+      const dataUri = await prepareScanPayload(file);
+      const apiResponse = await fetch(apiPath, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ [apiBodyKey]: dataUri }),
+      });
+
+      if (!apiResponse.ok) {
+          throw new Error(await readApiErrorMessage(apiResponse, 'The server returned an error.'));
       }
-      
-      try {
-        const apiResponse = await fetch(apiPath, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ [apiBodyKey]: dataUri }),
-        });
 
-        if (!apiResponse.ok) {
-            const errorData = await apiResponse.json();
-            throw new Error(errorData.error || 'The server returned an error.');
-        }
+      const response = await apiResponse.json();
+      resultSetter(response);
 
-        const response = await apiResponse.json();
-        resultSetter(response);
-
-      } catch (error: any) {
-        console.warn(`${apiPath} failed:`, error);
-        toast({ title: 'Extraction Failed', description: error.message || 'Could not process the document.', variant: 'destructive' });
-      } finally {
-        loadingSetter(false);
-      }
-    };
-    reader.onerror = () => {
-        toast({ title: "File Error", description: "An error occurred while reading the file.", variant: "destructive" });
-        loadingSetter(false);
-    };
-    reader.readAsDataURL(file);
+    } catch (error: any) {
+      console.warn(`${apiPath} failed:`, error);
+      toast({ title: 'Extraction Failed', description: error.message || 'Could not process the document.', variant: 'destructive' });
+    } finally {
+      loadingSetter(false);
+    }
   }
 
   const handleScanInfo = async () => {
@@ -203,6 +189,7 @@ export function IdentityExtractor() {
             )}
             {infoResult && (
               <div className="space-y-4">
+                <ResultDisplay label="ID Type" value={infoResult.idType} />
                 <ResultDisplay label="Full Name" value={infoResult.name} />
                 <ResultDisplay label="Date of Birth" value={infoResult.dob} />
                 <ResultDisplay label="Gender" value={infoResult.gender} />

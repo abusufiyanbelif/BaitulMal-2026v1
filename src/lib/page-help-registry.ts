@@ -1,10 +1,13 @@
 /**
- * Comprehensive route-aware Help Guide Registry for all non-public pages.
- * Documents purpose, fields, possible values, use cases, calculations, and DB/Storage effects.
+ * Route-aware Help Guide Registry for signed-in users (Donors, Beneficiaries, Staff, and Admins).
+ * Written in plain, non-technical everyday language with clear Mandatory vs Optional field markers.
  */
+
+export type FieldRequirement = 'Mandatory' | 'Conditional' | 'Optional';
 
 export interface PageHelpFieldSpec {
   name: string;
+  required: FieldRequirement;
   possibleValues: string[];
   meaning: string;
 }
@@ -42,9 +45,9 @@ const EXACT_PUBLIC_ROUTES = new Set([
   '/_offline',
 ]);
 
-const PUBLIC_PREFIXES = ['/campaign-public', '/leads-public', '/info'];
+const PUBLIC_PREFIXES = ['/campaign-public', '/leads-public', '/info', '/auth'];
 
-/** Returns true for guest-facing / login routes where the in-app Help button stays hidden. */
+/** Returns true for public/guest/login pages where the signed-in Page Guide button stays hidden. */
 export function isPublicRoute(pathname?: string | null): boolean {
   if (!pathname) return true;
   const normalized = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
@@ -56,198 +59,632 @@ function normalizeRouteKey(pathname: string): string {
   return pathname.replace(/^\/+|\/+$/g, '').replace(/\//g, '-') || 'home';
 }
 
-const SHARED_INITIATIVE_STATUS_FIELD: PageHelpFieldSpec = {
-  name: 'Initiative Status (status)',
+const FIELD_INITIATIVE_STATUS: PageHelpFieldSpec = {
+  name: 'Progress Status',
+  required: 'Mandatory',
   possibleValues: ['Upcoming', 'Active', 'Completed'],
   meaning:
-    'Upcoming = queued/planned; Active = currently accepting support & ongoing; Completed = finished/closed (legacy DB values "Archived" / "Closed" normalize to Completed via Data Health).',
+    'Pick "Upcoming" for planned drives not started yet, "Active" while help or fundraising is open, and "Completed" once the work or target is finished.',
 };
 
-const SHARED_PUBLIC_VISIBILITY_FIELD: PageHelpFieldSpec = {
-  name: 'Public Visibility (publicVisibility)',
-  possibleValues: ['Hold', 'Ready to Publish', 'Published'],
+const FIELD_PUBLIC_VISIBILITY: PageHelpFieldSpec = {
+  name: 'Show on Public Website',
+  required: 'Mandatory',
+  possibleValues: ['Hold (Hidden)', 'Ready to Publish', 'Published (Live)'],
   meaning:
-    'Hold = internal working draft hidden from website; Ready to Publish = vetted internal queue; Published = visible on /campaign-public, /leads-public, Home, and Donor Portal.',
+    '"Hold" keeps it private inside the team. "Ready to Publish" puts it in the waiting queue. "Published" shows it on the public website and Donor Portal.',
 };
 
-const SHARED_AUTHENTICITY_FIELD: PageHelpFieldSpec = {
-  name: 'Authenticity Verification (authenticityStatus)',
-  possibleValues: ['Pending Verification', 'Verified', 'Rejected', 'On Hold', 'Need More Details'],
+const FIELD_AUTHENTICITY: PageHelpFieldSpec = {
+  name: 'Verification / Authenticity Status',
+  required: 'Mandatory',
+  possibleValues: ['Pending Verification', 'Verified', 'On Hold', 'Need More Details', 'Rejected'],
   meaning:
-    'Controls trust separation in /campaign-members and /leads-members tabs and gates whether an item can go live as Published.',
+    'Only "Verified" cases can go live on the website. "On Hold", "Need More Details", or "Rejected" stay separated in team tabs so unverified requests are not shown publicly.',
 };
 
-const SHARED_PRIORITY_FIELD: PageHelpFieldSpec = {
-  name: 'Urgency / Priority (priority)',
+const FIELD_PRIORITY: PageHelpFieldSpec = {
+  name: 'Urgency / Priority Level',
+  required: 'Optional',
   possibleValues: ['Urgent', 'High', 'Medium', 'Low'],
   meaning:
-    'Drives public display ordering via priority weight (Urgent=4, High=3, Medium=2, Low=1) so life-saving or urgent appeals appear first.',
+    'Higher urgency moves life-saving operations or critical family needs to the top of the list so donors see them first.',
 };
 
-const SHARED_DONATION_TYPES_FIELD: PageHelpFieldSpec = {
-  name: 'Allowed Donation Types (allowedDonationTypes)',
-  possibleValues: ['Fitra', 'Zakat', 'Sadaqah', 'Fidiya', 'Interest', 'Lillah', 'Loan', 'Monthly Contribution'],
+const FIELD_DONATION_TYPES: PageHelpFieldSpec = {
+  name: 'Allowed Charity Categories',
+  required: 'Mandatory',
+  possibleValues: ['Zakat', 'Sadaqah', 'Lillah', 'Fitra', 'Fidiya', 'Interest', 'Loan', 'Monthly Contribution'],
   meaning:
-    'Only Verified donations matching at least one selected category count toward this initiative goal progress bar; other categories count under Apart From Goal.',
+    'Select which charity funds are permitted for this cause. Only verified donations matching your selected categories fill the main Goal progress bar; other types are counted under "Apart From Goal".',
 };
 
-const SHARED_ZAKAT_GOAL_CALCULATION =
-  'Goal Progress: Only Verified donations matching allowedDonationTypes add to the progress bar. Zakat Surplus = max(0, allowedZakatDonations - separateZakatAllocatedToBeneficiaries). Both collectedAmount and zakatAllocatedAmount stay synced in Firestore.';
+const RULE_GOAL_TOTALS =
+  'Only "Verified" donations whose charity type matches the allowed categories count toward the Goal progress bar. Pending or Canceled entries are never added to raised totals.';
 
-const SHARED_CASE_ID_RULE =
-  'Case ID Format (DDMMYYYYXX): Auto-generated globally unique 10-digit code across both Campaigns & Appeals. Changing Case ID cascades to linked donations (caseId / linkCaseId) and renames per-record Storage document folders.';
+const RULE_ZAKAT_SEPARATE =
+  'If cash Zakat is given separately to Zakat-eligible families, that cash is subtracted from Zakat goal funds so remaining Zakat balance and separate cash aid stay accurate without double counting.';
 
-const SHARED_BACKGROUND_STORAGE_RULE =
-  'Header Backgrounds: Stored once per SHA-256 hash inside shared Firebase Storage backgrounds/{Purpose}/... and indexed in Firestore purpose_backgrounds so Campaigns & Appeals link without duplicate files. Documents store privately inside {module}/{caseId}_{docId}/documents/.';
+const RULE_CASE_ID =
+  'Each Campaign and Appeal receives a unique Case Number (DDMMYYYYXX). If you change it later, all linked donations and attached files stay automatically connected.';
+
+const RULE_SHARED_BG =
+  'Preset or custom cover images are stored in shared Purpose folders (Medical, Education, Relief, Ration, General). Reusing an existing picture avoids saving duplicate copies.';
+
+const RULE_EDIT_APPROVAL_BYPASS =
+  'After clicking Save/Update: If Verification Mode is Disabled, changes apply right away. If Mandatory or Optional, the Verification Request dialog shows Old vs New changes and asks you to pick verifiers. When Optional (or when Admin / Super Admin edits a Campaign or Appeal, or when a Campaign/Appeal is Active or Completed), clicking "Bypass & Apply" saves immediately and clears older pending requests. Otherwise click "Dispatch Request" to queue it under Verifications -> My Tasks until Quorum (minimum approvals) is met.';
+
+const RULE_DONOR_BENEFICIARY_APPROVAL =
+  'When a Donor or Beneficiary submits a profile update (Phone, Address, Bank, UPI, PAN, or Aadhaar), the update does not overwrite the record right away. It creates a Pending Approval request visible as a banner on your profile until an Admin or Verifier approves it under Verifications. Portal users cannot bypass this safety check.';
+
+const RULE_AI_SCAN_DONATION =
+  'AI Receipt Scan (Image / PDF): Upload a payment screenshot or PDF receipt (or scan an already-uploaded one) and click "Scan Attachment (Image / PDF) With AI". AI reads Amount, UTR/Reference ID, Payment Date, Payment App (GPay/PhonePe/Paytm/Amazon Pay/WhatsApp Pay/Bank Transfer), Sender UPI, and Receiver Details. It also matches existing Donor profiles by UPI/Name (1 match auto-links Donor + saves UPI; multiple matches open the picker; no match fills Donor Name from Sender Name). Nothing saves permanently until you submit.';
+
+const RULE_AI_SCAN_ID =
+  'AI ID & Aadhaar Scan (Image / PDF): Both "Scan ID Artifact" and "Scan Aadhaar & Autofill" accept PNG/JPG/WebP photos or PDFs (new uploads or already-saved proofs). AI reads Name, ID Type, ID Number, Aadhaar Number, DOB (YYYY-MM-DD), Gender, and Address into the form fields without altering saved records until you click Save/Submit.';
+
+const PORTAL_DONOR_DOCS = [
+  { label: 'Donor Dashboard Guide', path: 'docs/user-guides/donor-portal.md' },
+  { label: 'My Donations & Receipts Guide', path: 'docs/user-guides/donor-portal-donations.md' },
+  { label: 'Donor Profile & KYC Guide', path: 'docs/user-guides/donor-portal-profile.md' },
+  { label: 'Public Donate Page Guide', path: 'docs/user-guides/donate.md' },
+];
+
+const PORTAL_BENEFICIARY_DOCS = [
+  { label: 'Beneficiary Dashboard Guide', path: 'docs/user-guides/beneficiary-portal.md' },
+  { label: 'My Family & KYC Profile Guide', path: 'docs/user-guides/beneficiary-portal-profile.md' },
+  { label: 'Portal Security Settings Guide', path: 'docs/user-guides/beneficiary-portal-settings.md' },
+];
+
+const STAFF_COMMON_DOCS = [
+  { label: 'All Page User Guides', path: 'docs/user-guides/registry-index.md' },
+  { label: 'Appeals & Leads Guide', path: 'docs/user-guides/leads-members.md' },
+  { label: 'Campaigns Guide', path: 'docs/user-guides/campaign-members.md' },
+  { label: 'Donations Registry Guide', path: 'docs/user-guides/donations.md' },
+];
 
 const PAGE_HELP_MAP: Record<string, Omit<PageHelpEntry, 'docPath'>> = {
-  '/dashboard': {
-    id: 'dashboard',
-    title: 'Operations Command Center (Dashboard)',
-    module: 'Core Workspace',
-    routePattern: '/dashboard',
-    audience: 'Organization Staff, Admin & Super Admin',
+  // ---------------- PORTAL: DONOR ----------------
+  '/donor-portal': {
+    id: 'donor-portal',
+    title: 'Donor Home (Your Giving Summary)',
+    module: 'Donor Portal',
+    routePattern: '/donor-portal',
+    audience: 'Donors & Contributors',
     overview:
-      'Central hub displaying live organization metrics, priority queues (Pending Verifications, Appeals needing attention), and role-filtered quick navigation cards for every permitted module.',
+      'Your personal home screen to check your total verified donations, see whether any recent payment is still waiting for confirmation, and browse active causes that need support.',
+    relatedDocs: PORTAL_DONOR_DOCS,
     fieldsAndValues: [
       {
-        name: 'Quick Action Modules',
-        possibleValues: ['Campaigns', 'Appeals / Leads', 'Donations', 'Donors', 'Beneficiaries', 'Users', 'Verifications', 'Analytics', 'Settings'],
-        meaning: 'Cards dynamically appear or hide based on your user role (Super Admin / Admin / User) and module read/create permissions.',
+        name: 'Quick Portal Sections',
+        required: 'Optional',
+        possibleValues: ['Dashboard', 'My Donations', 'Active Causes', 'My Profile', 'Security Settings'],
+        meaning: 'Use the menu tabs to download official receipts, explore open appeals, or update your PAN / UPI / phone details.',
       },
       {
-        name: 'Organization Impact Totals',
-        possibleValues: ['Total Verified Donations', 'Active Campaigns', 'Urgent Appeals', 'Pending Approvals'],
-        meaning: 'Calculated live from verified donations, active initiatives, and open verification queue requests.',
+        name: 'Donation Verification Badge',
+        required: 'Optional',
+        possibleValues: ['Verified', 'Pending', 'Canceled'],
+        meaning: '"Verified" means the team confirmed your payment and your receipt is ready. "Pending" means your bank/UPI screenshot is being checked.',
       },
     ],
     useCases: [
       {
-        title: 'Start daily operations check',
+        title: 'Check your total verified donations and recent receipts',
         steps: [
-          'Check Pending Verifications count in the top alerts or header bell.',
-          'Review Urgent Appeals and Active Campaigns requiring funding or disbursement.',
-          'Jump directly into Donations, Beneficiaries, or Settings via module cards.',
+          'Look at the summary cards at the top to see your total verified giving.',
+          'Open "My Donations" to filter by date or download/print any receipt.',
+        ],
+      },
+      {
+        title: 'Donate again to an urgent medical or education appeal',
+        steps: [
+          'Open "Causes" from your Donor menu (or click "Donate Now").',
+          'Pick an active Appeal or Campaign, submit your UPI/bank payment, and upload your receipt screenshot or PDF.',
         ],
       },
     ],
     calculationsAndImpact: [
-      'Pulls aggregate stats safely via public/session hooks without modifying Firestore documents.',
-      'Module cards enforce read permissions from User Profile before routing.',
+      'Your total giving card counts only "Verified" donations linked to your Donor account.',
+      'If you donated using your registered Phone Number or UPI ID without signing in, staff can link that donation to your history so it appears here automatically.',
     ],
     tipsAndPrecautions: [
-      'Super Admin & Admin users see all core operational cards; Admin without User Creation permission sees User Management restricted.',
+      'Keep your UPI IDs and Phone Number updated under "My Profile" so every payment matches your account automatically.',
+    ],
+  },
+
+  '/donor-portal/donations': {
+    id: 'donor-portal-donations',
+    title: 'My Donations & Official Receipts',
+    module: 'Donor Portal',
+    routePattern: '/donor-portal/donations',
+    audience: 'Donors & Contributors',
+    overview:
+      'Complete list of all contributions linked to your account. Check payment confirmation status, see which Campaign or Appeal your money supported, and open printable receipts.',
+    relatedDocs: PORTAL_DONOR_DOCS,
+    fieldsAndValues: [
+      {
+        name: 'Search & Category Filter',
+        required: 'Optional',
+        possibleValues: ['All Categories', 'Zakat', 'Sadaqah', 'Lillah', 'Fitra', 'Fidiya', 'Monthly Contribution'],
+        meaning: 'Filter your past gifts by charity category or search by receipt/reference number.',
+      },
+      {
+        name: 'Receipt Status',
+        required: 'Optional',
+        possibleValues: ['Verified (Receipt Ready)', 'Pending Confirmation', 'Canceled'],
+        meaning: 'Only Verified donations generate an official downloadable/printable receipt.',
+      },
+    ],
+    useCases: [
+      {
+        title: 'Download or print a donation receipt',
+        steps: [
+          'Find the Verified donation row in the list.',
+          'Click the "View Receipt" button on that row to open the official formatted receipt, then click Print / Save as PDF.',
+        ],
+      },
+    ],
+    calculationsAndImpact: [
+      'If one payment was split across multiple categories (for example part Zakat and part Sadaqah), the split breakdown is clearly shown on the receipt.',
+    ],
+    tipsAndPrecautions: [
+      'If a recent payment still shows "Pending", allow our finance team 24–48 hours to match the UTR/reference number.',
+    ],
+  },
+
+  '/donor-portal/causes': {
+    id: 'donor-portal-causes',
+    title: 'Causes & Appeals You Can Support',
+    module: 'Donor Portal',
+    routePattern: '/donor-portal/causes',
+    audience: 'Donors & Contributors',
+    overview:
+      'Browse active Community Campaigns and verified individual Appeals (Medical surgeries, School/College fees, Ration kits) and see completed drives you can review for transparency.',
+    relatedDocs: PORTAL_DONOR_DOCS,
+    fieldsAndValues: [
+      {
+        name: 'Cause Sections',
+        required: 'Optional',
+        possibleValues: ['Urgent Appeals', 'Ongoing Campaigns & Appeals', 'Completed Causes'],
+        meaning: 'Urgent items are shown first so time-sensitive hospital or family needs get immediate help.',
+      },
+      {
+        name: 'Charity Categories Accepted',
+        required: 'Optional',
+        possibleValues: ['Zakat Eligible', 'Sadaqah', 'Lillah', 'All Types'],
+        meaning: 'Each cause card shows which donation types (such as Zakat or Sadaqah) are eligible for that case.',
+      },
+    ],
+    useCases: [
+      {
+        title: 'Support a specific verified Appeal or Campaign',
+        steps: [
+          'Tap any cause card to read the story, required target amount, and remaining gap.',
+          'Click "Donate" on that cause to jump straight to the payment form pre-linked to it.',
+        ],
+      },
+    ],
+    calculationsAndImpact: [
+      'Progress bars reflect only verified donations matching that cause’s permitted charity types.',
+    ],
+    tipsAndPrecautions: [
+      'Before donating Zakat, check that "Zakat" is listed under that cause’s accepted categories.',
+    ],
+  },
+
+  '/donor-portal/profile': {
+    id: 'donor-portal-profile',
+    title: 'My Donor Profile, PAN & Payment Handles',
+    module: 'Donor Portal',
+    routePattern: '/donor-portal/profile',
+    audience: 'Donors & Contributors',
+    overview:
+      'View and request updates to your contact details, address, PAN number (for tax/80G records), UPI IDs, bank account numbers, and Aadhaar ID.',
+    relatedDocs: PORTAL_DONOR_DOCS,
+    fieldsAndValues: [
+      {
+        name: 'Full Name',
+        required: 'Mandatory',
+        possibleValues: ['Your legal or preferred donor name'],
+        meaning: 'Printed on your official donation receipts.',
+      },
+      {
+        name: 'Mobile Number & Email Address',
+        required: 'Mandatory',
+        possibleValues: ['10-digit mobile number', 'Valid email address'],
+        meaning: 'Used for login, WhatsApp/Email receipt delivery, and matching your donations.',
+      },
+      {
+        name: 'Residential Address',
+        required: 'Optional',
+        possibleValues: ['Full postal address with city/pincode'],
+        meaning: 'Helpful if you need physical receipts or formal 80G documentation.',
+      },
+      {
+        name: 'PAN Number',
+        required: 'Optional',
+        possibleValues: ['10-character PAN (e.g. ABCDE1234F)'],
+        meaning: 'Optional unless you require PAN printed on tax-exemption receipts.',
+      },
+      {
+        name: 'UPI IDs & Bank Accounts',
+        required: 'Optional',
+        possibleValues: ['e.g. name@okicici', 'Bank Name + Account Number + IFSC'],
+        meaning: 'Adding the UPI handle(s) you pay from lets the organization automatically link your future transfers to your profile.',
+      },
+      {
+        name: 'Aadhaar & Other ID Document Upload',
+        required: 'Optional',
+        possibleValues: ['JPG / PNG / WebP photo or PDF file'],
+        meaning: 'Upload your Aadhaar or ID document when verifying your profile. Files stay private and wait for Admin review when submitted.',
+      },
+      {
+        name: 'Pending Approval Notice Banner',
+        required: 'Optional',
+        possibleValues: ['Shown automatically while an edit waits for Admin review'],
+        meaning: 'Appears if you already sent a profile update request so you know your previous details stay active until approved.',
+      },
+    ],
+    useCases: [
+      {
+        title: 'Add a new UPI ID, PAN Number, or Aadhaar and track approval',
+        steps: [
+          'Click "Edit Profile" in the top-right of your card.',
+          'Fill your Mandatory fields (Name, Phone, Email) and any Optional details (PAN, UPI ID, Bank, Aadhaar).',
+          'Click "Submit for Approval" — a Pending Approval banner appears until an Admin approves your change in Verifications.',
+          'Once approved, your new PAN and UPI handles automatically appear on receipts and match future payments.',
+        ],
+      },
+    ],
+    calculationsAndImpact: [RULE_DONOR_BENEFICIARY_APPROVAL],
+    tipsAndPrecautions: [
+      'A notice banner appears while a profile update is waiting for approval; donors cannot bypass verification.',
+    ],
+  },
+
+  '/donor-portal/settings': {
+    id: 'donor-portal-settings',
+    title: 'Donor Security & Password Settings',
+    module: 'Donor Portal',
+    routePattern: '/donor-portal/settings',
+    audience: 'Donors & Contributors',
+    overview: 'Update your login password and manage how you receive updates and receipts.',
+    relatedDocs: PORTAL_DONOR_DOCS,
+    fieldsAndValues: [
+      {
+        name: 'Current & New Password',
+        required: 'Mandatory',
+        possibleValues: ['Minimum 6 characters'],
+        meaning: 'Required only when changing your Donor Portal password.',
+      },
+    ],
+    useCases: [
+      {
+        title: 'Change your portal password',
+        steps: ['Enter your current password, choose a strong new password, and save.'],
+      },
+    ],
+    calculationsAndImpact: ['Your new password takes effect immediately on your next sign-in.'],
+    tipsAndPrecautions: ['Never share your OTP or password with anyone.'],
+  },
+
+  '/donor-portal/receipt/[donationId]': {
+    id: 'donor-portal-receipt',
+    title: 'Official Donation Receipt',
+    module: 'Donor Portal',
+    routePattern: '/donor-portal/receipt/[donationId]',
+    audience: 'Donors & Staff',
+    overview: 'Printable official receipt showing donor name, verified amount, transaction reference, category split, and linked cause.',
+    relatedDocs: PORTAL_DONOR_DOCS,
+    fieldsAndValues: [
+      {
+        name: 'Receipt Details Displayed',
+        required: 'Optional',
+        possibleValues: ['Receipt ID', 'Donor Name & PAN', 'Amount & Date', 'Payment Mode & UTR', 'Category Split'],
+        meaning: 'Read-only verified record ready to print or save as a PDF.',
+      },
+    ],
+    useCases: [
+      {
+        title: 'Save a PDF copy of your receipt',
+        steps: ['Click "Print / Download Receipt" and select "Save as PDF" in your browser or phone print screen.'],
+      },
+    ],
+    calculationsAndImpact: ['Reflects the verified amount and split recorded by the organization.'],
+    tipsAndPrecautions: ['If any donor name or PAN spelling needs correction, update it in Donor Profile or contact support.'],
+  },
+
+  // ---------------- PORTAL: BENEFICIARY ----------------
+  '/beneficiary-portal': {
+    id: 'beneficiary-portal',
+    title: 'Beneficiary Home (My Aid & Support Status)',
+    module: 'Beneficiary Portal',
+    routePattern: '/beneficiary-portal',
+    audience: 'Registered Beneficiaries',
+    overview:
+      'Your personal dashboard to check every help campaign or appeal linked to your family, view Ration Kit or Zakat Cash amounts assigned to you, and track whether delivery is Pending or Given.',
+    relatedDocs: PORTAL_BENEFICIARY_DOCS,
+    fieldsAndValues: [
+      {
+        name: 'Aid Delivery Status',
+        required: 'Optional',
+        possibleValues: ['Pending', 'Given'],
+        meaning: '"Pending" means your assistance is approved/scheduled and not yet handed over. "Given" confirms you have received it.',
+      },
+      {
+        name: 'Zakat Eligibility Badge',
+        required: 'Optional',
+        possibleValues: ['Zakat Eligible', 'Standard Aid Only'],
+        meaning: 'Shows whether the review team marked your profile eligible for direct Zakat assistance.',
+      },
+    ],
+    useCases: [
+      {
+        title: 'Check if your Ration Kit or financial help is ready',
+        steps: [
+          'Sign in and view the "Linked Assistance" cards on your Dashboard.',
+          'Check whether status reads "Pending" or "Given" and inspect the assigned amount/kit details.',
+        ],
+      },
+    ],
+    calculationsAndImpact: [
+      'Shows only the assistance drives specifically linked to your verified Beneficiary account.',
+    ],
+    tipsAndPrecautions: [
+      'If your verification badge shows "On Hold" or "Pending", open "My Profile" to make sure your Aadhaar and family details are complete.',
+    ],
+  },
+
+  '/beneficiary-portal/profile': {
+    id: 'beneficiary-portal-profile',
+    title: 'My Family, Address & Bank / KYC Profile',
+    module: 'Beneficiary Portal',
+    routePattern: '/beneficiary-portal/profile',
+    audience: 'Registered Beneficiaries',
+    overview:
+      'Keep your mobile number, home address, family member count, bank account/UPI details, and Aadhaar card up to date so the team can verify your request quickly.',
+    relatedDocs: PORTAL_BENEFICIARY_DOCS,
+    fieldsAndValues: [
+      {
+        name: 'Full Name & Mobile Number',
+        required: 'Mandatory',
+        possibleValues: ['Full legal name', '10-digit active mobile number'],
+        meaning: 'Needed so field volunteers can contact you for verification and aid handover.',
+      },
+      {
+        name: 'Home Address',
+        required: 'Mandatory',
+        possibleValues: ['House/Street, Area/Mohalla, Solapur'],
+        meaning: 'Used for home verification visits and ration kit delivery.',
+      },
+      {
+        name: 'Family Details',
+        required: 'Optional',
+        possibleValues: ['Total Members', 'Earning Members', 'Male / Female count', 'Occupation'],
+        meaning: 'Helps determine the correct Ration Kit size (e.g., 1 member vs 2–4 vs 5+ members) and Zakat eligibility.',
+      },
+      {
+        name: 'Bank Account & UPI ID',
+        required: 'Optional',
+        possibleValues: ['Bank Name, Account Number, IFSC', 'UPI ID'],
+        meaning: 'Needed if medical or financial aid is transferred directly to your bank account.',
+      },
+      {
+        name: 'Aadhaar Proof Upload',
+        required: 'Conditional',
+        possibleValues: ['Photo (JPG/PNG) or e-Aadhaar PDF'],
+        meaning: 'May be required depending on organization verification rules before receiving Zakat or major aid.',
+      },
+      {
+        name: 'Pending Approval Banner',
+        required: 'Optional',
+        possibleValues: ['Shown while your submitted changes await team review'],
+        meaning: 'Your existing phone and bank details remain unchanged until a team verifier approves the request.',
+      },
+    ],
+    useCases: [
+      {
+        title: 'Update your phone number, family size, or bank details & get approval',
+        steps: [
+          'Click "Edit Profile", confirm Mandatory fields (Name, Phone, Address), and update Family Count, Bank Details, or Aadhaar (Image/PDF).',
+          'Click "Submit for Verification". Your old details stay safe until an Admin or Verifier approves the update.',
+          'Once approved, the Pending Approval notice disappears and your updated account is ready for aid.',
+        ],
+      },
+    ],
+    calculationsAndImpact: [RULE_DONOR_BENEFICIARY_APPROVAL],
+    tipsAndPrecautions: ['Your Aadhaar and phone details are kept private and are never shown on the public website.'],
+  },
+
+  '/beneficiary-portal/settings': {
+    id: 'beneficiary-portal-settings',
+    title: 'Beneficiary Account Security',
+    module: 'Beneficiary Portal',
+    routePattern: '/beneficiary-portal/settings',
+    audience: 'Registered Beneficiaries',
+    overview: 'Change your login password and keep your Beneficiary Portal account secure.',
+    relatedDocs: PORTAL_BENEFICIARY_DOCS,
+    fieldsAndValues: [
+      {
+        name: 'Password Update',
+        required: 'Mandatory',
+        possibleValues: ['At least 6 characters'],
+        meaning: 'Used whenever you want to set a new password.',
+      },
+    ],
+    useCases: [{ title: 'Change your password', steps: ['Enter your current password and new password, then click Save.'] }],
+    calculationsAndImpact: ['Takes effect immediately on your next sign-in.'],
+    tipsAndPrecautions: ['Remember to log out if using a shared family or cyber-cafe phone.'],
+  },
+
+  // ---------------- STAFF / MEMBER / ADMIN WORKSPACES ----------------
+  '/dashboard': {
+    id: 'dashboard',
+    title: 'Team Command Center (Dashboard)',
+    module: 'Core Workspace',
+    routePattern: '/dashboard',
+    audience: 'Organization Staff, Volunteers & Admins',
+    overview:
+      'Your main home screen after signing in. Shows quick numbers (Verified Donations, Active Campaigns, Urgent Appeals, Pending Approvals) and shortcuts to every section your role can access.',
+    relatedDocs: STAFF_COMMON_DOCS,
+    fieldsAndValues: [
+      {
+        name: 'Dashboard Module Cards',
+        required: 'Optional',
+        possibleValues: ['Campaigns', 'Appeals / Leads', 'Donations', 'Donors', 'Beneficiaries', 'Users', 'Verifications', 'Analytics', 'Settings'],
+        meaning: 'You will only see the modules your Admin has permitted for your account.',
+      },
+      {
+        name: 'Top Summary Counters',
+        required: 'Optional',
+        possibleValues: ['Total Raised', 'Active Campaigns', 'Pending Approvals', 'Total Families Helped'],
+        meaning: 'Calculated live from verified records.',
+      },
+    ],
+    useCases: [
+      {
+        title: 'Start your daily work',
+        steps: [
+          'Check if there are Pending Verifications waiting for review in the top alert or bell icon.',
+          'Open Urgent Appeals or Active Campaigns that need donations or beneficiary updates.',
+          'Click any module card (Donations, Beneficiaries, Donors, etc.) to go straight there.',
+        ],
+      },
+    ],
+    calculationsAndImpact: [RULE_GOAL_TOTALS],
+    tipsAndPrecautions: [
+      'Admins without User Creation access will see core operations while User Management stays restricted to Super Admin.',
     ],
   },
 
   '/profile': {
     id: 'profile',
-    title: 'My Profile & Active Sessions',
+    title: 'My Staff Profile & Active Devices',
     module: 'Account',
     routePattern: '/profile',
-    audience: 'Any Signed-In Organization Member',
+    audience: 'Signed-In Staff & Admins',
     overview:
-      'Allows signed-in users to inspect their personal account details, assigned Organization Group/Title, effective Role & Permissions, linked Donor/Beneficiary portal accounts, and active sign-in sessions.',
+      'Check your Login ID, Role, Organization Title, Permissions summary, linked Donor/Beneficiary portal access, and see which browsers/devices are signed into your account.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
         name: 'Account Status',
+        required: 'Optional',
         possibleValues: ['Active', 'Inactive'],
-        meaning: 'Only Active members can sign in and perform operations.',
+        meaning: 'Only Active accounts can sign in. Only a Super Admin or User Manager can reactivate an Inactive account.',
       },
       {
         name: 'Access Role',
+        required: 'Optional',
         possibleValues: ['Super Admin', 'Admin', 'User', 'Donor', 'Beneficiary'],
-        meaning: 'Determines module-level create, read, update, delete access and Admin System Settings clearance.',
+        meaning: 'Shows which areas of the platform you can view, create, edit, or approve.',
       },
     ],
     useCases: [
       {
-        title: 'Verify permissions & linked portals',
+        title: 'Check your role or sign out of an old phone',
         steps: [
-          'Open Profile from top-right avatar dropdown -> My Profile.',
-          'Verify your Login ID, Organization Group, and linked Donor/Beneficiary IDs.',
-          'Inspect active device sessions and revoke unfamiliar sessions if needed.',
+          'Open "My Profile" from the top-right initials menu.',
+          'Review your role/permissions or revoke unfamiliar device sessions in the Sessions list.',
         ],
       },
     ],
-    calculationsAndImpact: [
-      'Sensitive fields (role, status, permissions, organizationGroup) are protected in Firestore rules so only User Managers/Super Admins can alter them.',
-    ],
-    tipsAndPrecautions: ['Always log out from shared devices or revoke old sessions from the Session table.'],
+    calculationsAndImpact: ['Role and permission changes take effect automatically without requiring manual refresh.'],
+    tipsAndPrecautions: ['Always sign out or revoke sessions on shared computers.'],
   },
 
   '/analytics': {
     id: 'analytics',
-    title: 'Analytics & Financial Intelligence',
+    title: 'Reports & Analytics',
     module: 'Analytics',
     routePattern: '/analytics',
-    audience: 'Staff with Analytics Read Permission / Admin / Super Admin',
+    audience: 'Staff with Analytics Access & Admins',
     overview:
-      'Visualizes donation cashflow across categories, Zakat vs Sadaqah vs Ration utilization, database growth metrics, and cloud storage trends across configurable time windows.',
+      'View visual charts and category breakdowns for Zakat, Sadaqah, Ration, Medical, and Education fundraising, plus donor/beneficiary growth across any timeframe.',
+    relatedDocs: [
+      { label: 'Financial Summary Guide', path: 'docs/user-guides/donations-summary.md' },
+      ...STAFF_COMMON_DOCS,
+    ],
     fieldsAndValues: [
       {
-        name: 'Analytics Tabs',
-        possibleValues: ['General / Overview', 'Database', 'Storage'],
-        meaning: 'Switches between financial fundraising charts, Firestore collection distributions, and storage asset summaries.',
+        name: 'Report Views',
+        required: 'Optional',
+        possibleValues: ['General / Financial Overview', 'Records Overview', 'Media & Attachments'],
+        meaning: 'Switch between money/category charts and overall record volume.',
       },
       {
-        name: 'Period & Granularity Filters',
-        possibleValues: ['All Time', 'This Month', 'This Year', 'Last 3 Months', 'Daily', 'Weekly', 'Monthly'],
-        meaning: 'Slices donation trends, donor signups, and beneficiary growth charts.',
+        name: 'Date Period Filter',
+        required: 'Optional',
+        possibleValues: ['All Time', 'This Month', 'Last 3 Months', 'This Year', 'Daily / Weekly / Monthly'],
+        meaning: 'Filters charts and breakdowns to your chosen period.',
       },
     ],
     useCases: [
       {
-        title: 'Audit Zakat & Category Totals',
+        title: 'Check monthly Zakat vs Sadaqah collections',
         steps: [
-          'Select This Month or This Year from the timeframe filter.',
-          'Compare Fitra, Zakat, Sadaqah, Fidiya, Interest, Lillah, and Loan collections.',
-          'Cross-check totals against /donations/summary Goal Raised figures.',
+          'Select "This Month" or "This Year" at the top.',
+          'Review the charity category totals and compare with the Donations Summary page.',
         ],
       },
     ],
-    calculationsAndImpact: [
-      'Only Verified donations feed official collection charts; Pending and Canceled rows are excluded from raised totals.',
-    ],
-    tipsAndPrecautions: ['Use Sticky table headers in breakdown grids to inspect category totals on narrow viewports.'],
+    calculationsAndImpact: [RULE_GOAL_TOTALS],
+    tipsAndPrecautions: ['Remember Pending and Canceled payments are excluded from all confirmed income charts.'],
   },
 
   '/verifications': {
     id: 'verifications',
-    title: 'Verification Pipeline & Audit History',
+    title: 'Approvals & Audit History (Verifications)',
     module: 'Verifications',
     routePattern: '/verifications',
-    audience: 'Assigned Verifiers, Admin & Super Admin',
+    audience: 'Verifiers, Admins & Super Admin',
     overview:
-      'Governs maker-checker approvals when updates to Campaigns, Leads, Beneficiaries, or Donations require organizational quorum before committing to Firestore.',
+      'Review and approve (or reject) changes submitted for Campaigns, Appeals, Beneficiaries, Donors, or Donations before they go live.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Pipeline Tabs',
+        name: 'Verification Tabs',
+        required: 'Optional',
         possibleValues: ['My Tasks', 'Global Pipeline', 'Audit History'],
-        meaning: 'My Tasks = awaiting your vote; Global Pipeline = all open requests; Audit History = compact table with Review Audit modal.',
+        meaning: '"My Tasks" lists requests assigned to you; "Global Pipeline" shows all open pending requests; "Audit History" shows a compact table of completed decisions with a Review Audit button.',
       },
       {
-        name: 'Request Status',
-        possibleValues: ['Pending', 'Approved', 'Rejected'],
-        meaning: 'Approved applies queued changes and runs cascading sync; Rejected closes request without modifying main record.',
+        name: 'Old vs New Change Diff & Quorum Counter',
+        required: 'Optional',
+        possibleValues: ['Old Value -> New Value', 'Quorum (e.g. 1 / 1 Verified)'],
+        meaning: 'Shows exactly which fields were edited and how many verifier approvals are needed before changes go live.',
+      },
+      {
+        name: 'Decision & Reviewer Remark',
+        required: 'Mandatory',
+        possibleValues: ['Approve', 'Reject', 'Optional Remark / Comment'],
+        meaning: '"Approve" applies the edits when quorum is reached and triggers post-approval syncs; "Reject" discards the proposed edits cleanly.',
       },
     ],
     useCases: [
       {
-        title: 'Approve a Campaign/Lead summary or Case ID change',
+        title: 'Review, Approve, or Reject a submitted edit',
         steps: [
-          'Open My Tasks or Global Pipeline and click Review.',
-          'Compare old vs new field diffs highlighted inside the Audit modal.',
-          'Approve to commit changes; system automatically renames Storage folders if Case ID changed and recalculates goals.',
+          'Open "My Tasks" or "Global Pipeline" and click Review on any item.',
+          'Inspect every highlighted Old -> New field change inside the Review dialog.',
+          'Click "Approve" (changes immediately go live once required Quorum approvals complete; Case Number renames & goal totals sync automatically) or click "Reject" to keep the old record untouched.',
+        ],
+      },
+      {
+        title: 'Audit past approvals and rejections',
+        steps: [
+          'Switch to the "Audit History" tab.',
+          'Scan the compact table by Module, Requester, Date, Quorum Status, and Final Outcome, or click "Review Audit" for full details.',
         ],
       },
     ],
     calculationsAndImpact: [
-      'Approving campaigns/leads syncs linked donation metadata, triggers renameStorageFolderAction when caseId changed, and reconciles collectedAmount + zakatAllocatedAmount.',
-      'Approving donations triggers bulkRecalculateInitiativeTotalsAction.',
+      RULE_EDIT_APPROVAL_BYPASS,
+      'When an Appeal/Campaign Case Number or Donation status is approved here, linked records, attachment folders, and Campaign/Appeal goal totals update automatically.',
     ],
     tipsAndPrecautions: [
-      'In Data Settings, verificationMode can be set to Mandatory, Optional (bypassable), or Disabled.',
+      'Admins/Super Admins can configure Verification Mode (Mandatory, Optional, Disabled), Min Approvals, and Authorized Verifiers inside Settings -> Campaign / Lead / Donation / Donor / Beneficiary Settings.',
     ],
   },
 
@@ -256,25 +693,28 @@ const PAGE_HELP_MAP: Record<string, Omit<PageHelpEntry, 'docPath'>> = {
     title: 'Campaigns Hub',
     module: 'Campaigns',
     routePattern: '/campaign-members',
-    audience: 'Staff with Campaigns Access',
-    overview: 'Manages all organizational campaigns grouped by Live Website status, readiness, hold/rejected review state, and Year/Month completed groups.',
-    fieldsAndValues: [SHARED_INITIATIVE_STATUS_FIELD, SHARED_PUBLIC_VISIBILITY_FIELD, SHARED_AUTHENTICITY_FIELD, SHARED_PRIORITY_FIELD],
+    audience: 'Staff with Campaigns Access & Admins',
+    overview: 'View, create, and organize community campaigns by live website visibility, hold/rejected status, and completed Year/Month folders.',
+    relatedDocs: STAFF_COMMON_DOCS,
+    fieldsAndValues: [FIELD_INITIATIVE_STATUS, FIELD_PUBLIC_VISIBILITY, FIELD_AUTHENTICITY, FIELD_PRIORITY],
     useCases: [],
-    calculationsAndImpact: [SHARED_ZAKAT_GOAL_CALCULATION],
+    calculationsAndImpact: [RULE_GOAL_TOTALS, RULE_ZAKAT_SEPARATE],
     tipsAndPrecautions: [],
   },
 
   '/campaign-members': {
     id: 'campaign-members',
-    title: 'Campaigns Management Hub',
+    title: 'Campaigns Directory (All Statuses)',
     module: 'Campaigns',
     routePattern: '/campaign-members',
-    audience: 'Staff with Campaigns Read Permission / Admin / Super Admin',
+    audience: 'Staff with Campaigns Access & Admins',
     overview:
-      'Organizes every campaign into actionable operational buckets: Live on Website, Working / Ready to Publish, On Hold Campaigns, Rejected Campaigns, Completed Campaigns (Published), and Completed Campaigns (Not Published).',
+      'Separates every Campaign into clear groups: Live on Website, Working / Ready to Publish, On Hold Campaigns, Rejected Campaigns, Completed Campaigns (Published), and Completed Campaigns (Not Published).',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
         name: 'Campaign Sections',
+        required: 'Optional',
         possibleValues: [
           'Live on Website',
           'Working / Ready to Publish',
@@ -283,41 +723,37 @@ const PAGE_HELP_MAP: Record<string, Omit<PageHelpEntry, 'docPath'>> = {
           'Completed Campaigns (Published)',
           'Completed Campaigns (Not Published)',
         ],
-        meaning: 'Classified automatically from status, authenticityStatus, and publicVisibility via classifyMemberInitiativeSection.',
+        meaning: 'Grouped automatically so paused or rejected drafts never accidentally appear as Live.',
       },
       {
         name: 'Campaign Category',
+        required: 'Optional',
         possibleValues: ['Ration', 'Relief', 'General', 'Medical', 'Education'],
-        meaning: 'Filterable campaign theme matching the Purpose Background library.',
+        meaning: 'Filter campaigns by type of community support.',
       },
-      SHARED_INITIATIVE_STATUS_FIELD,
-      SHARED_PUBLIC_VISIBILITY_FIELD,
-      SHARED_AUTHENTICITY_FIELD,
+      FIELD_INITIATIVE_STATUS,
+      FIELD_PUBLIC_VISIBILITY,
+      FIELD_AUTHENTICITY,
     ],
     useCases: [
       {
-        title: 'Publish a verified campaign to website',
+        title: 'Publish a ready campaign to the website',
         steps: [
-          'Verify the campaign Authenticity is Verified and Status is Active or Upcoming.',
-          'Open Summary -> set Public Visibility to Published.',
-          'Campaign immediately moves from Working / Ready to Publish to Live on Website and appears on /campaign-public.',
+          'Open the campaign Summary page and make sure Authenticity is "Verified".',
+          'Change "Show on Public Website" to "Published" and save.',
+          'It moves into "Live on Website" and becomes visible to donors.',
         ],
       },
       {
-        title: 'Inspect Completed Campaigns by Year & Month',
+        title: 'View monthly totals for Completed Campaigns',
         steps: [
-          'Scroll to Completed Campaigns (Published) or (Not Published).',
-          'Expand any Year or Month accordion row to inspect Goal Funded totals per period.',
+          'Scroll to "Completed Campaigns (Published)" or "(Not Published)".',
+          'Expand any Year and Month row to view how many campaigns completed and how much Goal was funded.',
         ],
       },
     ],
-    calculationsAndImpact: [
-      SHARED_ZAKAT_GOAL_CALCULATION,
-      'Completed groups aggregate both yearly and monthly Goal Funded: Rs. collected / Rs. target.',
-    ],
-    tipsAndPrecautions: [
-      'Hold and Rejected campaigns remain separated so drafts or declined items never publish prematurely.',
-    ],
+    calculationsAndImpact: [RULE_GOAL_TOTALS, RULE_ZAKAT_SEPARATE],
+    tipsAndPrecautions: ['Published Completed Campaigns show on the public archive; Not Published ones remain internal only.'],
   },
 
   '/campaign-members/create': {
@@ -325,157 +761,198 @@ const PAGE_HELP_MAP: Record<string, Omit<PageHelpEntry, 'docPath'>> = {
     title: 'Create New Campaign',
     module: 'Campaigns',
     routePattern: '/campaign-members/create',
-    audience: 'Staff with Campaigns Create Permission / Admin / Super Admin',
+    audience: 'Staff with Campaign Create Access & Admins',
     overview:
-      'Registers a new community campaign with Case ID (DDMMYYYYXX), financial target, allowed donation categories, website visibility, Purpose-filtered shared background image, and supporting documents.',
+      'Start a new community drive (like Ramadan Ration, Medical Drive, Education Aid) with a target amount, allowed charity categories, website visibility, cover image, and documents.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Case ID (caseId)',
-        possibleValues: ['Auto DDMMYYYYXX', 'Custom Unique 10-Digit ID'],
-        meaning: SHARED_CASE_ID_RULE,
+        name: 'Campaign Title & Description',
+        required: 'Mandatory',
+        possibleValues: ['Clear public title (e.g. Ramadan Ration Kit 2026)', 'Short summary for donors'],
+        meaning: 'Shown on both internal boards and the public website if published.',
       },
       {
-        name: 'Category (category)',
+        name: 'Case Number',
+        required: 'Mandatory',
+        possibleValues: ['Auto-generated (DDMMYYYYXX)', 'Custom unique number'],
+        meaning: RULE_CASE_ID,
+      },
+      {
+        name: 'Target Amount (₹) & Dates',
+        required: 'Mandatory',
+        possibleValues: ['Target amount in Rupees', 'Start Date', 'End Date (optional if ongoing)'],
+        meaning: 'Defines the fundraising goal progress bar.',
+      },
+      {
+        name: 'Campaign Category',
+        required: 'Mandatory',
         possibleValues: ['Ration', 'Relief', 'General', 'Medical', 'Education'],
-        meaning: 'Automatically filters Header Background options and suggests matching visual artwork.',
+        meaning: 'Automatically filters matching cover images below Public Visibility.',
       },
-      SHARED_INITIATIVE_STATUS_FIELD,
-      SHARED_PRIORITY_FIELD,
-      SHARED_AUTHENTICITY_FIELD,
-      SHARED_PUBLIC_VISIBILITY_FIELD,
-      SHARED_DONATION_TYPES_FIELD,
+      FIELD_INITIATIVE_STATUS,
+      FIELD_PRIORITY,
+      FIELD_AUTHENTICITY,
+      FIELD_PUBLIC_VISIBILITY,
+      FIELD_DONATION_TYPES,
       {
-        name: 'Campaign Header Background & Documents',
-        possibleValues: ['Built-in Purpose Gallery', 'Shared backgrounds/{Purpose}/ Upload', 'Show All Purposes Toggle', 'Supporting Files (isPublic flag)'],
-        meaning: SHARED_BACKGROUND_STORAGE_RULE,
+        name: 'Campaign Header Background & Proof Documents',
+        required: 'Optional',
+        possibleValues: ['Pick from Category Gallery', 'Toggle "Show All Purposes"', 'Upload Custom Cover Photo', 'Attach Documents (Public / Private)'],
+        meaning: RULE_SHARED_BG,
       },
     ],
     useCases: [
       {
-        title: 'Launch a Ramadan Ration or Medical Campaign',
+        title: 'Launch a new Ration or Medical Campaign',
         steps: [
-          'Enter Title, Description, Start/End Dates, and verify auto-generated Case ID.',
-          'Select Category (e.g. Ration or Medical) and Target Amount.',
-          'Pick Allowed Donation Types (e.g. Zakat, Sadaqah, Lillah) and set Visibility / Authenticity.',
-          'Choose a Purpose-filtered cover image below Public Visibility (or upload one shared PNG) and attach proof documents.',
+          'Fill Campaign Title, Start Date, Category, Target Amount, and Allowed Charity Categories.',
+          'Set Authenticity Status and Show on Public Website.',
+          'Below Public Visibility, pick a ready cover image (or upload one) and attach any supporting approval documents.',
+          'Click Save / Create Campaign.',
         ],
       },
     ],
-    calculationsAndImpact: [
-      'New uploads run SHA-256 deduplication in backgrounds/{Category}/ and register into Firestore purpose_backgrounds so identical images are never stored twice.',
-      'Document attachments store inside campaigns/{caseId}_{campaignId}/documents/.',
-    ],
-    tipsAndPrecautions: [
-      'Mandatory fields configured in Settings -> Campaign Settings must be filled before saving.',
-    ],
+    calculationsAndImpact: [RULE_SHARED_BG, RULE_CASE_ID],
+    tipsAndPrecautions: ['Any field marked with * depends on your Settings -> Campaign Settings rules.'],
   },
 
   '/campaign-members/[campaignId]': {
     id: 'campaign-detail-workspace',
-    title: 'Campaign Workspace & Ration / Item List Manager',
+    title: 'Campaign Workspace & Ration / Item Cost Planner',
     module: 'Campaigns',
     routePattern: '/campaign-members/[campaignId]',
-    audience: 'Staff with Campaigns Read / Update Permission',
+    audience: 'Staff with Campaigns Access & Admins',
     overview:
-      'Manages Campaign item categories, Ration Kit master unit prices, and family size tiers (Member 1, Members 2-4, etc.), automatically computing Target Requirement.',
+      'Build item lists (like rice, oil, sugar, medicine kits) and family size tiers (1 Member, 2–4 Members, 5+ Members) to calculate per-family kit cost automatically.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Item Price List vs Family Tiers',
-        possibleValues: ['Master Item Price List', 'Custom Tier Categories'],
-        meaning: 'Updating a unit price in the Master Item Price List cascades unit cost updates across linked tiers.',
+        name: 'Workspace Tabs',
+        required: 'Optional',
+        possibleValues: ['Summary', 'Plan & Goal / Item Lists', 'Beneficiaries', 'Donations', 'Audit'],
+        meaning: 'Switch easily between overview, item costs, beneficiary distribution, linked donations, and edit history.',
       },
       {
-        name: 'Sub-Navigation Tabs',
-        possibleValues: ['Summary', 'Plan & Goal / Item Lists', 'Beneficiaries', 'Donations', 'Audit'],
-        meaning: 'Quickly switch between summary metadata, item cost calculation, linked recipients, donations, and audit trail.',
+        name: 'Master Item Price List & Tiers',
+        required: 'Optional',
+        possibleValues: ['Item Name', 'Quantity', 'Unit Rate (₹)'],
+        meaning: 'Changing a master unit price automatically updates every family tier using that item.',
       },
     ],
     useCases: [
       {
-        title: 'Update Ration Kit commodity pricing',
+        title: 'Calculate Ration Kit cost per family tier',
         steps: [
-          'Open Item Lists / Master Price List and adjust quantity or unit rate.',
-          'Save changes to recalculate each beneficiary tier kit cost automatically.',
+          'Add items with quantity and unit price in Master Item Price List or inside a tier.',
+          'Save so per-kit totals update across linked beneficiaries.',
         ],
       },
     ],
-    calculationsAndImpact: [
-      'Ration Kit Unit Cost * Linked Beneficiaries = Estimated Kit Requirement; tracks separately from cash Zakat allocations.',
-    ],
-    tipsAndPrecautions: ['Check Settings -> Campaign Settings for Mandatory vs Optional verification rules on updates.'],
+    calculationsAndImpact: ['Kit Cost × Number of Beneficiaries = Estimated Kit Requirement (tracked separately from Cash Zakat).'],
+    tipsAndPrecautions: ['Use the Summary tab to update cover images, Case Number, goal target, or website visibility.'],
   },
 
   '/campaign-members/[campaignId]/summary': {
     id: 'campaign-summary',
-    title: 'Campaign Summary, Financial Breakdown & Editor',
+    title: 'Campaign Summary & Settings Editor',
     module: 'Campaigns',
     routePattern: '/campaign-members/[campaignId]/summary',
-    audience: 'Staff with Campaigns Read / Update Permission',
+    audience: 'Staff with Campaigns Access & Admins',
     overview:
-      'Shows complete Campaign goal progress, Ration Kit vs Separate Cash Zakat disbursement totals, public documents, and full edit controls (positioned with Background & Documents below Show on Website).',
+      'View and edit full Campaign details: live Goal Progress, Ration vs Cash Zakat totals, Case Number, Website Visibility, Cover Background, and attached Proof Documents.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
-      SHARED_INITIATIVE_STATUS_FIELD,
-      SHARED_PUBLIC_VISIBILITY_FIELD,
-      SHARED_AUTHENTICITY_FIELD,
-      SHARED_PRIORITY_FIELD,
-      SHARED_DONATION_TYPES_FIELD,
+      {
+        name: 'Campaign Title & Story / Description',
+        required: 'Mandatory',
+        possibleValues: ['Clear Title', 'Detailed Campaign Description'],
+        meaning: 'Displayed on internal boards and the public website.',
+      },
+      {
+        name: 'Case Number',
+        required: 'Mandatory',
+        possibleValues: ['Unique DDMMYYYYXX code'],
+        meaning: RULE_CASE_ID,
+      },
+      {
+        name: 'Target Goal (₹), Start Date & End Date',
+        required: 'Mandatory',
+        possibleValues: ['Target Rupee amount', 'Start Date (Mandatory)', 'End Date (Optional unless Active/Completed)'],
+        meaning: 'Controls the fundraising goal bar and date timeline.',
+      },
+      FIELD_INITIATIVE_STATUS,
+      FIELD_PUBLIC_VISIBILITY,
+      FIELD_AUTHENTICITY,
+      FIELD_PRIORITY,
+      FIELD_DONATION_TYPES,
+      {
+        name: 'Header Cover Background (Below Public Visibility)',
+        required: 'Optional',
+        possibleValues: ['Category-Matched Preset', 'Show All Purposes Toggle', 'Custom Image Upload'],
+        meaning: RULE_SHARED_BG,
+      },
       {
         name: 'Financial Breakdown Cards',
-        possibleValues: ['Goal Progress (collectedAmount / targetAmount)', 'Total Collected (All Types)', 'Apart From Goal', 'Separate Zakat Cash'],
-        meaning: 'Keeps Ration Goal funds separate from cash Zakat disbursed directly to eligible beneficiaries.',
+        required: 'Optional',
+        possibleValues: ['Goal Raised', 'Total Collected (All Types)', 'Apart From Goal', 'Separate Cash Zakat Given'],
+        meaning: 'Shows clearly how much went toward the main goal vs extra categories vs separate Zakat cash.',
+      },
+      {
+        name: 'Document Visibility Toggle & File List',
+        required: 'Optional',
+        possibleValues: ['Public (Visible on Website)', 'Private (Team Only)'],
+        meaning: 'Only mark documents "Public" if they contain no private phone numbers or personal ID numbers.',
       },
     ],
     useCases: [
       {
-        title: 'Edit Case ID or Cover Background',
+        title: 'Edit Campaign details, approve, or click Bypass & Apply',
         steps: [
-          'Click Modify / Edit mode, update Case ID or select/upload a Purpose background below Show on Website.',
-          'Save directly (or route through Verification Pipeline if Mandatory mode is active).',
+          'Click Modify / Edit -> change Status (e.g. Active / Completed), Website Visibility, Cover Image, or Case Number -> click Save.',
+          'If Verification Mode is active: either pick Verifiers and click "Dispatch Request" to queue in Verifications, OR click "Bypass & Apply" (always available to Admin / Super Admin and when Campaign is Active or Completed unless Verification is Mandatory-locked) to apply immediately.',
         ],
       },
     ],
-    calculationsAndImpact: [
-      SHARED_CASE_ID_RULE,
-      SHARED_ZAKAT_GOAL_CALCULATION,
-      SHARED_BACKGROUND_STORAGE_RULE,
-    ],
-    tipsAndPrecautions: ['Changing Case ID automatically migrates Storage document folders and linked donations.'],
+    calculationsAndImpact: [RULE_EDIT_APPROVAL_BYPASS, RULE_GOAL_TOTALS, RULE_ZAKAT_SEPARATE, RULE_CASE_ID],
+    tipsAndPrecautions: ['Always review Private vs Public toggles on uploaded documents before publishing.'],
   },
 
   '/campaign-members/[campaignId]/beneficiaries': {
     id: 'campaign-beneficiaries',
-    title: 'Campaign Beneficiary Allocations & Zakat Cash',
+    title: 'Campaign Recipients & Zakat Cash Aid',
     module: 'Campaigns',
     routePattern: '/campaign-members/[campaignId]/beneficiaries',
-    audience: 'Staff with Campaign Beneficiaries Access',
+    audience: 'Staff with Beneficiary Assignment Access',
     overview:
-      'Links verified Master Beneficiaries into the campaign, assigns Kit / Item Tiers, records Separate Cash Zakat disbursements, and tracks delivery status.',
+      'Add verified families to this campaign, assign their Ration Kit tier, enter any Separate Cash Zakat handed to them, and mark aid as Pending or Given.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
         name: 'Aid Delivery Status',
+        required: 'Mandatory',
         possibleValues: ['Pending', 'Given'],
-        meaning: 'Marks whether assistance/ration/cash has been physically handed over to the family.',
+        meaning: 'Mark "Given" once the family has physically collected the kit or funds.',
       },
       {
-        name: 'Zakat Eligibility & Cash Allocation',
-        possibleValues: ['isEligibleForZakat: true | false', 'zakatAllocation (Rs.)'],
-        meaning: 'Only Zakat-eligible beneficiaries can receive cash Zakat allocations; sums into campaign zakatAllocatedAmount.',
+        name: 'Kit Value (₹) & Separate Cash Zakat (₹)',
+        required: 'Optional',
+        possibleValues: ['Kit Value based on Tier', 'Separate Cash Zakat (Zakat-eligible families only)'],
+        meaning: 'Cash Zakat can only be entered if the beneficiary is marked Zakat Eligible in the Master Registry.',
       },
     ],
     useCases: [
       {
-        title: 'Assign beneficiaries and record Zakat cash',
+        title: 'Assign a family and record Cash Zakat',
         steps: [
-          'Click Add / Link Beneficiary from the Master Registry.',
-          'Assign Ration Tier / Kit Value and optional Zakat Cash amount.',
-          'Mark status Given once distributed (bulk or per row).',
+          'Click "Add / Link Beneficiary" and select a family from the verified list.',
+          'Pick their Ration Tier or enter Separate Cash Zakat, then save.',
+          'Check multiple rows and use Bulk Status Update to mark them "Given" after distribution.',
         ],
       },
     ],
-    calculationsAndImpact: [
-      'Every Zakat cash change updates zakatAllocatedAmount and deducts Zakat surplus from collectedAmount cleanly.',
-    ],
-    tipsAndPrecautions: ['Ensure Referral and Zakat eligibility flags are accurate in /beneficiaries before linking.'],
+    calculationsAndImpact: [RULE_ZAKAT_SEPARATE],
+    tipsAndPrecautions: ['Check family Zakat eligibility in the Beneficiaries page before promising Zakat cash.'],
   },
 
   '/campaign-members/[campaignId]/donations': {
@@ -483,71 +960,71 @@ const PAGE_HELP_MAP: Record<string, Omit<PageHelpEntry, 'docPath'>> = {
     title: 'Campaign Linked Donations & Batch Actions',
     module: 'Campaigns',
     routePattern: '/campaign-members/[campaignId]/donations',
-    audience: 'Staff with Campaign Donations Access',
+    audience: 'Staff with Donations Access & Admins',
     overview:
-      'Displays all donations linked to this campaign with multi-select batch toolbar (DonationBatchBar) for Donor Mapping, Allocate/Relink Cause, Unlink from Campaign or All Causes, and Authentication status.',
+      'View all donations funding this campaign. Check multiple rows to map Donor profiles, link/relink causes, unlink from this campaign, or Verify / Pending / Cancel in bulk.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Donation Authentication Status',
+        name: 'Payment Verification Status',
+        required: 'Mandatory',
         possibleValues: ['Verified', 'Pending', 'Canceled'],
-        meaning: 'Only Verified amounts count toward collectedAmount.',
+        meaning: 'Only Verified donations add money to the Campaign progress bar.',
       },
       {
-        name: 'Multi-Select Batch Actions (DonationBatchBar)',
-        possibleValues: ['Auto-Map Donor', 'Manual Map Donor', 'Unmap Donor', 'Allocate to Cause', 'Unlink This Cause / All Causes', 'Verify / Pending / Cancel'],
-        meaning: 'Supports selecting multiple rows simultaneously via checkboxes on desktop or mobile.',
+        name: 'Multi-Select Toolbar Actions',
+        required: 'Optional',
+        possibleValues: ['Auto-Map Donors', 'Manual Map Donor', 'Unmap Donor', 'Allocate to Cause', 'Unlink This Campaign / All Causes', 'Verify / Pending / Cancel'],
+        meaning: 'Check 1 or many rows to perform bulk updates without opening each donation one by one.',
       },
     ],
     useCases: [
       {
-        title: 'Bulk verify or deallocate multiple donations',
+        title: 'Verify multiple campaign donations at once',
         steps: [
-          'Check multiple donation rows in the table.',
-          'Use Authentication -> Verify Selection or Deallocate / Unlink from the top DonationBatchBar.',
+          'Check the boxes beside the Pending donations you confirmed in the bank.',
+          'In the top action bar, choose "Authentication -> Verify Selection".',
         ],
       },
     ],
-    calculationsAndImpact: [
-      'Linking/Unlinking/Status updates automatically rename donation Storage filenames/paths and recalculate campaign collectedAmount.',
-    ],
-    tipsAndPrecautions: ['Unlinking from All Causes moves the donation cleanly to the unallocated/ pool.'],
+    calculationsAndImpact: [RULE_GOAL_TOTALS],
+    tipsAndPrecautions: ['Unlinking removes a donation from this campaign safely without deleting the money record.'],
   },
 
   '/campaign-members/[campaignId]/audit': {
     id: 'campaign-audit',
-    title: 'Campaign Audit Trail',
+    title: 'Campaign Change History (Audit Log)',
     module: 'Campaigns',
     routePattern: '/campaign-members/[campaignId]/audit',
-    audience: 'Staff with Campaigns Read Access',
-    overview: 'Shows chronological field-level audit history (who changed what, old -> new values, approvals, and Case ID changes) for accountability.',
+    audience: 'Staff with Campaigns Access & Admins',
+    overview: 'Read-only timeline showing who created or updated this campaign, when changes were approved, and old vs new values.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Audit Action Types',
-        possibleValues: ['CREATE', 'UPDATE', 'DELETE', 'LINK', 'UNLINK', 'APPROVE', 'REJECT'],
-        meaning: 'Identifies what operation modified the campaign record or Storage links.',
+        name: 'Activity Events',
+        required: 'Optional',
+        possibleValues: ['Created', 'Updated', 'Approved', 'Rejected', 'Linked', 'Unlinked'],
+        meaning: 'Helps team leaders audit changes with full accountability.',
       },
     ],
-    useCases: [
-      {
-        title: 'Trace edits and approvals',
-        steps: ['Filter or inspect timestamps and user attribution for every recorded modification.'],
-      },
-    ],
-    calculationsAndImpact: ['Read-only audit viewer reading audit_logs for targetId == campaignId.'],
-    tipsAndPrecautions: ['Audit logs are immutable from standard UI controls.'],
+    useCases: [{ title: 'See who changed a goal or status', steps: ['Scroll through entries to check the user name, date, and field changes.'] }],
+    calculationsAndImpact: ['History records are permanent and cannot be altered manually.'],
+    tipsAndPrecautions: [],
   },
 
   '/leads-members': {
     id: 'leads-members',
-    title: 'Appeals / Leads Management Hub',
-    module: 'Leads / Appeals',
+    title: 'Appeals / Help Requests Directory',
+    module: 'Appeals / Leads',
     routePattern: '/leads-members',
-    audience: 'Staff with Leads Read Permission / Admin / Super Admin',
+    audience: 'Staff with Appeals Access & Admins',
     overview:
-      'Separates all beneficiary Appeals into Live on Website, Working / Ready to Publish, On Hold Appeals, Rejected Appeals, Completed Appeals (Published), and Completed Appeals (Not Published) with Year & Month Goal Funded totals.',
+      'Manage individual family help requests (Hospital Bills, Medicines, Surgery, School/College Fees, Utility Bills, Ration) organized clearly into Live, Ready to Publish, On Hold, Rejected, and Completed (Year & Month) sections.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
         name: 'Appeal Sections',
+        required: 'Optional',
         possibleValues: [
           'Live on Website',
           'Working / Ready to Publish',
@@ -556,270 +1033,356 @@ const PAGE_HELP_MAP: Record<string, Omit<PageHelpEntry, 'docPath'>> = {
           'Completed Appeals (Published)',
           'Completed Appeals (Not Published)',
         ],
-        meaning: 'Prevents Hold/Rejected or Completed-unpublished records from mixing into Live public appeals.',
+        meaning: 'Keeps On Hold, Rejected, and unpublished Completed appeals separate from active website appeals.',
       },
       {
         name: 'Appeal Purpose',
+        required: 'Mandatory',
         possibleValues: ['Medical', 'Education', 'Relief', 'General', 'Other'],
-        meaning: 'Categorizes appeal type (Hospital/Medicine, Fees/Books, Ration/Utility, General Welfare).',
+        meaning: 'Main help type shown as a badge and used for cover image matching.',
       },
-      SHARED_INITIATIVE_STATUS_FIELD,
-      SHARED_PUBLIC_VISIBILITY_FIELD,
-      SHARED_AUTHENTICITY_FIELD,
-      SHARED_PRIORITY_FIELD,
+      FIELD_INITIATIVE_STATUS,
+      FIELD_PUBLIC_VISIBILITY,
+      FIELD_AUTHENTICITY,
+      FIELD_PRIORITY,
     ],
     useCases: [
       {
-        title: 'Review Hold vs Rejected vs Completed appeals',
+        title: 'Separate On Hold / Rejected appeals from live appeals',
         steps: [
-          'Use section accordions or filter controls to inspect On Hold or Rejected cases.',
-          'Check Completed Appeals (Published) vs (Not Published) to audit closed cases by Year & Month.',
+          'Open the "On Hold Appeals" or "Rejected Appeals" accordion to review paused requests.',
+          'Open "Completed Appeals (Published)" vs "(Not Published)" to review past Year & Month totals.',
         ],
       },
     ],
-    calculationsAndImpact: [SHARED_ZAKAT_GOAL_CALCULATION],
-    tipsAndPrecautions: ['Completed appeals remain viewable internally regardless of publicVisibility.'],
+    calculationsAndImpact: [RULE_GOAL_TOTALS, RULE_ZAKAT_SEPARATE],
+    tipsAndPrecautions: ['Only Verified appeals set to "Published" appear on the public website.'],
   },
 
   '/leads-members/create': {
     id: 'leads-members-create',
-    title: 'Create Appeal / Lead Record',
-    module: 'Leads / Appeals',
+    title: 'Create New Help Appeal / Lead',
+    module: 'Appeals / Leads',
     routePattern: '/leads-members/create',
-    audience: 'Staff with Leads Create Permission / Admin / Super Admin',
+    audience: 'Staff with Appeal Create Access & Admins',
     overview:
-      'Registers an individual or family help Appeal (Medical operation/medicine/hospital billing, Education fee/books/college, Relief ration/utility bills, General aid) with auto Case ID, priority, visibility, Purpose-filtered cover gallery, and proof files.',
+      'Register a new family or patient help request (Medical operation/medicine/bill, Education fee/books, Ration/utility relief) with Case Number, target goal, cover image, and supporting documents.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Purpose & Category Sub-Options',
+        name: 'Appeal Title & Story / Description',
+        required: 'Mandatory',
+        possibleValues: ['Clear headline (e.g. Heart Operation for Child)', 'Patient/Student need explanation'],
+        meaning: 'Explains why help is needed while keeping private Aadhaar/phone details safe.',
+      },
+      {
+        name: 'Case Number',
+        required: 'Mandatory',
+        possibleValues: ['Auto-generated (DDMMYYYYXX)', 'Custom unique number'],
+        meaning: RULE_CASE_ID,
+      },
+      {
+        name: 'Purpose & Category',
+        required: 'Mandatory',
         possibleValues: [
           'Medical -> Hospital Bill | Doctor Fees | Medication | Surgery | Other',
           'Education -> School Fees | College Fees | Tuition Fees | Exam Fees | Hostel Fees | Books & Uniforms | Educational Materials | Other',
           'Relief -> Ration Kit | Financial Aid | Disaster Relief | Shelter Assistance | Utility Bill Payment | Other',
           'General / Other Welfare',
         ],
-        meaning: 'Selecting Purpose & Category filters clinical/academic fields AND auto-selects matching realistic background images.',
+        meaning: 'Picking Purpose & Category unlocks relevant Medical or Education fields and automatically suggests matching cover images.',
       },
       {
-        name: 'Case ID (caseId)',
-        possibleValues: ['Auto DDMMYYYYXX', 'Custom Unique 10-Digit ID'],
-        meaning: SHARED_CASE_ID_RULE,
+        name: 'Medical Details (Disease & Seriousness)',
+        required: 'Conditional',
+        possibleValues: ['Seriousness: High | Moderate | Low', 'Disease/Treatment (e.g. Heart, Kidney, Child Surgery, Medicine)'],
+        meaning: 'Required when Purpose is Medical. Keywords automatically pick the best-fit medical cover photo.',
       },
       {
-        name: 'Medical Disease & Seriousness',
-        possibleValues: ['Seriousness: High | Moderate | Low', 'Disease Keyword (e.g. Heart, Kidney, Kid, Eye, Cancer, Medicine, Bill)'],
-        meaning: 'Entering disease or treatment keywords auto-matches the most relevant realistic cover image.',
+        name: 'Education Details (Degree, Year, Semester)',
+        required: 'Conditional',
+        possibleValues: ['Degree (SSC to MBBS/B.Pharm/M.E.)', 'Year', 'Semester'],
+        meaning: 'Shown when Purpose is Education.',
       },
       {
-        name: 'Education Details',
-        possibleValues: ['Degree (SSC..MBBS/B.Pharm/M.E.)', 'Year (First..Final)', 'Semester (1st..8th / Annual)'],
-        meaning: 'Shown automatically when Purpose is Education.',
+        name: 'Target Amount (₹) & Dates',
+        required: 'Mandatory',
+        possibleValues: ['Estimated financial need (₹)', 'Appeal Date'],
+        meaning: 'Sets the goal target shown to donors.',
       },
-      SHARED_INITIATIVE_STATUS_FIELD,
-      SHARED_PRIORITY_FIELD,
-      SHARED_AUTHENTICITY_FIELD,
-      SHARED_PUBLIC_VISIBILITY_FIELD,
-      SHARED_DONATION_TYPES_FIELD,
+      FIELD_INITIATIVE_STATUS,
+      FIELD_PRIORITY,
+      FIELD_AUTHENTICITY,
+      FIELD_PUBLIC_VISIBILITY,
+      FIELD_DONATION_TYPES,
       {
-        name: 'Appeal Header Background & Lead Documents',
-        possibleValues: ['Purpose-Filtered Gallery', 'Show All Purposes Toggle', 'Upload Custom Image -> backgrounds/{Purpose}/', 'Proof Documents'],
-        meaning: SHARED_BACKGROUND_STORAGE_RULE,
+        name: 'Appeal Header Background & Proof Documents',
+        required: 'Optional',
+        possibleValues: ['Purpose-Matched Gallery', 'Show All Purposes Toggle', 'Upload Custom Photo', 'Hospital Bills / Fee Receipts (Public or Private)'],
+        meaning: RULE_SHARED_BG,
       },
     ],
     useCases: [
       {
-        title: 'Create a Medical Operation or Medicine Billing Appeal',
+        title: 'Create a Medical Surgery or Medicine Billing Appeal',
         steps: [
-          'Enter Appeal Title, Date Range, and confirm the auto-generated Case ID.',
-          'Select Purpose = Medical and Category = Surgery / Medication / Hospital Bill, then fill Disease & Seriousness.',
-          'Set Required/Target Goal, Allowed Donation Types, Authenticity, and Public Visibility.',
-          'Pick a matched Medical background below Public Visibility (or upload one) and attach hospital bills/reports.',
+          'Enter Appeal Title, Date, and Target Amount.',
+          'Choose Purpose = Medical and Category = Surgery / Medication / Hospital Bill, then fill Disease & Seriousness.',
+          'Select Allowed Charity Categories (e.g. Zakat, Sadaqah, Lillah), Priority, Authenticity, and Public Visibility.',
+          'Below Public Visibility, pick a matched cover image (or upload one) and attach hospital bills/reports, marking private reports as Private.',
         ],
       },
     ],
-    calculationsAndImpact: [
-      'Custom cover images upload once into backgrounds/{Purpose}/ via SHA-256 deduplication in purpose_backgrounds.',
-      'Supporting documents store under leads/{caseId}_{leadId}/documents/ with Privacy flags.',
-    ],
-    tipsAndPrecautions: [
-      'Fields marked mandatory in Settings -> Lead Settings cannot be skipped.',
-    ],
+    calculationsAndImpact: [RULE_SHARED_BG, RULE_CASE_ID],
+    tipsAndPrecautions: ['Mandatory fields can be customized by Admins under Settings -> Lead Settings.'],
   },
 
   '/leads-members/[leadId]': {
     id: 'lead-detail-workspace',
-    title: 'Appeal Item List & Requirement Workspace',
-    module: 'Leads / Appeals',
+    title: 'Appeal Expense Breakdown & Workspace',
+    module: 'Appeals / Leads',
     routePattern: '/leads-members/[leadId]',
-    audience: 'Staff with Leads Read / Update Permission',
-    overview: 'Configures itemized costs (Medicines, Surgery Estimate, Fees, Ration Kits) for the appeal and links navigation across Summary, Beneficiaries, Donations, and Audit.',
+    audience: 'Staff with Appeals Access & Admins',
+    overview: 'Itemize exact expenses for this Appeal (medicines, tests, hospital bill, college fees) and navigate cleanly to Summary, Beneficiaries, Donations, and Audit.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Item Categories & Requirement Total',
-        possibleValues: ['Single/Multi Category Cost Items', 'Item Price List Sync'],
-        meaning: 'Sums unit prices x quantity x beneficiary tiers into calculated financial requirement.',
+        name: 'Expense Items & Quantities',
+        required: 'Optional',
+        possibleValues: ['Item Name', 'Quantity', 'Rate (₹)'],
+        meaning: 'Gives donors and verifiers a transparent cost breakdown.',
       },
     ],
-    useCases: [
-      {
-        title: 'Break down medical/educational expenses cleanly',
-        steps: ['Add line items (e.g., Surgery Charge, Medicines, Lab Tests) so donors and verifiers see exact cost breakdowns.'],
-      },
-    ],
-    calculationsAndImpact: ['Updates lead itemCategories in Firestore without altering verified donation balances.'],
-    tipsAndPrecautions: ['Use Summary tab to edit goal target, Case ID, cover background, and visibility.'],
+    useCases: [{ title: 'Add itemized medical bills', steps: ['Add each expense line (Surgery, Lab Tests, Medicines) and save.'] }],
+    calculationsAndImpact: ['Sums line items to show total estimated requirement cleanly.'],
+    tipsAndPrecautions: ['Go to Summary to change Goal Amount, Website Visibility, Status, or Cover Photo.'],
   },
 
   '/leads-members/[leadId]/summary': {
     id: 'lead-summary',
-    title: 'Appeal Summary, Goal Reconciliation & Editor',
-    module: 'Leads / Appeals',
+    title: 'Appeal Summary & Editor',
+    module: 'Appeals / Leads',
     routePattern: '/leads-members/[leadId]/summary',
-    audience: 'Staff with Leads Read / Update Permission',
+    audience: 'Staff with Appeals Access & Admins',
     overview:
-      'Comprehensive view & editor for an Appeal: live Goal Progress, Separate Zakat Cash vs Direct Goal pools, Case ID editor, Authenticity & Show on Website selectors, Purpose-filtered background gallery, and Proof Documents.',
+      'Review and edit complete Appeal details: live Goal Progress, Separate Zakat Cash aid, Case Number, Urgency, Authenticity, Website Visibility, Cover Photo, and Documents.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
-      SHARED_INITIATIVE_STATUS_FIELD,
-      SHARED_PRIORITY_FIELD,
-      SHARED_AUTHENTICITY_FIELD,
-      SHARED_PUBLIC_VISIBILITY_FIELD,
-      SHARED_DONATION_TYPES_FIELD,
       {
-        name: 'Document Visibility Flag (isPublic)',
-        possibleValues: ['Public (Visible on /leads-public)', 'Private (Staff Only)'],
-        meaning: 'Controls whether sensitive hospital bills or ID proofs are shared publicly.',
+        name: 'Appeal Title & Story / Description',
+        required: 'Mandatory',
+        possibleValues: ['Headline', 'Need explanation & case details'],
+        meaning: 'Core Appeal details shown to verifiers and public donors.',
+      },
+      {
+        name: 'Case Number',
+        required: 'Mandatory',
+        possibleValues: ['Unique DDMMYYYYXX code'],
+        meaning: RULE_CASE_ID,
+      },
+      {
+        name: 'Purpose, Category, Medical / Education Details',
+        required: 'Mandatory',
+        possibleValues: ['Medical (Disease/Seriousness)', 'Education (Degree/Year/Semester)', 'Relief', 'General', 'Other'],
+        meaning: 'Filters Header Background gallery and sets specialized Medical/Academic fields.',
+      },
+      {
+        name: 'Target Amount (₹) & Dates',
+        required: 'Mandatory',
+        possibleValues: ['Goal Amount (₹)', 'Appeal Date'],
+        meaning: 'Sets the required funding goal bar.',
+      },
+      FIELD_INITIATIVE_STATUS,
+      FIELD_PRIORITY,
+      FIELD_AUTHENTICITY,
+      FIELD_PUBLIC_VISIBILITY,
+      FIELD_DONATION_TYPES,
+      {
+        name: 'Header Cover & Document Privacy Toggle',
+        required: 'Optional',
+        possibleValues: ['Purpose Gallery / Upload', 'Public (Show on Website)', 'Private (Team Only)'],
+        meaning: 'Hides sensitive personal IDs or private hospital papers from public website visitors.',
       },
     ],
     useCases: [
       {
-        title: 'Publish, update cover image, or mark appeal Completed',
+        title: 'Edit an Appeal, route to Verifications, or Bypass & Apply',
         steps: [
-          'Click Edit / Modify to adjust Status, AuthenticityStatus, Show on Website, or Background below Visibility.',
-          'When Active or Completed under Optional verification mode, you can save directly or queue for verification.',
+          'Click Edit / Modify to adjust Status, Authenticity, Show on Website, Case Number, or Background below Public Visibility.',
+          'Click Save: if Verification Mode is Disabled it saves right away; if Optional or Active/Completed (or Admin/Super Admin) you can either click "Bypass & Apply" to apply immediately or pick verifiers and click "Dispatch Request".',
         ],
       },
     ],
-    calculationsAndImpact: [SHARED_ZAKAT_GOAL_CALCULATION, SHARED_CASE_ID_RULE, SHARED_BACKGROUND_STORAGE_RULE],
-    tipsAndPrecautions: ['Always check isPublic on medical documents before publishing an appeal to the public site.'],
+    calculationsAndImpact: [RULE_EDIT_APPROVAL_BYPASS, RULE_GOAL_TOTALS, RULE_ZAKAT_SEPARATE, RULE_CASE_ID],
+    tipsAndPrecautions: ['Hide patient phone numbers and Aadhaar cards as Private before making documents Public.'],
   },
 
   '/leads-members/[leadId]/beneficiaries': {
     id: 'lead-beneficiaries',
-    title: 'Appeal Beneficiary Assignment & Zakat Cash',
-    module: 'Leads / Appeals',
+    title: 'Appeal Recipients & Zakat Cash Aid',
+    module: 'Appeals / Leads',
     routePattern: '/leads-members/[leadId]/beneficiaries',
-    audience: 'Staff with Lead Beneficiaries Access',
-    overview: 'Assigns recipients from the Master Beneficiary Registry to this Appeal, sets Kit/Aid values and Separate Zakat Cash disbursements, and marks aid as Given or Pending.',
+    audience: 'Staff with Appeal Beneficiary Access',
+    overview: 'Connect verified Master Beneficiaries to this Appeal, enter Aid/Kit or Separate Zakat Cash amounts, and mark delivery as Pending or Given.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Assistance Status',
+        name: 'Aid Delivery Status',
+        required: 'Mandatory',
         possibleValues: ['Pending', 'Given'],
-        meaning: 'Tracks whether approved funds/aid reached the beneficiary.',
+        meaning: 'Shows whether the family has received the approved support.',
       },
       {
-        name: 'Separate Cash Zakat (zakatAllocation)',
-        possibleValues: ['Eligible Only (Rs. >= 0)'],
-        meaning: 'Recorded separately from Ration/Direct goal targets and deducted from Zakat Goal surplus.',
+        name: 'Separate Cash Zakat (₹)',
+        required: 'Optional',
+        possibleValues: ['Amount for Zakat-eligible recipients'],
+        meaning: 'Tracks direct cash Zakat separately from main goal funds.',
       },
     ],
-    useCases: [
-      {
-        title: 'Mark aid distributed & sync Zakat totals',
-        steps: ['Select linked beneficiary row(s) -> set zakatAllocation (if Zakat eligible) and update status to Given.'],
-      },
-    ],
-    calculationsAndImpact: ['Updates leads/{leadId}/beneficiaries and triggers syncInitiativeCollectedTotals for collectedAmount & zakatAllocatedAmount.'],
-    tipsAndPrecautions: ['Verify beneficiary Master KYC status in /beneficiaries before final disbursement.'],
+    useCases: [{ title: 'Link recipient and mark aid Given', steps: ['Add beneficiary from Master Registry -> enter kit/Zakat amount -> mark status Given once handed over.'] }],
+    calculationsAndImpact: [RULE_ZAKAT_SEPARATE],
+    tipsAndPrecautions: ['Verify KYC and Zakat Eligibility in /beneficiaries first.'],
   },
 
   '/leads-members/[leadId]/donations': {
     id: 'lead-donations',
-    title: 'Appeal Donations Ledger & Multi-Select Actions',
-    module: 'Leads / Appeals',
+    title: 'Appeal Linked Donations & Batch Actions',
+    module: 'Appeals / Leads',
     routePattern: '/leads-members/[leadId]/donations',
-    audience: 'Staff with Lead Donations Access',
-    overview: 'Lists every contribution linked to this Appeal and supports multi-select DonationBatchBar actions (Auto/Manual Map Donor, Allocate/Relink Cause, Unlink from Appeal or All Causes, Verify/Pending/Cancel).',
+    audience: 'Staff with Donations Access & Admins',
+    overview:
+      'Review every donation supporting this Appeal. Select multiple rows to Map Donors, Relink Causes, Unlink from this Appeal or All Causes, or Verify / Pending / Cancel together.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
         name: 'Batch Actions (Multi-Select)',
-        possibleValues: ['Auto-Map Profiles', 'Manual Map Donor', 'Unmap Donor', 'Allocate to Cause', 'Deallocate / Unlink', 'Verify Selection', 'Revert to Pending', 'Set to Canceled'],
-        meaning: 'Works identically to Donation Registry for 1 or multiple selected donations.',
+        required: 'Optional',
+        possibleValues: ['Auto-Map Donors', 'Manual Map Donor', 'Unmap Donor', 'Allocate to Cause', 'Unlink This Appeal / All Causes', 'Verify / Pending / Cancel'],
+        meaning: 'Check multiple rows to update them in one click.',
       },
     ],
     useCases: [
       {
-        title: 'Unlink or verify multiple donations at once',
+        title: 'Bulk verify or unlink appeal donations',
         steps: [
-          'Check multiple donation rows.',
-          'Choose Deallocate / Unlink (this Appeal or All Causes) or Authentication -> Verify Selection.',
+          'Check one or more donation rows in the table.',
+          'Pick an action from the top selection bar (Verify Selection, Map Donor, or Unlink).',
         ],
       },
     ],
-    calculationsAndImpact: ['Immediately updates donation Storage paths, linkSplit, and Lead collectedAmount.'],
-    tipsAndPrecautions: ['Unlinking keeps the money safely in donations rather than deleting financial history.'],
+    calculationsAndImpact: [RULE_GOAL_TOTALS],
+    tipsAndPrecautions: ['Unlinking keeps the donation safely recorded under General / Unallocated funds.'],
   },
 
   '/leads-members/[leadId]/audit': {
     id: 'lead-audit',
-    title: 'Appeal Audit Log',
-    module: 'Leads / Appeals',
+    title: 'Appeal Change History (Audit Log)',
+    module: 'Appeals / Leads',
     routePattern: '/leads-members/[leadId]/audit',
-    audience: 'Staff with Leads Read Access',
-    overview: 'Complete immutable history of edits, status changes, approvals, and Case ID migrations on this Appeal.',
+    audience: 'Staff with Appeals Access & Admins',
+    overview: 'Permanent log of every change, approval, and link update made on this Appeal.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Logged Events',
-        possibleValues: ['CREATE', 'UPDATE', 'APPROVE', 'REJECT', 'LINK', 'UNLINK'],
-        meaning: 'Records performer identity, timestamp, and before/after field diffs.',
+        name: 'Audit Event Types',
+        required: 'Optional',
+        possibleValues: ['Created', 'Updated', 'Approved', 'Rejected', 'Linked', 'Unlinked'],
+        meaning: 'Displays who performed each action and what values changed.',
       },
     ],
-    useCases: [{ title: 'Inspect change history', steps: ['Review any status, goal, or document modification for audit transparency.'] }],
-    calculationsAndImpact: ['Read-only audit log query scoped to this Appeal ID.'],
+    useCases: [{ title: 'Check edit history', steps: ['Review dates, staff names, and old vs new field values.'] }],
+    calculationsAndImpact: ['Read-only history log.'],
     tipsAndPrecautions: [],
   },
 
   '/donations': {
     id: 'donations',
-    title: 'Donation Registry',
+    title: 'Donation Registry (All Incoming Gifts)',
     module: 'Donations',
     routePattern: '/donations',
-    audience: 'Staff with Donations Read/Write Access',
+    audience: 'Finance Staff & Admins',
     overview:
-      'Master financial ledger for every incoming contribution. Supports recording donations, splitting across donation categories & multiple initiatives, linking/mapping Donor profiles, OCR receipt scanning, and full batch operations.',
+      'Central ledger of all incoming donations. Record new payments, scan UPI/bank screenshots or PDFs with AI to auto-fill transaction details, split amounts across causes, link Donor profiles, and verify in bulk.',
+    relatedDocs: [
+      { label: 'Donation Summary Guide', path: 'docs/user-guides/donations-summary.md' },
+      ...STAFF_COMMON_DOCS,
+    ],
     fieldsAndValues: [
       {
-        name: 'Donation Status (status)',
+        name: 'Donor Name',
+        required: 'Mandatory',
+        possibleValues: ['Select existing Donor or enter Name (min 2 chars)'],
+        meaning: 'Shown on official receipts and donor history.',
+      },
+      {
+        name: 'Donor Phone Number',
+        required: 'Optional',
+        possibleValues: ['10-digit mobile number'],
+        meaning: 'Used to automatically link the donation to a registered Donor Portal account.',
+      },
+      {
+        name: 'Donation Date & Amount (₹)',
+        required: 'Mandatory',
+        possibleValues: ['Date of transfer', 'Amount > ₹0'],
+        meaning: 'Date and verified Rupee amount of the gift.',
+      },
+      {
+        name: 'Payment Method & App/Bank',
+        required: 'Mandatory',
+        possibleValues: ['Online Payment (GPay, PhonePe, Paytm, Amazon Pay, WhatsApp Pay, Bank Transfer)', 'Cash', 'Check', 'Other'],
+        meaning: 'Filled automatically when you use "Scan Attachment (Image / PDF) With AI".',
+      },
+      {
+        name: 'Transaction Reference ID (UTR) & Receipt Upload (Image / PDF)',
+        required: 'Conditional',
+        possibleValues: ['UTR / Reference ID', 'PNG / JPG / WebP Screenshot or PDF Receipt'],
+        meaning: 'Upload an image or PDF (or use an already-saved proof) and click "Scan Attachment (Image / PDF) With AI" to fill Amount, UTR, Date, Sender/Receiver UPI, and Payment App.',
+      },
+      {
+        name: 'Sender UPI Handle & Receiver Details',
+        required: 'Optional',
+        possibleValues: ['Sender UPI (e.g. name@upi)', 'Receiver Name, Receiver UPI, Receiver Bank'],
+        meaning: 'Populated automatically by AI Scan and used to auto-match the Donor profile.',
+      },
+      {
+        name: 'Donation Frequency',
+        required: 'Optional',
+        possibleValues: ['One-Time', 'Monthly'],
+        meaning: 'Marks whether this is a one-time gift or recurring monthly contribution.',
+      },
+      FIELD_DONATION_TYPES,
+      {
+        name: 'Linked Campaign / Appeal',
+        required: 'Optional',
+        possibleValues: ['One or multiple Campaigns/Appeals', 'Unallocated (General Pool)'],
+        meaning: 'You can split a single payment across multiple causes or leave it Unallocated until assigned.',
+      },
+      {
+        name: 'Verification Status',
+        required: 'Mandatory',
         possibleValues: ['Pending', 'Verified', 'Canceled'],
-        meaning: 'Pending = unconfirmed; Verified = confirmed & counted in goal totals and Donor receipts; Canceled = excluded from totals.',
-      },
-      SHARED_DONATION_TYPES_FIELD,
-      {
-        name: 'Initiative Allocation (linkSplit)',
-        possibleValues: ['Linked to Campaign/Lead ID(s)', 'unallocated (General Pool)'],
-        meaning: 'Allows 1 donation to fund multiple causes or hold in unallocated until assigned.',
-      },
-      {
-        name: 'Multi-Select Toolbar (DonationBatchBar)',
-        possibleValues: ['Auto-Map', 'Manual Map', 'Unmap Donor', 'Allocate to Cause', 'Unlink Causes', 'Verify / Pending / Cancel'],
-        meaning: 'Acts cleanly across 1 or dozens of checked donation records.',
+        meaning: 'Pending = needs bank check; Verified = confirmed & adds to goals/receipts; Canceled = excluded.',
       },
     ],
     useCases: [
       {
-        title: 'Map unlinked donations to Donors and Campaigns',
+        title: 'Record or edit a donation fast using AI Receipt Scan (Image / PDF)',
         steps: [
-          'Filter unmapped or unallocated donations using the sticky header search & multi-select filters.',
-          'Select rows and click Auto-Map Profiles or Allocate to Cause.',
-          'Verify transactions via Authentication -> Verify Selection after confirming receipt/UTR.',
+          'Click Record Donation (or Edit) -> upload a payment screenshot or PDF receipt.',
+          'Click "Scan Attachment (Image / PDF) With AI" -> AI fills Amount, Date, UTR, Payment Method, App, UPI Handles, and auto-matches or fills Donor Name.',
+          'Review Category Split and Linked Cause -> Save (if editing under Optional verification mode, use "Bypass & Apply" or "Dispatch Request").',
+        ],
+      },
+      {
+        title: 'Bulk link donors or verify rows',
+        steps: [
+          'Check multiple rows in the list.',
+          'Use the top toolbar to Auto-Map Donors, Allocate to Cause, or Verify Selection.',
         ],
       },
     ],
-    calculationsAndImpact: [
-      'Changing status, donorId, or linkSplit automatically renames Cloud Storage folders/files (donations/{caseIdsTag}_{donationId}/...) and recalculates initiative collectedAmount.',
-    ],
-    tipsAndPrecautions: [
-      'Always verify payment screenshot / UTR before setting status to Verified.',
-    ],
+    calculationsAndImpact: [RULE_AI_SCAN_DONATION, RULE_EDIT_APPROVAL_BYPASS, RULE_GOAL_TOTALS],
+    tipsAndPrecautions: ['Always check AI-extracted Amount, Date, and UTR against the screenshot/PDF before marking status Verified.'],
   },
 
   '/donations/summary': {
@@ -827,692 +1390,732 @@ const PAGE_HELP_MAP: Record<string, Omit<PageHelpEntry, 'docPath'>> = {
     title: 'Organization Financial Summary',
     module: 'Donations',
     routePattern: '/donations/summary',
-    audience: 'Staff with Donations Read Access',
+    audience: 'Finance Staff & Admins',
     overview:
-      'Compares total Linked vs Unlinked Board funds against Initiative Goal Raised totals (excluding surplus Zakat already disbursed as separate cash).',
+      'Compare total money received (Linked + General Pool) against funds counted toward active Goal progress bars (after setting aside surplus Zakat cash and excluded categories like Interest).',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Summary Metrics',
-        possibleValues: ['Total Linked & Unlinked Funds', 'Total Raised For Initiative Goals', 'Category Split (Fitra..Monthly)'],
-        meaning: 'Prevents Zakat cash surpluses or excluded categories (e.g. Interest) from inflating campaign goal completion metrics.',
+        name: 'Summary Breakdown Cards',
+        required: 'Optional',
+        possibleValues: ['Total Linked & Unlinked Money', 'Total Counting Toward Goals', 'Category Split (Fitra to Monthly)'],
+        meaning: 'Keeps total cash accounting accurate and transparent.',
       },
     ],
-    useCases: [
-      {
-        title: 'Reconcile financial board with initiative goals',
-        steps: ['Filter date range and compare Linked Pool vs Goal Raised across active initiatives.'],
-      },
-    ],
-    calculationsAndImpact: [SHARED_ZAKAT_GOAL_CALCULATION],
-    tipsAndPrecautions: ['Run Recalculate Totals in Settings -> Data Health if historical imports ever drift.'],
+    useCases: [{ title: 'Reconcile monthly collections', steps: ['Pick a date range and compare category totals against bank totals.'] }],
+    calculationsAndImpact: [RULE_GOAL_TOTALS, RULE_ZAKAT_SEPARATE],
+    tipsAndPrecautions: ['Use Settings -> Data Health -> Recalculate Totals if older imports ever appear out of sync.'],
   },
 
   '/donations/[donationId]': {
     id: 'donation-detail',
-    title: 'Donation Record Detail & Split View',
+    title: 'Donation Detail & Receipt Editor',
     module: 'Donations',
     routePattern: '/donations/[donationId]',
-    audience: 'Staff with Donations Access',
-    overview: 'Shows full payment transactions, receipt screenshots, Donor identity link, Category & Cause Split allocations, and Audit Trail for one donation.',
+    audience: 'Finance Staff & Admins',
+    overview: 'View or edit payment details, uploaded receipt screenshot/PDF (including AI scanning of new or existing receipts), Donor profile link, category split, linked causes, and edit approval.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Tabs',
-        possibleValues: ['Summary', 'Item Split', 'Audit Trail'],
-        meaning: 'Switch between core payment details, typeSplit/linkSplit breakdown, and modification history.',
+        name: 'Detail Tabs',
+        required: 'Optional',
+        possibleValues: ['Summary', 'Category & Cause Split', 'Audit Trail'],
+        meaning: 'Switch between payment proof, splits across causes, and edit history.',
+      },
+      {
+        name: 'Evidence Scan & Controlled Payment Dropdowns',
+        required: 'Optional',
+        possibleValues: ['Image / PDF Upload', 'Scan Attachment With AI button', 'Payment Method & App'],
+        meaning: 'Scanning updates Payment Method, Online App, Amount, Date, and UTR visibly in the form.',
       },
     ],
     useCases: [
       {
-        title: 'Edit split or inspect transaction screenshot',
-        steps: ['Open Item Split to inspect category amounts and linked initiatives; click Edit to adjust allocations.'],
+        title: 'Edit a donation, scan receipt, and Save / Bypass',
+        steps: [
+          'Click Edit -> upload a receipt (Image or PDF) or click "Scan Attachment With AI" on an existing proof.',
+          'Verify splits and click Save. If Donation Verification Mode opens the Verification dialog, choose verifiers or click "Bypass & Apply" (when Optional).',
+        ],
       },
     ],
-    calculationsAndImpact: ['Updates Storage filenames and synced initiative totals when links or donor IDs change.'],
-    tipsAndPrecautions: ['Check Interest vs Zakat splits carefully so Zakat-ineligible initiatives are not misallocated.'],
+    calculationsAndImpact: [RULE_AI_SCAN_DONATION, RULE_EDIT_APPROVAL_BYPASS, RULE_GOAL_TOTALS],
+    tipsAndPrecautions: ['Double-check Zakat vs Interest splits before saving.'],
   },
 
   '/donors': {
     id: 'donors',
-    title: 'Donor Registry',
+    title: 'Donors Directory',
     module: 'Donors',
     routePattern: '/donors',
-    audience: 'Staff with Donors Access',
-    overview: 'Master directory of community contributors storing contact numbers, UPI IDs, bank account handles (used for automatic donation mapping), KYC/PAN flags, and profile status.',
+    audience: 'Staff with Donors Access & Admins',
+    overview: 'Manage donor profiles, phone numbers, email addresses, PAN numbers, known UPI IDs/bank accounts (used for auto-linking donations), and KYC status.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Donor Profile Status',
-        possibleValues: ['Active', 'Inactive'],
-        meaning: 'Active = operational donor profile & portal enabled; Inactive = historical/paused record.',
+        name: 'Full Name, Phone, Email & Residential Address',
+        required: 'Mandatory',
+        possibleValues: ['Name (Mandatory)', '10-digit Phone (Mandatory)', 'Email & Address (Optional)'],
+        meaning: 'Core identity printed on receipts and used to match Donor Portal login.',
       },
       {
-        name: 'Identity & KYC Badges',
-        possibleValues: ['KYC Verified / No KYC', 'PAN Logged / No PAN', 'UPI & Bank Handles'],
-        meaning: 'Used by Auto-Map in Donations to match incoming UTR/UPI payments back to donor profiles.',
+        name: 'Account Status',
+        required: 'Mandatory',
+        possibleValues: ['Active', 'Inactive'],
+        meaning: '"Active" lets the donor use the Donor Portal; "Inactive" marks a paused/historical record.',
+      },
+      {
+        name: 'PAN Number, Telegram Chat ID & Notes',
+        required: 'Optional',
+        possibleValues: ['10-character PAN (for 80G)', 'Telegram numeric ID', 'Internal Notes'],
+        meaning: 'Optional tax and alert details.',
+      },
+      {
+        name: 'UPI IDs & Bank Accounts',
+        required: 'Optional',
+        possibleValues: ['e.g. name@upi', 'Bank Name + Account Number + IFSC'],
+        meaning: 'Used by Auto-Map in Donations to link incoming payments automatically.',
+      },
+      {
+        name: 'Aadhaar & Other ID Document Scan (Image / PDF)',
+        required: 'Optional',
+        possibleValues: ['PNG / JPG / WebP photo or PDF + Scan button'],
+        meaning: 'Selecting a file auto-scans or clicking "Scan Existing ID / Aadhaar & Autofill" extracts Name, ID Type/Number, Aadhaar Number, DOB, Gender, and Address.',
       },
     ],
     useCases: [
       {
-        title: 'Maintain UPI/Phone handles for auto-mapping',
+        title: 'Add or update a Donor using AI Document Scan',
         steps: [
-          'Search donor by name, email, or phone in the sticky-header table.',
-          'Open Donor Profile -> add known UPI IDs and Bank Details so future donations map automatically.',
+          'Click Add Donor -> upload Aadhaar or ID (Image or PDF) to auto-fill KYC details, enter Phone & UPI ID, and Save.',
         ],
       },
     ],
-    calculationsAndImpact: ['Note: Creating an Organization User automatically mirrors a corresponding Donor profile.'],
-    tipsAndPrecautions: ['Avoid duplicate donor profiles for the same phone number so lifetime history stays unified.'],
+    calculationsAndImpact: [RULE_AI_SCAN_ID, 'Organization staff members automatically get a mirrored Donor profile so staff donations are tracked cleanly.'],
+    tipsAndPrecautions: ['Search before creating a new Donor so the same phone number is not entered twice.'],
   },
 
   '/donors/summary': {
     id: 'donors-summary',
-    title: 'Donors Summary & Contribution Analytics',
+    title: 'Donors Summary & Activity',
     module: 'Donors',
     routePattern: '/donors/summary',
-    audience: 'Staff with Donors Read Access',
-    overview: 'Aggregates donor retention, active vs historical donor counts, and verified contribution metrics across the organization.',
+    audience: 'Staff with Donors Access & Admins',
+    overview: 'Quick overview of active donors, verified profiles, and total verified support.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Donor KPIs',
-        possibleValues: ['Verified Donors', 'Operational Support', 'Historical Profiles'],
-        meaning: 'Tracks total verified contributor coverage.',
+        name: 'Donor Overview Cards',
+        required: 'Optional',
+        possibleValues: ['Verified Donors', 'Active Support Count', 'Historical Profiles'],
+        meaning: 'Summarizes active contributor participation.',
       },
     ],
-    useCases: [{ title: 'Review active contributor trends', steps: ['Compare total active donors against recent Verified donation counts.'] }],
-    calculationsAndImpact: ['Reads donors & verified donations collections.'],
+    useCases: [{ title: 'Review active vs historical donor counts', steps: ['Compare verified contributor totals against recent donation counts.'] }],
+    calculationsAndImpact: ['Counts only Active/Verified profiles and confirmed donations.'],
     tipsAndPrecautions: [],
   },
 
   '/donors/[donorId]': {
     id: 'donor-detail',
-    title: 'Donor Profile, Contribution Log & Audit',
+    title: 'Donor Profile & Contribution Log',
     module: 'Donors',
     routePattern: '/donors/[donorId]',
-    audience: 'Staff with Donors Access',
-    overview: 'Displays full donor profile, KYC/PAN info, saved UPI/Bank details, complete Contribution Log, and Audit History.',
+    audience: 'Staff with Donors Access & Admins',
+    overview: 'Inspect or edit one Donor’s contact info, PAN, UPI IDs, Aadhaar/ID scan proof, lifetime donations list, and profile change history.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
         name: 'Profile Tabs',
+        required: 'Optional',
         possibleValues: ['Donor Details', 'Contribution Log', 'Audit History'],
-        meaning: 'View/update UPI handles, view every mapped donation receipt, and inspect profile changes.',
+        meaning: 'View/edit personal & KYC details, open any past donation receipt, or inspect edits.',
+      },
+      {
+        name: 'ID / Aadhaar Document AI Scan (New Upload or Existing Proof)',
+        required: 'Optional',
+        possibleValues: ['Upload Image / PDF', 'Scan Existing ID & Autofill', 'Scan Existing Aadhaar & Autofill'],
+        meaning: 'Auto-fills ID Proof Type, ID Number, Aadhaar Number, Name on Card, DOB (YYYY-MM-DD), Gender, and Address without saving until you submit.',
       },
     ],
-    useCases: [{ title: 'Map UPI handle or inspect lifetime receipts', steps: ['Add/edit UPI ID in Donor Details or jump to any linked Donation in Contribution Log.'] }],
-    calculationsAndImpact: ['Donor name/phone updates are reflected when resolving linked records.'],
+    useCases: [
+      {
+        title: 'Scan ID / Aadhaar proof and save (with Verification or Bypass)',
+        steps: [
+          'Click Edit -> upload a new ID/Aadhaar (Image or PDF) OR click Scan Existing on an already-saved proof.',
+          'Confirm extracted fields and click Update Donor.',
+          'If Donor Verification Mode opens the approval dialog: either pick verifiers and Dispatch Request, or click "Bypass & Apply" (when Optional).',
+        ],
+      },
+    ],
+    calculationsAndImpact: [RULE_AI_SCAN_ID, RULE_EDIT_APPROVAL_BYPASS, 'Updates keep linked Donation receipts synced with the donor’s corrected name or PAN.'],
     tipsAndPrecautions: [],
   },
 
   '/beneficiaries': {
     id: 'beneficiaries',
-    title: 'Beneficiaries Master Registry',
+    title: 'Beneficiaries Directory (Families Helped)',
     module: 'Beneficiaries',
     routePattern: '/beneficiaries',
-    audience: 'Staff with Beneficiaries Access',
+    audience: 'Staff with Beneficiaries Access & Admins',
     overview:
-      'Central vetted registry of individuals/families receiving aid. Includes Master Registry vs Repeat Beneficiaries tabs, Referral source multi-select filter, Zakat eligibility toggles, and bulk status actions.',
+      'Central vetted list of families and individuals receiving aid. Includes Master Registry vs Repeat Beneficiaries tabs, Referral filter, Zakat eligibility flags, and bulk verification actions.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
         name: 'Registry Tabs',
+        required: 'Optional',
         possibleValues: ['Master Registry', 'Repeat Beneficiaries'],
-        meaning: 'Repeat Beneficiaries highlights families linked across multiple causes (>1 initiative) for fair distribution oversight.',
+        meaning: '"Repeat Beneficiaries" highlights families linked to more than 1 Campaign or Appeal so assistance stays fair.',
       },
       {
-        name: 'Verification Status',
+        name: 'KYC / Verification Status',
+        required: 'Mandatory',
         possibleValues: ['Verified', 'Pending', 'Hold', 'Rejected'],
-        meaning: 'Controls whether beneficiary passes KYC verification.',
+        meaning: 'Only "Verified" families should normally receive aid.',
       },
       {
-        name: 'Zakat Eligibility (isEligibleForZakat)',
-        possibleValues: ['Eligible (true)', 'Not Eligible (false)'],
-        meaning: 'Required before allocating separate cash Zakat in Campaigns or Appeals.',
+        name: 'Zakat Eligibility',
+        required: 'Mandatory',
+        possibleValues: ['Eligible', 'Not Eligible'],
+        meaning: 'Families must be marked Zakat Eligible before receiving Cash Zakat or Zakat-funded support.',
       },
     ],
     useCases: [
       {
-        title: 'Filter by Referral Source & bulk verify',
+        title: 'Filter by Referral Source and verify families in bulk',
         steps: [
-          'Use the clickable Referral / Status / Date Range filters (supports mouse click, touch tap, and keyboard Enter).',
-          'Check multiple rows and apply bulk Verification or Zakat Eligibility updates.',
+          'Use the clickable Referral / Status / Date filters (tap or click cleanly on mobile & desktop).',
+          'Check multiple rows and update Verification or Zakat Eligibility together.',
         ],
       },
     ],
-    calculationsAndImpact: [
-      'Master records are reused by Campaigns and Appeals without duplicating Aadhaar/ID proof files.',
-    ],
-    tipsAndPrecautions: ['Beneficiary data is internal-only in Firestore rules and never exposed publicly without redaction.'],
+    calculationsAndImpact: ['One family record is reused across multiple Campaigns/Appeals without re-uploading ID proofs every time.'],
+    tipsAndPrecautions: ['Beneficiary phone numbers and Aadhaar details are strictly private and never shown publicly.'],
   },
 
   '/beneficiaries/create': {
     id: 'beneficiaries-create',
-    title: 'Register Master Beneficiary',
+    title: 'Register New Beneficiary Family',
     module: 'Beneficiaries',
     routePattern: '/beneficiaries/create',
-    audience: 'Staff with Beneficiaries Create Permission',
-    overview: 'Adds a new recipient family to the Master Beneficiary Registry with Aadhaar/ID proofs, family size, referral details, and Zakat eligibility.',
+    audience: 'Staff with Beneficiary Create Access & Admins',
+    overview: 'Register a family with contact info, family member counts, referral source, Zakat eligibility, bank account, and AI-scanned Aadhaar / ID proof.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Master Beneficiary Fields',
-        possibleValues: ['Full Name', 'Phone', 'Family Members Count', 'ID / Aadhaar Number', 'Referral Source', 'isEligibleForZakat'],
-        meaning: 'Family size and Zakat eligibility determine Ration Kit tier matching and cash Zakat eligibility.',
+        name: 'Full Name, Mobile Number & Address',
+        required: 'Mandatory',
+        possibleValues: ['Applicant full name', '10-digit mobile number', 'Home address'],
+        meaning: 'Needed for field verification and delivery.',
       },
-    ],
-    useCases: [
       {
-        title: 'Verify a family for Zakat & Ration aid',
-        steps: ['Fill family size, referral, ID proof upload, and Zakat eligibility -> save to Master Registry before linking to a Campaign/Appeal.'],
+        name: 'Family Details (Total / Earning / Male / Female)',
+        required: 'Optional',
+        possibleValues: ['Number counts + Head of family occupation'],
+        meaning: 'Helps calculate Ration Kit tier and verify financial need.',
+      },
+      {
+        name: 'Referral Source & Zakat Eligibility',
+        required: 'Mandatory',
+        possibleValues: ['Referred by member/trusted person', 'Zakat Eligible (Yes / No)'],
+        meaning: 'Confirms accountability and whether Zakat funds may be used.',
+      },
+      {
+        name: 'ID Proof & Aadhaar Document (Image / PDF)',
+        required: 'Conditional',
+        possibleValues: ['Image (PNG/JPG/WebP) or PDF + Scan & Autofill button'],
+        meaning: 'Click Scan & Autofill after uploading to fill Name, ID Number, DOB, Gender, and Address automatically.',
       },
     ],
-    calculationsAndImpact: ['Stores ID proof images inside Firebase Storage beneficiaries/{beneficiaryId}/.'],
-    tipsAndPrecautions: ['Respect mandatory field configuration from Settings -> Beneficiary Settings.'],
+    useCases: [{ title: 'Verify and register a new family', steps: ['Upload ID/Aadhaar -> click Scan & Autofill -> confirm family count, referral, and Zakat Eligibility -> Save.'] }],
+    calculationsAndImpact: ['Family appears in the Master Registry ready to link to Campaigns or Appeals.'],
+    tipsAndPrecautions: ['Mandatory fields can be configured in Settings -> Beneficiary Settings.'],
   },
 
   '/beneficiaries/summary': {
     id: 'beneficiaries-summary',
-    title: 'Beneficiary Registry Summary',
+    title: 'Beneficiaries Summary',
     module: 'Beneficiaries',
     routePattern: '/beneficiaries/summary',
-    audience: 'Staff with Beneficiaries Read Access',
-    overview: 'High-level metrics across total vetted families, Zakat-eligible count, pending verifications, and total aid recipients served.',
+    audience: 'Staff with Beneficiaries Access & Admins',
+    overview: 'Summary counts of verified families, Zakat-eligible households, pending reviews, and repeat recipients.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
         name: 'Summary Counters',
+        required: 'Optional',
         possibleValues: ['Verified Beneficiaries', 'Zakat Eligible', 'Repeat Recipients'],
-        meaning: 'Aggregated live from Master Registry and campaign/lead sub-collections.',
+        meaning: 'Shows overall family coverage across all drives.',
       },
     ],
-    useCases: [{ title: 'Audit Zakat-eligible coverage', steps: ['Inspect Zakat eligibility vs total Master Registry distribution before Ramadan drives.'] }],
-    calculationsAndImpact: ['Read-only aggregation over beneficiaries.'],
+    useCases: [{ title: 'Review Zakat-eligible count before a drive', steps: ['Check Zakat Eligible vs Pending count before starting a Ramadan Ration or Zakat campaign.'] }],
+    calculationsAndImpact: ['Read-only live totals across registered beneficiaries.'],
     tipsAndPrecautions: [],
   },
 
   '/beneficiaries/[beneficiaryId]': {
     id: 'beneficiary-detail',
-    title: 'Beneficiary Profile, Assistance & Financials',
+    title: 'Beneficiary Profile & Help History',
     module: 'Beneficiaries',
     routePattern: '/beneficiaries/[beneficiaryId]',
-    audience: 'Staff with Beneficiaries Access',
-    overview: 'Displays full beneficiary profile, KYC/ID proofs, Assistance history across every linked Campaign/Appeal, Zakat cash totals received, and Audit Trail.',
+    audience: 'Staff with Beneficiaries Access & Admins',
+    overview: 'View or update one Beneficiary’s profile, scan existing/new Aadhaar & ID documents, see every past Ration/Zakat distribution, and review edit history.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Detail Tabs',
-        possibleValues: ['Core Profile', 'Assistance', 'Financials', 'Audit Trail'],
-        meaning: 'Switch between personal/KYC profile, past cause links, Zakat/Kit amounts received, and edit audit history.',
+        name: 'Profile Tabs',
+        required: 'Optional',
+        possibleValues: ['Core Profile', 'Assistance History', 'Financials Received', 'Audit Trail'],
+        meaning: 'Verify personal/KYC details and how much total help a family received across all campaigns/appeals.',
+      },
+      {
+        name: 'All Profile Fields (Mandatory vs Optional)',
+        required: 'Mandatory',
+        possibleValues: ['Mandatory: Name, Phone, Address, Status, Zakat Eligible', 'Optional: Family Counts, Occupation, Referral, Bank Account, ID/Aadhaar Scan'],
+        meaning: 'Supports both Image and PDF uploads + "Scan & Autofill" on new or existing ID/Aadhaar proofs.',
       },
     ],
-    useCases: [{ title: 'Review full assistance history before approving new aid', steps: ['Open Assistance & Financials tabs to verify recent rations or cash disbursements received.'] }],
-    calculationsAndImpact: ['Totals sum across all linked campaign/lead beneficiary sub-collections.'],
+    useCases: [
+      {
+        title: 'Scan ID/Aadhaar, edit profile, and Save / Bypass',
+        steps: [
+          'Click Edit -> upload or scan existing ID/Aadhaar proof (Image or PDF) to auto-fill Name, ID Number, DOB, Gender, and Address.',
+          'Click Save Beneficiary Record. If Beneficiary Verification Mode opens the approval popup: Dispatch Request to verifiers or click "Bypass & Apply" when Optional.',
+        ],
+      },
+      {
+        title: 'Check past aid before approving new assistance',
+        steps: ['Open "Assistance" and "Financials" tabs to check recent Ration Kits or Cash Zakat received.'],
+      },
+    ],
+    calculationsAndImpact: [RULE_AI_SCAN_ID, RULE_EDIT_APPROVAL_BYPASS, 'Totals combine every Campaign and Appeal linked to this family.'],
     tipsAndPrecautions: [],
   },
 
   '/users': {
     id: 'users',
-    title: 'Organization User Management',
+    title: 'Team & User Management',
     module: 'User Management',
     routePattern: '/users',
-    audience: 'Super Admin or Admin with User Creation / Management Access',
-    overview: 'Manages staff, Admin, Super Admin, and linked Portal profiles across Management, Audit, and Duplicate Identity Resolution tabs.',
+    audience: 'Super Admin & Permitted Admins',
+    overview: 'View and manage Staff, Admins, Super Admins, and Portal members across Management, Audit, and Duplicate Profiles tabs.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Tabs',
+        name: 'Management Tabs',
+        required: 'Optional',
         possibleValues: ['Management', 'Audit', 'Duplicates'],
-        meaning: 'Manage active/inactive members, review user access logs, or merge duplicate profile records.',
+        meaning: 'Manage active accounts, check access logs, or clean up duplicate user entries.',
       },
       {
         name: 'Access Role Badges',
+        required: 'Mandatory',
         possibleValues: ['Super Admin', 'Admin', 'User', 'Donor', 'Beneficiary'],
-        meaning: 'Super Admin has full unrestricted clearance; Admin has full core module access with optional User Creation & System Settings toggles.',
+        meaning: 'Super Admin has full unrestricted access; Admin has full Campaigns/Leads/Donations/Donors/Beneficiaries access with optional User Creation.',
       },
     ],
-    useCases: [
-      {
-        title: 'Audit or promote a team member',
-        steps: ['Click any member row to open /users/[userId] -> adjust Role, User Creation access, or granular submodule permissions.'],
-      },
-    ],
-    calculationsAndImpact: ['Role & permission flags immediately enforce UI guards and Firestore Security Rules.'],
-    tipsAndPrecautions: ['Inactive status immediately blocks sign-in across active sessions.'],
+    useCases: [{ title: 'Edit a member’s role or permissions', steps: ['Click any member row -> open Organization or Permissions tab -> adjust Role or checkboxes -> Save.'] }],
+    calculationsAndImpact: ['Changes immediately update which modules and buttons that user sees.'],
+    tipsAndPrecautions: ['Setting Account Status to Inactive immediately prevents that person from signing in.'],
   },
 
   '/users/create': {
     id: 'users-create',
-    title: 'Create Organization User',
+    title: 'Add New Team Member / User',
     module: 'User Management',
     routePattern: '/users/create',
     audience: 'Super Admin or Admin with User Creation Enabled',
-    overview: 'Creates a Firebase Auth + Firestore user profile with custom Login ID, Role (`Super Admin`, `Admin`, `User`), optional User Creation & Settings popup for Admin role, granular permissions, and mirrored Donor profile.',
+    overview:
+      'Create a new staff or member account with Login ID, Password, Role (Super Admin, Admin, Standard User, Donor, Beneficiary), optional Admin User Creation popup, and ID/Aadhaar scan.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Access Role (role)',
-        possibleValues: ['Super Admin (Superuser)', 'Admin (Core Modules + Optional User Creation)', 'User (Standard)', 'Donor (Portal Only)', 'Beneficiary (Portal Only)'],
-        meaning: 'Selecting Admin opens a popup checkbox to grant/deny optional User Creation and System Settings access.',
+        name: 'Full Name',
+        required: 'Mandatory',
+        possibleValues: ['At least 2 characters'],
+        meaning: 'Member display name.',
       },
       {
-        name: 'Organization Group (organizationGroup)',
-        possibleValues: ['founder', 'co-founder', 'finance', 'member'],
-        meaning: 'Controls Organization Members public listing & institutional grouping.',
+        name: 'Email or 10-Digit Phone Number',
+        required: 'Mandatory',
+        possibleValues: ['Email address and/or 10-digit mobile number'],
+        meaning: 'At least one (Email or Phone) is required so the member can sign in or recover their password.',
+      },
+      {
+        name: 'Login ID, User Key & Password',
+        required: 'Mandatory',
+        possibleValues: ['Login ID (lowercase letters, numbers, _ or .)', 'User Key', 'Password (min 6 characters)'],
+        meaning: 'Credentials used by the member on the Login page.',
+      },
+      {
+        name: 'Access Role & Account Status',
+        required: 'Mandatory',
+        possibleValues: ['Super Admin', 'Admin (+ User Creation popup)', 'User (Standard)', 'Donor', 'Beneficiary', 'Active / Inactive'],
+        meaning: 'Choosing "Admin" opens a popup checkbox letting you decide whether that Admin can also create/manage other users or change System Settings.',
+      },
+      {
+        name: 'Organization Title & Group',
+        required: 'Optional',
+        possibleValues: ['Founder', 'Co-Founder', 'Finance', 'Member', 'Custom Title (e.g. Coordinator)'],
+        meaning: 'Groups members cleanly on the public Team / Members directory.',
+      },
+      {
+        name: 'ID Proof & Aadhaar Document (Image / PDF)',
+        required: 'Optional',
+        possibleValues: ['PNG / JPG / WebP / PDF + Scan & Autofill button'],
+        meaning: 'Upload an ID or Aadhaar document to auto-fill Name, ID Number, DOB, Gender, and Address.',
       },
     ],
     useCases: [
       {
-        title: 'Onboard a Finance Admin without User Creation powers',
+        title: 'Add a Finance Admin without User Creation rights',
         steps: [
-          'Fill name, email, 10-digit phone, Login ID, and Organization Title.',
-          'Select Access Role = Admin -> uncheck User Creation in the popup if desired.',
-          'Save to create user credentials, user_lookups index, and mirrored donor profile.',
+          'Fill Name, Phone/Email, Login ID, and Password.',
+          'Select Access Role = Admin -> in the popup, leave User Creation unchecked -> Confirm.',
+          'Click Create User.',
         ],
       },
     ],
-    calculationsAndImpact: ['Writes users/{uid}, user_lookups/{loginId|phone}, and auto-mirrors a donor document in donors.'],
-    tipsAndPrecautions: ['Follow password & mandatory field settings configured in Settings -> User Settings.'],
+    calculationsAndImpact: ['Automatically creates a linked Donor profile so any donations made by this staff member are also tracked.'],
+    tipsAndPrecautions: ['Check Settings -> User Settings if custom password or required-field policies are enabled.'],
   },
 
   '/users/[userId]': {
     id: 'user-detail',
-    title: 'User Profile, Role & Granular Permissions',
+    title: 'Member Profile, Organization Role & Permissions',
     module: 'User Management',
     routePattern: '/users/[userId]',
-    audience: 'Super Admin or User Manager',
+    audience: 'Super Admin & User Managers',
     overview:
-      'Manages Organization User details, Donor Profile link, and Beneficiary Profile link. Includes expandable/collapsible Permissions sub-modules (with scrollable matrix) and Admin optional User Creation popup.',
+      'Switch between Organization User, Donor Profile, and Beneficiary Profile views for a person, scan existing/new Aadhaar & ID proofs, and expand/collapse granular module Permissions.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Top-Level Profile Modes',
+        name: 'Profile Role Tabs',
+        required: 'Optional',
         possibleValues: ['Organization User', 'Donor Profile', 'Beneficiary Profile'],
-        meaning: 'Inspect or manage multi-role identity links for the same person.',
+        meaning: 'Shows separate Donor or Beneficiary records if the same person uses multiple portals.',
       },
       {
-        name: 'Sub-Tabs',
+        name: 'Organization Sub-Tabs',
+        required: 'Optional',
         possibleValues: ['Profile', 'Organization', 'Permissions'],
-        meaning: 'Edit KYC/status, adjust Access Role / Group / Optional Admin User Creation, or toggle per-module & sub-module CRUD checkboxes.',
+        meaning: 'Edit personal/KYC fields, change Access Role / Group, or customize Create/Read/Update/Delete checkboxes.',
       },
       {
-        name: 'Permission Actions',
-        possibleValues: ['Create', 'Read', 'Update', 'Delete'],
-        meaning: 'Parent modules (e.g., Campaigns, Leads, Settings) expand/collapse to configure fine-grained sub-modules cleanly.',
+        name: 'Granular Module Permissions',
+        required: 'Optional',
+        possibleValues: ['Create', 'Read', 'Update', 'Delete (Expand/Collapse Sub-Modules)'],
+        meaning: 'Click any parent module like "Campaigns" or "Leads" to expand and control individual sub-sections (Summary, Ration Details, Beneficiary List, Donations).',
       },
     ],
     useCases: [
       {
-        title: 'Grant read-only Campaign Donations access to a Volunteer',
+        title: 'Give a member access only to Campaign Donations',
         steps: [
-          'Switch to Organization User -> Permissions tab.',
-          'Click the Campaigns parent row chevron to expand Summary, Ration Details, Beneficiary List, and Donations.',
-          'Toggle only the specific sub-module checkboxes needed and save.',
+          'Open Organization User -> Permissions tab.',
+          'Click the Campaigns row to expand sub-modules, check Donations Read/Update, and save.',
         ],
       },
     ],
-    calculationsAndImpact: ['Updates Firestore users/{userId}; active session monitors reload permissions automatically.'],
-    tipsAndPrecautions: ['Remember Admin automatically covers all core modules unless downgraded to Standard User.'],
+    calculationsAndImpact: ['Permission updates apply live to that member’s workspace.'],
+    tipsAndPrecautions: ['Remember Super Admin and Admin cover core modules automatically unless switched to User (Standard).'],
   },
 
   '/settings': {
     id: 'settings-hub',
-    title: 'System Settings Hub',
+    title: 'Organization Settings Hub',
     module: 'Settings',
     routePattern: '/settings',
-    audience: 'Super Admin or Staff with Settings Access',
-    overview: 'Central configuration portal controlling branding, themes, mandatory fields, verification rules, payment QR/UPI gateways, notifications, Data Health repair tools, and Cloud Usage.',
+    audience: 'Super Admin & Permitted Admins',
+    overview: 'Customize organization name, logo, website colors, mandatory form rules, verification requirements, UPI/bank payment QR, notification teams, and maintenance tools.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Settings Modules',
-        possibleValues: ['App Settings', 'Organization Members', 'Info Pages', 'Guidance Settings', 'Display & UI', 'Campaign / Lead / Donation / Beneficiary / Donor / User Settings', 'Resource Config', 'Notifications', 'Data Health', 'System Diagnostics', 'Cloud Usage'],
-        meaning: 'Each tab governs one domain inside Firestore settings/* documents.',
+        name: 'Settings Sections',
+        required: 'Optional',
+        possibleValues: ['App Settings', 'Organization Members', 'Info Pages', 'Guidance', 'Display & UI', 'Campaign/Lead/Donation/Beneficiary/Donor/User Rules', 'Notifications', 'Payment Gateways', 'Data Health', 'Usage & Billing'],
+        meaning: 'Use the top settings buttons to configure any part of the website.',
       },
     ],
-    useCases: [
-      {
-        title: 'Configure Verification or Payment QR',
-        steps: ['Use the top Settings navigation grid to jump to Campaign/Lead Settings or Payment Gateways.'],
-      },
-    ],
-    calculationsAndImpact: ['Changes immediately propagate to public views, create forms, and verification checks via live Firestore listeners.'],
-    tipsAndPrecautions: ['Always review Data Health & System Logs before running bulk maintenance utilities.'],
+    useCases: [{ title: 'Update Payment QR or Mandatory Form Rules', steps: ['Click the matching Settings card -> adjust options -> click Save.'] }],
+    calculationsAndImpact: ['Settings update immediately across website pages and forms.'],
+    tipsAndPrecautions: ['Always review changes carefully before saving Verification or Mandatory field rules.'],
   },
 
   '/settings/data-health': {
     id: 'settings-data-health',
-    title: 'Data Health Scanner, Repair & Storage Migration',
+    title: 'Data Health & Automatic Cleanup',
     module: 'Settings',
     routePattern: '/settings/data-health',
     audience: 'Super Admin / System Maintainer',
-    overview:
-      'Runs full-database diagnostics across Donations, Campaigns, Leads, Beneficiaries, Donors, and Settings; auto-fixes missing fields, normalizes legacy "Archived"/"Closed" statuses to "Completed", migrates Case IDs (DDMMYYYYXX), deduplicates legacy cover images into shared backgrounds/{Purpose}/, and recalculates all initiative totals.',
+    overview: 'Scan records for missing details, older status names ("Archived" -> "Completed"), duplicate cover images, or out-of-sync totals and fix them safely in one place.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Utility Actions',
-        possibleValues: ['Run Health Scan', 'Fix Selected Issues', 'Migrate Case IDs (DDMMYYYYXX)', 'Migrate Storage Folders (Case ID)', 'Init Default Passwords', 'Recalculate Totals'],
-        meaning: 'Performs server-side Admin SDK maintenance cleanly with batch commits and path revalidation.',
-      },
-      {
-        name: 'Issue Severities',
-        possibleValues: ['critical', 'warning', 'info'],
-        meaning: 'Categorizes severity of missing fields, legacy status names ("Archived" -> "Completed"), legacy cover image paths, or calculation drift.',
+        name: 'Health & Repair Tools',
+        required: 'Optional',
+        possibleValues: ['Run Health Scan', 'Fix Selected Issues', 'Migrate Case Numbers', 'Deduplicate Cover Photos', 'Recalculate All Totals'],
+        meaning: 'Finds inconsistencies and repairs them automatically.',
       },
     ],
-    useCases: [
-      {
-        title: 'Deduplicate & migrate legacy cover images to shared Purpose folders',
-        steps: [
-          'Click Run Health Scan (to review individual records) OR Migrate Storage Folders (Case ID).',
-          'Auto-Fix hashes legacy cover PNGs (SHA-256), consolidates duplicates into backgrounds/{Purpose}/, indexes purpose_backgrounds, and deletes redundant copies.',
-        ],
-      },
-    ],
-    calculationsAndImpact: [
-      'Recalculate Totals aligns all collectedAmount and zakatAllocatedAmount values using computeInitiativeCollectedBreakdown + Zakat Surplus deduction.',
-    ],
-    tipsAndPrecautions: ['Check severity filters before bulk fixing; only auto-fixable issues are applied by Fix Selected.'],
+    useCases: [{ title: 'Recalculate campaign & appeal totals', steps: ['Click "Run Health Scan" or "Recalculate Totals" to ensure every progress bar matches verified donations.'] }],
+    calculationsAndImpact: [RULE_GOAL_TOTALS, RULE_ZAKAT_SEPARATE],
+    tipsAndPrecautions: ['Review scanned items before clicking Fix Selected Issues.'],
   },
 
   '/settings/usage': {
     id: 'settings-usage',
-    title: 'Cloud Usage & Billing Monitor',
+    title: 'Cloud Usage & Monthly Plan Monitor',
     module: 'Settings',
     routePattern: '/settings/usage',
     audience: 'Admin & Super Admin',
-    overview:
-      'Tracks estimated Firestore reads/writes, Firebase Storage file footprint, hosting egress bandwidth, tier cost breakdowns, and daily/monthly Spark vs Blaze quota utilization.',
+    overview: 'Monitor database activity, uploaded document/photo storage space, website traffic bandwidth, and monthly free-tier limits.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Monitor Tabs',
+        name: 'Usage Tabs',
+        required: 'Optional',
         possibleValues: ['Storage & Database', 'Billing Breakdown', 'Quota Limits'],
-        meaning: 'Inspects collection storage distribution, itemized tier billing projections, and daily/monthly free-tier quota headroom.',
+        meaning: 'Switch tabs to check remaining free storage (5 GB) and monthly usage status.',
       },
     ],
-    useCases: [
-      {
-        title: 'Check free-tier storage & Firestore read headroom',
-        steps: [
-          'Review top tier KPI cards for Firestore, Cloud Storage (5 GB limit), and Egress (10 GB/month).',
-          'Switch across Storage & Database, Billing Breakdown, and Quota Limits tabs to inspect usage thresholds.',
-        ],
-      },
-    ],
-    calculationsAndImpact: ['Read-only infrastructure telemetry aggregated via Admin SDK collection counts and storage estimates.'],
-    tipsAndPrecautions: ['Use shared backgrounds/{Purpose}/ uploads and Data Health deduplication to minimize Storage growth.'],
-  },
-
-  '/donor-portal': {
-    id: 'donor-portal',
-    title: 'Donor Portal Dashboard',
-    module: 'Donor Portal',
-    routePattern: '/donor-portal',
-    audience: 'Signed-In Donors (and Multi-Role Staff)',
-    overview: 'Self-service hub for contributors to track lifetime donations, download verified receipts, view active/completed causes, and maintain KYC/UPI handles.',
-    fieldsAndValues: [
-      {
-        name: 'Portal Sections',
-        possibleValues: ['Dashboard', 'My Contributions', 'Causes', 'Profile & KYC', 'Security'],
-        meaning: 'Provides private read access scoped strictly to your Donor profile and contribution records.',
-      },
-    ],
-    useCases: [
-      {
-        title: 'Download an official verified receipt',
-        steps: ['Open My Contributions (/donor-portal/donations) -> select any Verified donation -> print or save Receipt.'],
-      },
-    ],
-    calculationsAndImpact: ['Totals reflect donations mapped to your donorId and verified by organization finance staff.'],
-    tipsAndPrecautions: ['Pending donations remain visible while finance reconciles bank/UPI proof.'],
-  },
-
-  '/beneficiary-portal': {
-    id: 'beneficiary-portal',
-    title: 'Beneficiary Portal Dashboard',
-    module: 'Beneficiary Portal',
-    routePattern: '/beneficiary-portal',
-    audience: 'Signed-In Beneficiaries',
-    overview: 'Self-service portal allowing aid recipients to monitor linked assistance requests, Zakat/Ration aid delivery status (Pending vs Given), and personal KYC verification.',
-    fieldsAndValues: [
-      {
-        name: 'Assistance Delivery Status',
-        possibleValues: ['Pending', 'Given'],
-        meaning: 'Shows whether scheduled Ration Kit or financial aid has been marked as distributed.',
-      },
-    ],
-    useCases: [
-      {
-        title: 'Track help status & update account security',
-        steps: ['Check Dashboard for active assistance links; use Profile & Settings to verify contact info or update password.'],
-      },
-    ],
-    calculationsAndImpact: ['Strictly isolated in Firestore rules to your authenticated beneficiary UID.'],
-    tipsAndPrecautions: ['Contact organization support if your Aadhaar/KYC status shows Hold or Pending.'],
+    useCases: [{ title: 'Check available free storage space', steps: ['Review the Storage tier card and switch to Quota Limits for daily/monthly percentages.'] }],
+    calculationsAndImpact: ['Read-only monitor; does not modify any records.'],
+    tipsAndPrecautions: ['Shared Purpose cover folders keep storage growth low.'],
   },
 
   '/registry-index': {
     id: 'registry-index',
-    title: 'Site Map & Operational User Guides (Doc Mode)',
+    title: 'All Website Pages & User Guides',
     module: 'Documentation',
     routePattern: '/registry-index',
-    audience: 'Signed-In Organization Users',
-    overview: 'Interactive directory of all 93 pages, System Info & Data Maps, and Operational User Guides with collapsible sections, Expand/Collapse All, and full Markdown Doc Mode reader.',
+    audience: 'Signed-In Members, Donors, Beneficiaries & Admins',
+    overview: 'Searchable directory of all pages on the website with simple step-by-step User Guides readable right inside the page.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'View Modes',
-        possibleValues: ['Doc Mode (Formatted)', 'Raw Markdown'],
-        meaning: 'Reads live documentation files from docs/ via readRegistryDocAction with Prev/Next navigation.',
+        name: 'Guide Reader Modes',
+        required: 'Optional',
+        possibleValues: ['Readable Doc Mode', 'Raw Text'],
+        meaning: 'Click any guide pill under Operational User Guides to read it cleanly in Doc Mode.',
       },
     ],
-    useCases: [
-      {
-        title: 'Read technical architecture or system manuals',
-        steps: ['Expand System Info & Data Maps or Operational User Guides -> click any guide pill to open Doc Mode.'],
-      },
-    ],
-    calculationsAndImpact: ['Read-only documentation viewer traced cleanly into standalone builds via next.config.js.'],
-    tipsAndPrecautions: [],
+    useCases: [{ title: 'Find and read a guide for any page', steps: ['Expand "Operational User Guides" -> click any page name -> read in Doc Mode.'] }],
+    calculationsAndImpact: ['Read-only help directory.'],
+    tipsAndPrecautions: ['Use the top-right "Page Guide" button on any page for quick contextual help without leaving your screen.'],
   },
 
   '/extractor': {
     id: 'extractor',
-    title: 'AI Document Extractor (Genkit OCR)',
+    title: 'AI Document Reader (Scan Photos & PDFs)',
     module: 'AI Tools',
     routePattern: '/extractor',
-    audience: 'Staff with AI Extractor Access',
-    overview: 'Extracts structured fields from payment screenshots, identity documents, medical bills, clinical reports, and academic transcripts using Gemini/Genkit AI flows.',
+    audience: 'Staff with AI Reader Access',
+    overview: 'Upload a payment receipt, Aadhaar/ID card, hospital bill, medical report, or school/college marksheet (image or PDF) to extract clear text and structured fields.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Extraction Modes',
-        possibleValues: ['General OCR', 'Identity Auth', 'Financials', 'Clinical Data', 'Academic', 'Custom Logic'],
-        meaning: 'Selects specialized prompt schema for the document category.',
+        name: 'Document Type Tabs',
+        required: 'Mandatory',
+        possibleValues: ['General Text', 'Identity Card', 'Bills & Receipts', 'Medical Report', 'Education Record', 'Custom Fields'],
+        meaning: 'Pick the tab matching your uploaded document for the most accurate results.',
       },
-    ],
-    useCases: [
       {
-        title: 'Extract UTR & Amount from a payment receipt',
-        steps: ['Select Financials tab -> upload UPI/bank screenshot -> review extracted fields before entry.'],
+        name: 'File Input (Image or PDF)',
+        required: 'Mandatory',
+        possibleValues: ['JPG / PNG / WebP Photo', 'PDF File'],
+        meaning: 'Upload the file before clicking Extract.',
       },
     ],
-    calculationsAndImpact: ['Runs Genkit extraction flows on uploaded preview without writing database records directly unless submitted.'],
-    tipsAndPrecautions: ['Always verify extracted amounts and dates visually against the uploaded screenshot.'],
+    useCases: [{ title: 'Read details from a hospital bill or receipt PDF', steps: ['Choose "Bills & Receipts" -> switch to PDF or Image -> upload the file -> click Extract.'] }],
+    calculationsAndImpact: ['Only reads the document for preview; nothing is saved to records until you copy or submit it.'],
+    tipsAndPrecautions: ['Always visually check extracted Rupee amounts and ID numbers against the original photo/PDF.'],
   },
 
   '/messages': {
     id: 'messages',
-    title: 'Messaging & Notification Dispatch',
+    title: 'Messages & Alert Templates',
     module: 'Messaging',
     routePattern: '/messages',
-    audience: 'Staff with Messaging Access / Admin / Super Admin',
-    overview: 'Sends structured updates & notifications for donations, appeals, campaigns, and verification approvals across WhatsApp/Telegram/In-App channels and inspects delivery logs.',
+    audience: 'Staff with Messaging Access & Admins',
+    overview: 'Check sent WhatsApp/Telegram/App notifications and customize outgoing message wording.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Message Templates & Logs',
-        possibleValues: ['lead_created', 'campaign_created', 'donation_verified', 'verification_required', 'Template Config'],
-        meaning: 'Uses customizable templates configured at /messages/templateconfig.',
+        name: 'Notification Templates',
+        required: 'Optional',
+        possibleValues: ['New Appeal Alert', 'New Campaign Alert', 'Donation Verified Receipt', 'Approval Needed'],
+        meaning: 'Edit templates under Template Config to personalize messages sent to donors or team members.',
       },
     ],
-    useCases: [
-      {
-        title: 'Inspect or customize outgoing message copy',
-        steps: ['Review recent message_logs status or open /messages/templateconfig to update placeholder templates.'],
-      },
-    ],
-    calculationsAndImpact: ['Logs dispatch history cleanly to message_logs collection.'],
+    useCases: [{ title: 'Update outgoing receipt or alert wording', steps: ['Open Template Config -> edit text keeping placeholder tags intact -> Save.'] }],
+    calculationsAndImpact: ['Records delivery status inside Message Logs.'],
     tipsAndPrecautions: [],
   },
 
   '/story-creator': {
     id: 'story-creator',
-    title: 'Impact Story & Visual Update Creator',
+    title: 'Impact Story Writer',
     module: 'Communications',
     routePattern: '/story-creator',
-    audience: 'Staff with Communications / Content Access',
-    overview: 'Drafts and formats visual success stories across Medical and Education impact areas for community sharing.',
+    audience: 'Staff with Communications Access',
+    overview: 'Turn Medical or Education case documents into respectful, privacy-safe summary stories to share with donors.',
+    relatedDocs: STAFF_COMMON_DOCS,
     fieldsAndValues: [
       {
-        name: 'Story Categories',
-        possibleValues: ['medical', 'education'],
-        meaning: 'Tailors story prompts and visual layout framing by cause category.',
+        name: 'Story Category',
+        required: 'Mandatory',
+        possibleValues: ['Medical', 'Education'],
+        meaning: 'Tailors the summary tone and visual layout for patients or students.',
       },
     ],
-    useCases: [{ title: 'Create a post-assistance impact update', steps: ['Choose Medical or Education tab -> fill patient/student outcome milestones while preserving privacy.'] }],
-    calculationsAndImpact: ['Produces structured content drafts without exposing private Aadhaar/KYC numbers.'],
-    tipsAndPrecautions: ['Never include private phone numbers or unmasked identity proofs in public story cards.'],
+    useCases: [{ title: 'Draft a safe public appeal summary', steps: ['Select Medical or Education -> upload or fill case highlights -> review to confirm no private phone/Aadhaar appears.'] }],
+    calculationsAndImpact: ['Creates draft text only; review before publishing on the website.'],
+    tipsAndPrecautions: ['Never include personal phone numbers or unmasked Aadhaar/PAN numbers in public stories.'],
   },
 };
 
 const SETTINGS_SUB_HELP: Record<string, { title: string; overview: string; fields: PageHelpFieldSpec[]; useCases: PageHelpUseCase[]; impact: string[] }> = {
   app: {
-    title: 'Settings: App Branding & Maintenance',
-    overview: 'Configures Organization Name, custom Logo URL (flipped every 3s across headers/receipts), Mission Hero text, and Under Construction banner/maintenance settings.',
+    title: 'Settings: Organization Name, Logo & Banner',
+    overview: 'Set your organization name, upload your logo, write the Home page headline, and toggle the site-wide Construction/Notice banner.',
     fields: [
-      { name: 'Branding & Hero Settings', possibleValues: ['Organization Name', 'Logo Upload + Dimensions', 'Hero Title & Description', 'Under Construction Flag'], meaning: 'Saved in settings/branding and reflected immediately across Public Home, Header, Footer, and Receipts.' },
+      { name: 'Organization Name', required: 'Mandatory', possibleValues: ['Official Trust / Sanstha Name'], meaning: 'Shown in the header, footer, and all official receipts.' },
+      { name: 'Logo & Home Banner Text', required: 'Optional', possibleValues: ['Logo Upload + Width/Height', 'Hero Title & Description', 'Notice Banner'], meaning: 'Updated immediately across the public homepage and receipts.' },
     ],
-    useCases: [{ title: 'Update logo or maintenance banner', steps: ['Upload square/landscape logo -> adjust logoWidth/logoHeight -> Save Branding Settings.'] }],
-    impact: ['Updates settings/branding in Firestore and Storage /settings/logo.'],
+    useCases: [{ title: 'Update the organization logo or homepage text', steps: ['Upload a crisp logo -> adjust display size -> click Save Branding Settings.'] }],
+    impact: ['Updates branding everywhere immediately.'],
   },
   members: {
-    title: 'Settings: Organization Members Directory',
-    overview: 'Controls Board, Founder, Co-Founder, Finance Team, and Member visibility on the public /info/members directory.',
-    fields: [{ name: 'Member Directory Flags', possibleValues: ['Founders', 'Co-Founders', 'Finance Team', 'Members'], meaning: 'Groups active team profiles for institutional transparency.' }],
-    useCases: [{ title: 'Publish team roster cleanly', steps: ['Toggle visibility rules and verify member titles from User Management.'] }],
-    impact: ['Syncs public /info/members directory visibility.'],
+    title: 'Settings: Public Team Directory Display',
+    overview: 'Choose how Founders, Co-Founders, Finance Team, and Members are displayed on the public Team page.',
+    fields: [{ name: 'Directory Groups', required: 'Optional', possibleValues: ['Founders', 'Co-Founders', 'Finance Team', 'Members'], meaning: 'Controls which member roles appear publicly.' }],
+    useCases: [{ title: 'Show or hide team sections', steps: ['Toggle visibility checkboxes and verify member titles under User Management.'] }],
+    impact: ['Updates the public Members page cleanly.'],
   },
   info: {
-    title: 'Settings: Public Info Pages Editor',
-    overview: 'Maintains organization About Us, Guiding Principles, Zakat/Sadaqah/Fidiya educational definitions, and public transparency statements.',
-    fields: [{ name: 'Info Documents', possibleValues: ['settings/info', 'settings/guidingPrinciples', 'settings/donationInfo'], meaning: 'Powers /info/* public pages cleanly.' }],
-    useCases: [{ title: 'Update charity definitions', steps: ['Edit donation descriptions (Zakat, Sadaqah, Interest rules) and save to publish live.'] }],
-    impact: ['Updates public-readable settings/* info docs.'],
+    title: 'Settings: About Us & Charity Guides Editor',
+    overview: 'Edit public informational pages explaining About Us, Guiding Principles, Zakat, Sadaqah, Fidiya, and Interest rules.',
+    fields: [{ name: 'Public Information Pages', required: 'Optional', possibleValues: ['Organization Info', 'Guiding Principles', 'Donation Info'], meaning: 'Shown to donors and visitors under the Info menu.' }],
+    useCases: [{ title: 'Edit Zakat / Sadaqah explanation text', steps: ['Update the section text and click Save to publish it live.'] }],
+    impact: ['Immediately updates the public Info pages.'],
   },
   guidance: {
-    title: 'Settings: Hospital & NGO Guidance Directory',
-    overview: 'Manages trusted partner hospitals, educational trusts, and external aid desks displayed on public /guidance and /info/guidance.',
-    fields: [{ name: 'Directory Entries', possibleValues: ['Medical Centers', 'Educational Trusts', 'Relief Agencies'], meaning: 'Helps applicants connect with specialized partner institutions.' }],
-    useCases: [{ title: 'Add a partner hospital desk', steps: ['Enter institution name, specialty, phone, and address -> save to guidance settings.'] }],
-    impact: ['Updates settings/guidance in Firestore.'],
+    title: 'Settings: Partner Hospitals & Help Centers',
+    overview: 'Add or update trusted hospitals, clinics, and educational trusts listed on the public Guidance page.',
+    fields: [{ name: 'Partner Details', required: 'Mandatory', possibleValues: ['Institution Name', 'Specialty / Help Type', 'Phone & Address'], meaning: 'Helps community members find specialized external help desks.' }],
+    useCases: [{ title: 'Add a trusted hospital contact', steps: ['Enter hospital name, department, phone, and address -> Save.'] }],
+    impact: ['Updates the public Guidance page immediately.'],
   },
   viewport: {
-    title: 'Settings: Display, Theme & UI Controls',
-    overview: 'Selects global color themes (bms3-a, bms3, steel-blue, green-warm, ocean-blue, midnight-dark, midnight-ramadan, etc.), font pairings, and public component toggles.',
-    fields: [{ name: 'Theme & Font Presets', possibleValues: ['Light Themes (bms3-a..lavender-mint)', 'Dark Themes (midnight-dark, midnight-ramadan, midnight-emerald)'], meaning: 'Sets CSS custom properties for background, card, primary, and table headers.' }],
-    useCases: [{ title: 'Switch active organization theme', steps: ['Preview theme swatches and save default theme/font preset.'] }],
-    impact: ['Updates global theme variables across all workspaces.'],
+    title: 'Settings: Colors, Fonts & Appearance',
+    overview: 'Pick the website color theme (Light themes or Dark Ramadan themes), fonts, and visible homepage sections.',
+    fields: [{ name: 'Theme & Font Presets', required: 'Optional', possibleValues: ['Light Themes', 'Dark Themes', 'Font Style'], meaning: 'Applies your selected look across all pages.' }],
+    useCases: [{ title: 'Change website color theme', steps: ['Click any theme swatch to preview and save your selection.'] }],
+    impact: ['Changes colors and typography across the whole platform.'],
   },
   campaign: {
-    title: 'Settings: Campaign Rules & Verification Mode',
-    overview: 'Configures mandatory form fields for Campaigns and selects approval workflow mode (Mandatory / Optional / Disabled).',
+    title: 'Settings: Campaign Mandatory Fields & Approval Mode',
+    overview: 'Decide which Campaign form fields are required and whether Campaign edits need Admin approval before saving.',
     fields: [
-      { name: 'verificationMode', possibleValues: ['Mandatory', 'Optional', 'Disabled'], meaning: 'Mandatory routes edits through /verifications; Optional lets staff bypass verification for Active/Completed campaigns; Disabled saves directly.' },
+      { name: 'Approval Mode', required: 'Mandatory', possibleValues: ['Mandatory', 'Optional', 'Disabled'], meaning: 'Mandatory sends changes to Verifications; Optional lets staff choose; Disabled saves right away.' },
+      { name: 'Required Field Checkboxes', required: 'Optional', possibleValues: ['Dates', 'Cover Image', 'Allowed Categories', 'Documents'], meaning: 'Checked fields become Mandatory (*) on Create Campaign.' },
     ],
-    useCases: [{ title: 'Require approval on new campaigns', steps: ['Set verificationMode = Mandatory and toggle mandatory fields -> Save.'] }],
-    impact: ['Controls create/summary save paths in campaigns and pending_verifications.'],
+    useCases: [{ title: 'Make Cover Image or Dates mandatory', steps: ['Check the desired fields, choose Approval Mode, and Save.'] }],
+    impact: ['Enforced immediately on Create and Edit Campaign forms.'],
   },
   lead: {
-    title: 'Settings: Lead / Appeal Rules & Verification Mode',
-    overview: 'Configures mandatory Appeal fields (Purpose, Disease, Seriousness, Dates, etc.), Verification Mode, and Lead visibility defaults.',
+    title: 'Settings: Appeal Mandatory Fields & Approval Mode',
+    overview: 'Decide which Appeal fields (Purpose, Disease, Documents, Target) are mandatory and whether edits require Admin approval.',
     fields: [
-      { name: 'verificationMode', possibleValues: ['Mandatory', 'Optional', 'Disabled'], meaning: 'Governs maker-checker verification on Appeal edits; Active/Completed appeals become Optional when not Disabled.' },
+      { name: 'Approval Mode', required: 'Mandatory', possibleValues: ['Mandatory', 'Optional', 'Disabled'], meaning: 'Governs whether Appeal edits go through the Verifications queue first.' },
+      { name: 'Required Field Checkboxes', required: 'Optional', possibleValues: ['Purpose', 'Disease', 'Documents', 'Target Amount'], meaning: 'Checked items become Mandatory (*) when creating an Appeal.' },
     ],
-    useCases: [{ title: 'Enforce medical proof or verification mode', steps: ['Toggle required fields in settings/lead_config and save.'] }],
-    impact: ['Enforced immediately on /leads-members/create and /leads-members/[leadId]/summary.'],
+    useCases: [{ title: 'Require hospital proof on new Appeals', steps: ['Toggle Mandatory Documents in Lead Settings -> Save.'] }],
+    impact: ['Applies right away on Create and Edit Appeal screens.'],
   },
   donation: {
-    title: 'Settings: Donation Payment & Receipt Rules',
-    overview: 'Configures allowed payment methods, mandatory transaction/screenshot fields, and verification requirements for incoming donations.',
-    fields: [{ name: 'Donation Modes & Rules', possibleValues: ['Cash', 'UPI', 'Bank Transfer', 'Cheque', 'Mandatory Proof Flags'], meaning: 'Customizes donation form validation across public & internal forms.' }],
-    useCases: [{ title: 'Require UTR screenshot on UPI transfers', steps: ['Enable mandatory screenshot proof and save donation config.'] }],
-    impact: ['Updates DonationForm & public /donate validations.'],
+    title: 'Settings: Donation Methods & Receipt Rules',
+    overview: 'Choose which payment modes are open (UPI, Bank Transfer, Cash, Check) and whether transaction IDs or receipt uploads are mandatory.',
+    fields: [{ name: 'Payment Rules', required: 'Optional', possibleValues: ['Online / UPI', 'Cash / Check', 'Mandatory UTR / Screenshot'], meaning: 'Controls what Donors and Staff must enter on Donation forms.' }],
+    useCases: [{ title: 'Require screenshot proof on UPI payments', steps: ['Check Mandatory Screenshot / UTR and Save.'] }],
+    impact: ['Updates both public Donate and staff Donation forms.'],
   },
   beneficiary: {
-    title: 'Settings: Beneficiary KYC & Portal Rules',
-    overview: 'Configures mandatory identity fields, Zakat eligibility verification guidelines, and Beneficiary Self-Service Portal visibility.',
-    fields: [{ name: 'Beneficiary Portal & Mandatory Flags', possibleValues: ['isBeneficiaryLoginEnabled', 'Mandatory Aadhaar/Phone/Address'], meaning: 'Enables/disables /beneficiary-portal access and Master Registry checks.' }],
-    useCases: [{ title: 'Toggle Beneficiary Portal maintenance', steps: ['Switch portal login flag cleanly without altering existing Master Beneficiary data.'] }],
-    impact: ['Controls /portal-login Beneficiary tab and /beneficiaries/create validation.'],
+    title: 'Settings: Beneficiary Registration & Portal Access',
+    overview: 'Control which KYC/family fields are mandatory for Beneficiaries and enable/disable Beneficiary Portal login.',
+    fields: [{ name: 'Portal & KYC Rules', required: 'Optional', possibleValues: ['Enable Beneficiary Portal Login', 'Mandatory Aadhaar / Phone / Address'], meaning: 'Controls /portal-login Beneficiary access and Beneficiary form rules.' }],
+    useCases: [{ title: 'Pause or enable Beneficiary Portal sign-in', steps: ['Toggle Beneficiary Portal Login and Save.'] }],
+    impact: ['Takes effect immediately on the Portal Login and Beneficiary forms.'],
   },
   donor: {
     title: 'Settings: Donor KYC & Portal Controls',
-    overview: 'Configures mandatory Donor fields (Phone, PAN/KYC rules) and toggles Donor Self-Service Portal login.',
-    fields: [{ name: 'Donor Portal Flags', possibleValues: ['isDonorLoginEnabled', 'Mandatory PAN/Phone Checks'], meaning: 'Governs /donor-portal availability and donor form rules.' }],
-    useCases: [{ title: 'Enable KYC or PAN tracking', steps: ['Toggle donor config flags and save settings/donor_config.'] }],
-    impact: ['Updates /donors, /portal-login Donor tab, and public receipt display.'],
+    overview: 'Choose which Donor fields (Phone, PAN, KYC) are mandatory and turn Donor Portal login on or off.',
+    fields: [{ name: 'Donor Portal & PAN Rules', required: 'Optional', possibleValues: ['Enable Donor Portal Login', 'Mandatory Phone / PAN'], meaning: 'Controls /portal-login Donor access and Donor form validation.' }],
+    useCases: [{ title: 'Enable PAN requirement for tax receipts', steps: ['Toggle Mandatory PAN if required by your trust and Save.'] }],
+    impact: ['Updates Donor forms, Portal Login, and Receipts.'],
   },
   user: {
-    title: 'Settings: User Creation & Password Policy',
-    overview: 'Configures Login ID rules, minimum password complexity, default role assignments, and session security controls.',
-    fields: [{ name: 'User Security Policies', possibleValues: ['Password Rules', 'Default Group/Status', 'Session Limits'], meaning: 'Applied when creating or editing staff accounts.' }],
-    useCases: [{ title: 'Harden staff login defaults', steps: ['Review password and login ID rules and update settings/user_config.'] }],
-    impact: ['Enforced during user registration and credential resets.'],
+    title: 'Settings: Staff Account & Password Policy',
+    overview: 'Configure minimum password length, required staff fields, and login security defaults.',
+    fields: [{ name: 'Security Policies', required: 'Optional', possibleValues: ['Password Length', 'Mandatory Contact Fields'], meaning: 'Applied whenever a new team member is added.' }],
+    useCases: [{ title: 'Update default member rules', steps: ['Review required fields and click Save User Settings.'] }],
+    impact: ['Applied on Create User and profile updates.'],
   },
   resources: {
-    title: 'Settings: Resource & Fundraising Config',
-    overview: 'Manages internal infrastructure fundraising settings and downloadable/organizational resource definitions.',
-    fields: [{ name: 'Resource Settings', possibleValues: ['Fundraising Thresholds', 'Internal Project Settings'], meaning: 'Supports operational resource tracking and internal campaigns.' }],
-    useCases: [{ title: 'Adjust internal fundraising parameters', steps: ['Edit active target rules and save settings/resources.'] }],
-    impact: ['Updates internal_fundraising and settings/resources.'],
+    title: 'Settings: Internal Project & Fundraising Rules',
+    overview: 'Configure internal organization resource thresholds and internal project settings.',
+    fields: [{ name: 'Resource Settings', required: 'Optional', possibleValues: ['Target Thresholds', 'Project Flags'], meaning: 'Supports internal operational drives.' }],
+    useCases: [{ title: 'Adjust internal targets', steps: ['Update settings and save.'] }],
+    impact: ['Applies to internal resource tracking.'],
   },
   notifications: {
-    title: 'Settings: Notification Groups & Channels',
-    overview: 'Configures notification recipient groups (Founders, Verifiers, Finance Team) for automated WhatsApp, Telegram, Email, and In-App alerts.',
-    fields: [{ name: 'Notification Groups', possibleValues: ['Group Members', 'Alert Event Triggers'], meaning: 'Routes operational events like new Appeals or Donations to active staff.' }],
-    useCases: [{ title: 'Assign Finance team to donation alerts', steps: ['Edit Notification Group -> check member users -> save group mapping.'] }],
-    impact: ['Updates notification_groups and settings/notifications.'],
+    title: 'Settings: Notification Teams & Alerts',
+    overview: 'Assign staff groups (Founders, Finance, Verifiers) to receive alerts when new Appeals, Donations, or Approval Requests arrive.',
+    fields: [{ name: 'Notification Groups', required: 'Optional', possibleValues: ['Select Members', 'Choose Alert Events'], meaning: 'Routes alerts to the right team members automatically.' }],
+    useCases: [{ title: 'Send donation alerts to the Finance team', steps: ['Select Finance group -> check team members -> Save.'] }],
+    impact: ['Controls who receives WhatsApp, Telegram, and Bell alerts.'],
   },
   logs: {
-    title: 'Settings: System Diagnostics & Activity Logs',
-    overview: 'Inspects recent audit_logs, activity traces, Firebase Admin SDK health, and system diagnostics.',
-    fields: [{ name: 'Log Streams', possibleValues: ['Audit Logs', 'Activity Logs', 'System Diagnostics'], meaning: 'Helps trace errors, rule denials, or financial updates.' }],
-    useCases: [{ title: 'Investigate a recent record change or error', steps: ['Filter logs by module or user to verify exact timestamps and payloads.'] }],
-    impact: ['Read-only telemetry viewer over audit_logs and diagnostic checks.'],
+    title: 'Settings: Activity Logs & Diagnostics',
+    overview: 'View recent system activity logs, errors, and connection health.',
+    fields: [{ name: 'Log Filters', required: 'Optional', possibleValues: ['Audit Logs', 'Activity History', 'System Checks'], meaning: 'Helps Admins verify recent changes and troubleshoot errors.' }],
+    useCases: [{ title: 'Check who performed a recent action', steps: ['Filter logs by date or module to trace the action.'] }],
+    impact: ['Read-only activity viewer.'],
   },
   migration: {
-    title: 'Settings: Schema & Legacy Data Migration',
-    overview: 'Provides administrative utilities to migrate legacy schema structures cleanly to current 2026 formats.',
-    fields: [{ name: 'Migration Utilities', possibleValues: ['Batch Normalizers', 'Schema Upgrades'], meaning: 'Used during version upgrades with Data Health verification.' }],
-    useCases: [{ title: 'Upgrade legacy records safely', steps: ['Run Data Health Scan first, then execute targeted migrations as needed.'] }],
-    impact: ['Modifies targeted Firestore documents cleanly via Admin SDK.'],
+    title: 'Settings: Data Upgrade Utilities',
+    overview: 'Administrative tools to upgrade older records cleanly to the newest format.',
+    fields: [{ name: 'Upgrade Tools', required: 'Optional', possibleValues: ['Format Upgrades', 'Batch Normalizers'], meaning: 'Used by Super Admins during major updates.' }],
+    useCases: [{ title: 'Upgrade legacy records', steps: ['Run a Data Health Scan first, then run targeted cleanup tools if needed.'] }],
+    impact: ['Safely updates older record formats.'],
   },
   'payment-gateways': {
-    title: 'Settings: Payment Gateways, UPI & Bank Account',
-    overview: 'Configures official Organization UPI ID, Bank Name/Account/IFSC, and scannable QR code image stored under /settings/payment_qr.',
-    fields: [{ name: 'Payment Details', possibleValues: ['UPI ID', 'Bank Name & Account No.', 'IFSC', 'Payment QR Image'], meaning: 'Rendered publicly on /donate and donor receipts.' }],
-    useCases: [{ title: 'Update official UPI QR code', steps: ['Upload crisp QR code image -> verify UPI ID & IFSC -> Save Payment Settings.'] }],
-    impact: ['Updates settings/payment and Storage /settings/payment_qr.'],
+    title: 'Settings: Official UPI, QR Code & Bank Account',
+    overview: 'Set your organization’s official UPI ID, Bank Name/Account/IFSC, and payment QR image shown to donors on the Donate page.',
+    fields: [
+      { name: 'Official UPI ID & QR Image', required: 'Conditional', possibleValues: ['UPI ID (e.g. trust@sbi)', 'Clear QR Code Image'], meaning: 'Shown publicly so donors can scan and pay directly.' },
+      { name: 'Official Bank Account Details', required: 'Conditional', possibleValues: ['Account Name', 'Account Number', 'IFSC Code', 'Bank Branch'], meaning: 'Shown under Direct Bank Transfer on the Donate page.' },
+    ],
+    useCases: [{ title: 'Update the donation QR code', steps: ['Upload a clear square QR image, verify the UPI ID and IFSC, and Save.'] }],
+    impact: ['Updates the public Donate page immediately.'],
   },
 };
 
 /**
- * Resolves a rich PageHelpEntry for any non-public pathname (returning null for public pages).
+ * Resolves a simple, role-aware PageHelpEntry for any signed-in route (returns null for public/guest pages).
  */
 export function resolvePageHelp(pathname?: string | null): PageHelpEntry | null {
   if (!pathname || isPublicRoute(pathname)) return null;
   const clean = pathname.replace(/\/+$/, '') || '/';
   const defaultDocPath = `docs/user-guides/${normalizeRouteKey(clean)}.md`;
 
-  const commonDocs = [
-    { label: 'Page Mapping & Business Logic', path: 'docs/system_manual/09-page-mapping-and-logic.md' },
-    { label: 'Database Schema', path: 'docs/system_manual/08-database-schema.md' },
-    { label: 'Storage & File Management', path: 'docs/system_manual/07-storage-and-file-management.md' },
-    { label: 'Technical Standards', path: 'docs/system_manual/13-technical-standards-and-patterns.md' },
-  ];
-
   // Exact match first
   if (PAGE_HELP_MAP[clean]) {
     return {
       ...PAGE_HELP_MAP[clean],
       docPath: defaultDocPath,
-      relatedDocs: commonDocs,
     };
   }
 
@@ -1526,21 +2129,20 @@ export function resolvePageHelp(pathname?: string | null): PageHelpEntry | null 
         title: subSpec.title,
         module: 'Settings',
         routePattern: clean,
-        audience: 'Super Admin / Staff with Settings Access',
+        audience: 'Super Admin & Permitted Admins',
         overview: subSpec.overview,
         docPath: defaultDocPath,
-        relatedDocs: commonDocs,
+        relatedDocs: STAFF_COMMON_DOCS,
         fieldsAndValues: subSpec.fields,
         useCases: subSpec.useCases,
         calculationsAndImpact: subSpec.impact,
-        tipsAndPrecautions: ['Switch Settings tabs at the top to configure adjacent modules cleanly.'],
+        tipsAndPrecautions: ['Use the top Settings buttons to switch quickly between configuration sections.'],
       };
     }
     return {
       ...PAGE_HELP_MAP['/settings'],
       routePattern: clean,
       docPath: defaultDocPath,
-      relatedDocs: commonDocs,
     };
   }
 
@@ -1549,57 +2151,50 @@ export function resolvePageHelp(pathname?: string | null): PageHelpEntry | null 
     return {
       ...PAGE_HELP_MAP['/donations/summary'],
       id: 'campaign-donations-summary',
-      title: 'Campaign Donations Summary',
+      title: 'Campaign Financial Summary',
       module: 'Campaigns',
       routePattern: '/campaign-members/[campaignId]/donations/summary',
       docPath: 'docs/user-guides/campaign-members-[campaignId]-donations-summary.md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/campaign-members\/[^/]+\/donations\/[^/]+$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/donations/[donationId]'],
       id: 'campaign-donation-detail',
-      title: 'Campaign Donation Record Detail',
+      title: 'Campaign Donation Record',
       module: 'Campaigns',
       routePattern: '/campaign-members/[campaignId]/donations/[donationId]',
       docPath: 'docs/user-guides/campaign-members-[campaignId]-donations-[donationId].md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/campaign-members\/[^/]+\/donations$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/campaign-members/[campaignId]/donations'],
       docPath: 'docs/user-guides/campaign-members-[campaignId]-donations.md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/campaign-members\/[^/]+\/beneficiaries$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/campaign-members/[campaignId]/beneficiaries'],
       docPath: 'docs/user-guides/campaign-members-[campaignId]-beneficiaries.md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/campaign-members\/[^/]+\/summary$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/campaign-members/[campaignId]/summary'],
       docPath: 'docs/user-guides/campaign-members-[campaignId]-summary.md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/campaign-members\/[^/]+\/audit$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/campaign-members/[campaignId]/audit'],
       docPath: 'docs/user-guides/campaign-members-[campaignId]-audit.md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/campaign-members\/[^/]+$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/campaign-members/[campaignId]'],
       docPath: 'docs/user-guides/campaign-members-[campaignId].md',
-      relatedDocs: commonDocs,
     };
   }
 
@@ -1607,57 +2202,50 @@ export function resolvePageHelp(pathname?: string | null): PageHelpEntry | null 
     return {
       ...PAGE_HELP_MAP['/donations/summary'],
       id: 'lead-donations-summary',
-      title: 'Appeal Donations Summary',
-      module: 'Leads / Appeals',
+      title: 'Appeal Financial Summary',
+      module: 'Appeals / Leads',
       routePattern: '/leads-members/[leadId]/donations/summary',
       docPath: 'docs/user-guides/leads-members-[leadId]-donations-summary.md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/leads-members\/[^/]+\/donations\/[^/]+$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/donations/[donationId]'],
       id: 'lead-donation-detail',
-      title: 'Appeal Donation Record Detail',
-      module: 'Leads / Appeals',
+      title: 'Appeal Donation Record',
+      module: 'Appeals / Leads',
       routePattern: '/leads-members/[leadId]/donations/[donationId]',
       docPath: 'docs/user-guides/leads-members-[leadId]-donations-[donationId].md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/leads-members\/[^/]+\/donations$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/leads-members/[leadId]/donations'],
       docPath: 'docs/user-guides/leads-members-[leadId]-donations.md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/leads-members\/[^/]+\/beneficiaries$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/leads-members/[leadId]/beneficiaries'],
       docPath: 'docs/user-guides/leads-members-[leadId]-beneficiaries.md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/leads-members\/[^/]+\/summary$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/leads-members/[leadId]/summary'],
       docPath: 'docs/user-guides/leads-members-[leadId]-summary.md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/leads-members\/[^/]+\/audit$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/leads-members/[leadId]/audit'],
       docPath: 'docs/user-guides/leads-members-[leadId]-audit.md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/leads-members\/[^/]+$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/leads-members/[leadId]'],
       docPath: 'docs/user-guides/leads-members-[leadId].md',
-      relatedDocs: commonDocs,
     };
   }
 
@@ -1665,38 +2253,39 @@ export function resolvePageHelp(pathname?: string | null): PageHelpEntry | null 
     return {
       ...PAGE_HELP_MAP['/donations/[donationId]'],
       docPath: 'docs/user-guides/donations-[donationId].md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/donors\/[^/]+$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/donors/[donorId]'],
       docPath: 'docs/user-guides/donors-[donorId].md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/beneficiaries\/[^/]+$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/beneficiaries/[beneficiaryId]'],
       docPath: 'docs/user-guides/beneficiaries-[beneficiaryId].md',
-      relatedDocs: commonDocs,
     };
   }
   if (/^\/users\/[^/]+$/.test(clean)) {
     return {
       ...PAGE_HELP_MAP['/users/[userId]'],
       docPath: 'docs/user-guides/users-[userId].md',
-      relatedDocs: commonDocs,
     };
   }
 
+  if (/^\/donor-portal\/receipt\/[^/]+$/.test(clean)) {
+    return {
+      ...PAGE_HELP_MAP['/donor-portal/receipt/[donationId]'],
+      docPath: 'docs/user-guides/donor-portal-receipt-[donationId].md',
+    };
+  }
   if (clean.startsWith('/donor-portal')) {
     return {
       ...PAGE_HELP_MAP['/donor-portal'],
       id: `donor-portal-${normalizeRouteKey(clean)}`,
       routePattern: clean,
       docPath: defaultDocPath,
-      relatedDocs: commonDocs,
     };
   }
   if (clean.startsWith('/beneficiary-portal')) {
@@ -1705,7 +2294,6 @@ export function resolvePageHelp(pathname?: string | null): PageHelpEntry | null 
       id: `beneficiary-portal-${normalizeRouteKey(clean)}`,
       routePattern: clean,
       docPath: defaultDocPath,
-      relatedDocs: commonDocs,
     };
   }
   if (clean.startsWith('/messages')) {
@@ -1713,29 +2301,28 @@ export function resolvePageHelp(pathname?: string | null): PageHelpEntry | null 
       ...PAGE_HELP_MAP['/messages'],
       routePattern: clean,
       docPath: defaultDocPath,
-      relatedDocs: commonDocs,
     };
   }
 
-  // Diagnostics / Env-check / Seed / fallback non-public route
+  // Fallback for other signed-in pages
   return {
     id: normalizeRouteKey(clean),
-    title: `Page Guide: ${clean}`,
-    module: 'Application Module',
+    title: `Help Guide: ${clean.replace(/^\/+/, '').replace(/[-/]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}`,
+    module: 'Workspace Guide',
     routePattern: clean,
-    audience: 'Signed-In Organization User',
+    audience: 'Signed-In Users & Staff',
     overview:
-      'Operational application page protected by authentication and role permissions. Check the Field Values and Technical User Guide tab for route-specific controls and Firestore mappings.',
+      'Step-by-step help for using this page, understanding required vs optional fields, and checking how actions affect your records.',
     docPath: defaultDocPath,
-    relatedDocs: commonDocs,
-    fieldsAndValues: [SHARED_INITIATIVE_STATUS_FIELD, SHARED_PUBLIC_VISIBILITY_FIELD, SHARED_DONATION_TYPES_FIELD],
+    relatedDocs: STAFF_COMMON_DOCS,
+    fieldsAndValues: [FIELD_INITIATIVE_STATUS, FIELD_PUBLIC_VISIBILITY, FIELD_DONATION_TYPES],
     useCases: [
       {
-        title: 'Inspect available page documentation',
-        steps: ['Switch to the Full User Guide (.md) tab or search keywords above to inspect technical details for this route.'],
+        title: 'Find step-by-step instructions for this page',
+        steps: ['Switch to the "Full Simple Guide" tab above or search by field name to see what to enter.'],
       },
     ],
-    calculationsAndImpact: ['Reads/writes enforce active user role and module CRUD flags in both UI and Firestore Rules.'],
-    tipsAndPrecautions: ['Visit /registry-index for the complete interactive documentation map.'],
+    calculationsAndImpact: ['Only actions permitted for your role are shown and saved cleanly.'],
+    tipsAndPrecautions: ['You can open "All Website Guides" anytime for the full list of user guides.'],
   };
 }

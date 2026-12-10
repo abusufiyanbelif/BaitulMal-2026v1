@@ -2,6 +2,14 @@
 const nextConfig = {
   // Standalone output is required for many App Hosting environments
   output: 'standalone',
+  async rewrites() {
+    return [
+      {
+        source: '/__/auth/action',
+        destination: '/auth/action',
+      },
+    ];
+  },
   // Force a fresh build to resolve bundle sync errors (ChunkLoadError).
   // Build Timestamp: 2026-04-12-20-30
   reactStrictMode: true,

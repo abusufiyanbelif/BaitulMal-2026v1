@@ -13,6 +13,7 @@ import { Skeleton } from './ui/skeleton';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { SectionLoader } from './section-loader';
+import { prepareScanPayload, readApiErrorMessage } from '@/lib/client-scan-helper';
 
 export function TextExtractor() {
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
@@ -29,43 +30,27 @@ export function TextExtractor() {
     setIsLoading(true);
     setTextResult(null);
     
-    const file = uploadedFiles[0];
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      const dataUri = e.target?.result as string;
-      if (!dataUri) {
-        toast({ title: "Read Error", description: "Could not read the uploaded file.", variant: "destructive" });
-        setIsLoading(false);
-        return;
-      }
-      
-      try {
-        toast({ title: "Extracting text...", description: "Please wait." });
-        const apiResponse = await fetch('/api/extract-text', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ photoDataUri: dataUri }),
-        });
+    try {
+      const dataUri = await prepareScanPayload(uploadedFiles[0]);
+      toast({ title: "Extracting text...", description: "Please wait." });
+      const apiResponse = await fetch('/api/extract-text', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ photoDataUri: dataUri }),
+      });
 
-        if (!apiResponse.ok) {
-            const errorData = await apiResponse.json();
-            throw new Error(errorData.error || 'The server returned an error.');
-        }
-
-        const response = await apiResponse.json();
-        setTextResult(response);
-      } catch (error: any) {
-        console.warn("Text extraction failed:", error);
-        toast({ title: 'Extraction Failed', description: error.message || `Could not extract text from the ${uploadType}.`, variant: 'destructive' });
-      } finally {
-        setIsLoading(false);
+      if (!apiResponse.ok) {
+          throw new Error(await readApiErrorMessage(apiResponse, 'The server returned an error.'));
       }
-    };
-    reader.onerror = () => {
-      toast({ title: "File Error", description: "Could not read the uploaded file.", variant: "destructive" });
+
+      const response = await apiResponse.json();
+      setTextResult(response);
+    } catch (error: any) {
+      console.warn("Text extraction failed:", error);
+      toast({ title: 'Extraction Failed', description: error.message || `Could not extract text from the ${uploadType}.`, variant: 'destructive' });
+    } finally {
       setIsLoading(false);
     }
-    reader.readAsDataURL(file);
   };
 
   const handleClear = () => {

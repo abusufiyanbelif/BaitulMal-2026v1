@@ -58,6 +58,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useToast } from '@/hooks/use-toast';
+import { prepareScanPayload, readApiErrorMessage, normalizeIsoDate } from '@/lib/client-scan-helper';
 import { deleteDonorAction, createDonorAction } from './actions';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -210,26 +211,28 @@ export default function DonorRegistryPage() {
      if (!files || files.length === 0) return;
      setIsScanningId(true);
      toast({ title: "Analyzing Identification Evidence..." });
-     const file = files[0];
-     const reader = new FileReader();
-     reader.onload = async (event) => {
-         const dataUri = event.target?.result as string;
-         if (!dataUri) { setIsScanningId(false); return; }
-         try {
-             const apiResponse = await fetch('/api/scan-id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photoDataUri: dataUri }) });
-             if (!apiResponse.ok) throw new Error('API Request Failed');
-             const response = await apiResponse.json();
-             if (response) {
-                 if (response.aadhaarNumber) setIdNumber(response.aadhaarNumber);
-                 setIdProofType('Aadhaar');
-                 setIdProofPreview(dataUri);
-                 toast({ title: "ID Extracted Successfully", variant: "success" });
-             }
-         } catch (error: any) {
-             toast({ title: "Extraction Failed", description: error.message || "Could Not Analyze Document.", variant: "destructive" });
-         } finally { setIsScanningId(false); }
-     };
-     reader.readAsDataURL(file);
+     try {
+         const dataUri = await prepareScanPayload(files[0]);
+         setIdProofPreview(dataUri);
+         const apiResponse = await fetch('/api/scan-id', {
+             method: 'POST',
+             headers: { 'Content-Type': 'application/json' },
+             body: JSON.stringify({ photoDataUri: dataUri })
+         });
+         if (!apiResponse.ok) {
+             throw new Error(await readApiErrorMessage(apiResponse, 'Could not analyze ID document.'));
+         }
+         const response = await apiResponse.json();
+         if (response) {
+             if (response.aadhaarNumber) setIdNumber(response.aadhaarNumber);
+             setIdProofType(response.idType || idProofType || 'Aadhaar');
+             toast({ title: "ID Extracted Successfully", variant: "success" });
+         }
+     } catch (error: any) {
+         toast({ title: "Extraction Failed", description: error.message || "Could Not Analyze Document.", variant: "destructive" });
+     } finally {
+         setIsScanningId(false);
+     }
    };
 
    const handleScanAadhaarCard = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -237,31 +240,33 @@ export default function DonorRegistryPage() {
      if (!files || files.length === 0) return;
      setIsScanningAadhaar(true);
      toast({ title: "Analyzing Aadhaar Document..." });
-     const file = files[0];
-     const reader = new FileReader();
-     reader.onload = async (event) => {
-         const dataUri = event.target?.result as string;
-         if (!dataUri) { setIsScanningAadhaar(false); return; }
-         try {
-             const apiResponse = await fetch('/api/scan-aadhaar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ photoDataUri: dataUri }) });
-             if (!apiResponse.ok) throw new Error('API Request Failed');
-             const response = await apiResponse.json();
-             if (response) {
-                 setAadhaarData({
-                     aadhaarNumber: response.aadhaarNumber || '',
-                     aadhaarName: response.aadhaarName || '',
-                     aadhaarDob: response.aadhaarDob || '',
-                     aadhaarGender: response.aadhaarGender || '',
-                     aadhaarAddress: response.aadhaarAddress || ''
-                 });
-                 setAadhaarPreview(dataUri);
-                 toast({ title: "Aadhaar Extracted Successfully", variant: "success" });
-             }
-         } catch (error: any) {
-             toast({ title: "Extraction Failed", description: error.message || "Could Not Analyze Aadhaar.", variant: "destructive" });
-         } finally { setIsScanningAadhaar(false); }
-     };
-     reader.readAsDataURL(file);
+     try {
+         const dataUri = await prepareScanPayload(files[0]);
+         setAadhaarPreview(dataUri);
+         const apiResponse = await fetch('/api/scan-aadhaar', {
+             method: 'POST',
+             headers: { 'Content-Type': 'application/json' },
+             body: JSON.stringify({ photoDataUri: dataUri })
+         });
+         if (!apiResponse.ok) {
+             throw new Error(await readApiErrorMessage(apiResponse, 'Could not analyze Aadhaar document.'));
+         }
+         const response = await apiResponse.json();
+         if (response) {
+             setAadhaarData({
+                 aadhaarNumber: response.aadhaarNumber || '',
+                 aadhaarName: response.aadhaarName || '',
+                 aadhaarDob: normalizeIsoDate(response.aadhaarDob) || response.aadhaarDob || '',
+                 aadhaarGender: response.aadhaarGender || '',
+                 aadhaarAddress: response.aadhaarAddress || ''
+             });
+             toast({ title: "Aadhaar Extracted Successfully", variant: "success" });
+         }
+     } catch (error: any) {
+         toast({ title: "Extraction Failed", description: error.message || "Could Not Analyze Aadhaar.", variant: "destructive" });
+     } finally {
+         setIsScanningAadhaar(false);
+     }
    };
 
    const handleSaveDonor = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -283,7 +288,8 @@ export default function DonorRegistryPage() {
          if (aadhaarPreview && aadhaarPreview.startsWith('data:') && storage) {
              const blobResponse = await fetch(aadhaarPreview);
              const blob = await blobResponse.blob();
-             const fileRef = storageRef(storage, `donors/${tempId}/aadhaar_proof.png`);
+             const aadhaarExt = aadhaarPreview.startsWith('data:application/pdf') ? 'pdf' : 'png';
+             const fileRef = storageRef(storage, `donors/${tempId}/aadhaar_proof.${aadhaarExt}`);
              const uploadRes = await uploadBytes(fileRef, blob);
              aadhaarProofUrl = await getDownloadURL(uploadRes.ref);
          }
@@ -291,7 +297,8 @@ export default function DonorRegistryPage() {
          if (idProofPreview && idProofPreview.startsWith('data:') && storage) {
              const blobResponse = await fetch(idProofPreview);
              const blob = await blobResponse.blob();
-             const fileRef = storageRef(storage, `donors/${tempId}/id_proof.png`);
+             const idExt = idProofPreview.startsWith('data:application/pdf') ? 'pdf' : 'png';
+             const fileRef = storageRef(storage, `donors/${tempId}/id_proof.${idExt}`);
              const uploadRes = await uploadBytes(fileRef, blob);
              idProofUrl = await getDownloadURL(uploadRes.ref);
          }
@@ -724,13 +731,17 @@ export default function DonorRegistryPage() {
                                     <div className="space-y-2.5">
                                         <Label className="font-black text-[10px] text-muted-foreground tracking-widest pl-1">Aadhaar Document</Label>
                                         <div className="p-4 rounded-2xl border-2 border-dashed border-primary/10 bg-primary/[0.01] hover:bg-primary/[0.03] transition-all">
-                                            <Input type="file" accept="image/*" onChange={handleScanAadhaarCard} disabled={isScanningAadhaar} className="h-10 text-[10px] cursor-pointer" />
+                                            <Input type="file" accept="image/*,application/pdf" onChange={handleScanAadhaarCard} disabled={isScanningAadhaar} className="h-10 text-[10px] cursor-pointer" />
                                             {isScanningAadhaar && <div className="flex items-center gap-2 text-[10px] font-black text-primary mt-2 animate-pulse"><Loader2 className="h-3 w-3 animate-spin" /> Scanning Aadhaar Card...</div>}
                                         </div>
                                     </div>
                                     {aadhaarPreview && (
                                         <div className="relative h-40 w-full rounded-2xl border border-primary/10 bg-white overflow-hidden shadow-inner group">
-                                            <Image src={aadhaarPreview} alt="Aadhaar" fill className="object-contain p-2" />
+                                            {aadhaarPreview.startsWith('data:application/pdf') || aadhaarPreview.toLowerCase().includes('.pdf') ? (
+                                                <div className="flex flex-col items-center justify-center h-full text-primary/40"><FileIcon className="h-10 w-10 mb-2"/><p className="text-[10px] font-black">PDF Aadhaar Document</p></div>
+                                            ) : (
+                                                <Image src={aadhaarPreview} alt="Aadhaar" fill className="object-contain p-2" />
+                                            )}
                                             <Button type="button" variant="ghost" size="icon" onClick={() => setAadhaarPreview(null)} className="absolute top-2 right-2 h-8 w-8 bg-white/80 hover:bg-red-50 hover:text-red-600 rounded-full opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"><X className="h-4 w-4"/></Button>
                                         </div>
                                     )}

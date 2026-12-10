@@ -16,6 +16,7 @@ import { DynamicFields } from './dynamic-fields';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { prepareScanPayload, readApiErrorMessage } from '@/lib/client-scan-helper';
 
 function ResultDisplay({ label, value }: { label: string; value: string }) {
   return (
@@ -35,46 +36,31 @@ export function BillingExtractor() {
   const [uploadType, setUploadType] = useState<'image' | 'pdf'>('image');
   const { toast } = useToast();
 
-  const processFile = (file: File, apiPath: string, loadingSetter: (loading: boolean) => void, resultSetter: (result: any) => void, apiBodyKey: string) => {
+  const processFile = async (file: File, apiPath: string, loadingSetter: (loading: boolean) => void, resultSetter: (result: any) => void, apiBodyKey: string) => {
     loadingSetter(true);
     resultSetter(null);
     
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      const dataUri = e.target?.result as string;
-      if (!dataUri) {
-        toast({ title: "Read Error", description: "Could not read the uploaded file.", variant: "destructive" });
-        loadingSetter(false);
-        return;
+    try {
+      const dataUri = await prepareScanPayload(file);
+      const apiResponse = await fetch(apiPath, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ [apiBodyKey]: dataUri }),
+      });
+
+      if (!apiResponse.ok) {
+          throw new Error(await readApiErrorMessage(apiResponse, 'The server returned an error.'));
       }
-      
-      try {
-        const apiResponse = await fetch(apiPath, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ [apiBodyKey]: dataUri }),
-        });
 
-        if (!apiResponse.ok) {
-            const errorData = await apiResponse.json();
-            throw new Error(errorData.error || 'The server returned an error.');
-        }
+      const response = await apiResponse.json();
+      resultSetter(response);
 
-        const response = await apiResponse.json();
-        resultSetter(response);
-
-      } catch (error: any) {
-        console.warn(`${apiPath} failed:`, error);
-        toast({ title: 'Extraction Failed', description: error.message || 'Could not process the document.', variant: 'destructive' });
-      } finally {
-        loadingSetter(false);
-      }
-    };
-    reader.onerror = () => {
-        toast({ title: "File Error", description: "An error occurred while reading the file.", variant: "destructive" });
-        loadingSetter(false);
-    };
-    reader.readAsDataURL(file);
+    } catch (error: any) {
+      console.warn(`${apiPath} failed:`, error);
+      toast({ title: 'Extraction Failed', description: error.message || 'Could not process the document.', variant: 'destructive' });
+    } finally {
+      loadingSetter(false);
+    }
   }
 
   const handleScanBilling = async () => {
@@ -107,8 +93,8 @@ export function BillingExtractor() {
       .map(
         (item) =>
           `${item.item} (Qty: ${item.quantity || 'N/A'}, Unit: ${
-            item.unitPrice ? `₹${item.unitPrice.toFixed(2)}` : 'N/A'
-          }, Total: ₹${item.totalPrice.toFixed(2)})`
+            item.unitPrice != null ? `₹${item.unitPrice.toFixed(2)}` : 'N/A'
+          }, Total: ${item.totalPrice != null ? `₹${item.totalPrice.toFixed(2)}` : 'N/A'})`
       )
       .join('\n');
     return `Vendor Information: ${billingResult.vendorInformation}\nDates: ${billingResult.dates}\nAmounts: ${billingResult.amounts}\n\nPurchased Items:\n${itemsText}`;
@@ -236,9 +222,9 @@ export function BillingExtractor() {
                                 <TableCell className="font-medium">{item.item}</TableCell>
                                 <TableCell className="text-right">{item.quantity ?? 'N/A'}</TableCell>
                                 <TableCell className="text-right">
-                                  {item.unitPrice ? `₹${item.unitPrice.toFixed(2)}` : 'N/A'}
+                                  {item.unitPrice != null ? `₹${item.unitPrice.toFixed(2)}` : 'N/A'}
                                 </TableCell>
-                                <TableCell className="text-right">₹{item.totalPrice.toFixed(2)}</TableCell>
+                                <TableCell className="text-right">{item.totalPrice != null ? `₹${item.totalPrice.toFixed(2)}` : 'N/A'}</TableCell>
                               </TableRow>
                             ))}
                           </TableBody>

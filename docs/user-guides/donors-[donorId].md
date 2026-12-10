@@ -1,71 +1,47 @@
-# 📘 User Guide: /donors/[donorId]
-    
-**Build Version:** `2026.10.10.1`
-**Last Updated:** 10/12/2026, 3:26:39 am
-**Internal Route:** `/donors/[donorId]`
+# User Guide: Donors Registry & Profiles
+
+**Who This Page Is For:** Organization Staff & Admins  
+**Page Location:** `/donors/[donorId]`  
+**App Version:** `2026.10.10.1`
 
 ---
 
-## 🎯 Purpose
-Application Module
+## 1. What This Page Does
+Manage donor profiles, contact details, PAN numbers, known UPI IDs and bank accounts (used to auto-match incoming payments), and AI-scanned Aadhaar/ID KYC documents.
 
-## 📋 Primary Use Cases
-- Generate and download data reports for external audit.
-- Attach supporting documentation or evidence to organization records.
+## 2. Mandatory vs Optional Fields (What to Fill)
+- **Full Name & 10-digit Mobile Number** _(Mandatory)_
+  - **Choices / Examples:** Legal/Preferred Name + 10-digit Phone
+  - **What it means:** Core identity details printed on receipts.
+- **Account Status** _(Mandatory)_
+  - **Choices / Examples:** Active / Inactive
+  - **What it means:** Active accounts can use Donor Portal.
+- **Email, Address & PAN Number** _(Optional)_
+  - **Choices / Examples:** Email, Residential Address, 10-char PAN
+  - **What it means:** Helpful for 80G tax receipts and notifications.
+- **UPI IDs & Bank Accounts** _(Optional)_
+  - **Choices / Examples:** e.g. donor@upi + Bank/Account/IFSC
+  - **What it means:** Saving payment handles lets Donations Auto-Map match future transfers automatically.
+- **ID Proof & Aadhaar Document (Image / PDF)** _(Optional)_
+  - **Choices / Examples:** Image or PDF + Scan & Autofill button
+  - **What it means:** Upload new or scan existing Aadhaar/ID document to auto-fill Name, ID Number, DOB, Gender, and Address.
 
-## 🧪 Reproducible Steps
-- Navigate to `/donors/[donorId]` through the organization dashboard.
-- Interact with the available data fields and action buttons listed below.
+**Other On-Screen Inputs & Filters:** ID Proof Type, ID Number, Upload ID Proof Document, Phone Number, Email Address, Residential Address, Telegram Chat ID, Aadhaar Number, Name on Card, Date of Birth, Gender, Address on Card, Upload Aadhaar Document, Bank Name, Account No., IFSC Code
 
-## 🏗️ Data Architecture (Firestore)
-*No direct Firestore collection interactions detected.*
+## 3. Common Tasks (Step-by-Step)
+### 1. Add or Update a Donor by Scanning Aadhaar / ID
+1. Open Add Donor or Edit Donor -> upload Aadhaar or ID proof (image or PDF).
+2. Click Scan if editing an existing document to auto-fill KYC details -> Save Profile.
 
-## ⌨️ Fields & Data Mapping
-The following fields are mapped within this interface:
-- ID Proof Type
-- ID Number
-- Upload ID Proof Document
-- Full Name
-- Account Status
-- Phone Number
-- Email Address
-- Residential Address
-- Telegram Chat ID
-- PAN Number (80G Tax Exemption)
-- Aadhaar Number
-- Name on Card
-- Date of Birth
-- Gender
-- Address on Card
-- Upload Aadhaar Document
-- Bank Name
-- Account No.
-- IFSC Code
-- Team Observations
-- Input: Aadhaar, PAN, etc.
-- Input: ID Number
-- Input: e.g. 123456789
-- Input: ABCDE1234F
-- Input: 12 Digit No.
-- Input: name@upi
-- Input: Donor preferences, historical notes, etc.
+## 4. Buttons You Will See on Screen
+- **Back To Registry**
+- **Scan Existing ID & Autofill**
+- **Scan Existing Aadhaar & Autofill**
+- **Save Profile**
+- **View Receipt**
 
-## ⚡ Interactive Action Items
-- **Back To Registry**: Interactive button to initiate back to registry operation.
-- **{isScanningId ?  : } Scan Existing ID & Autofill**: Interactive button to initiate {isscanningid ?  : } scan existing id & autofill operation (Triggers handleScanExistingIdProof).
-- **setUpiIds(upiIds.filter((_, i) => i !== idx))}>**: Interactive button to initiate setupiids(upiids.filter((_, i) => i !== idx))}> operation (Triggers () => setUpiIds(upiIds.filter((_, i) => i !== idx))).
-- **{isSubmitting ?  : } Save Profile**: Interactive button to initiate {issubmitting ?  : } save profile operation.
-- **View Receipt**: Interactive button to initiate view receipt operation.
-- **View Receipt**: Interactive button to initiate view receipt operation.
-- **handleScanIdProof**: Internal logic handler for ScanIdProof workflow.
-- **handleScanExistingIdProof**: Internal logic handler for ScanExistingIdProof workflow.
-- **handleScanAadhaarCard**: Internal logic handler for ScanAadhaarCard workflow.
-- **handleScanExistingAadhaar**: Internal logic handler for ScanExistingAadhaar workflow.
-- **handleUpdate**: Internal logic handler for Update workflow.
-- **handleDelete**: Internal logic handler for Delete workflow.
-
-## 🛡️ Security & Access
-Access to this module is restricted based on organization roles (Admin, Staff, or Portal User). Ensure you have the necessary clearance before attempting modifications.
+## 5. How Totals & Privacy Rules Work
+- Staff accounts created in Team Management automatically have a mirrored Donor profile so staff contributions stay organized.
 
 ---
-*Generated by Organization Documentation Engine v1.2*
+*Need quick help while working? Click the **Page Guide** button (or press `?`) in the top bar anytime.*

@@ -3,8 +3,10 @@
 import {
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
+  sendPasswordResetEmail,
   type Auth,
 } from 'firebase/auth';
+import { sendPasswordResetEmailCustomAction } from '@/app/messages/actions';
 import {
   doc,
   getDoc,
@@ -160,3 +162,44 @@ export const signOut = async (auth: Auth) => {
   await setAuthCookie(null);
   return firebaseSignOut(auth);
 };
+
+/**
+ * Sends a password reset email via our custom domain `/auth/action` link when SMTP is active,
+ * falling back cleanly to Firebase Auth (with domain-allowlist safe retry if needed).
+ */
+export async function sendPasswordResetWithFallback(
+  auth: Auth,
+  email: string,
+  continuePath = '/login'
+): Promise<{ usedCustomDomain: boolean }> {
+  const customRes = await sendPasswordResetEmailCustomAction(email, continuePath);
+  if (customRes.success) {
+    return { usedCustomDomain: true };
+  }
+  if (!customRes.fallbackToFirebase) {
+    throw new Error(customRes.message || 'Could not dispatch reset email.');
+  }
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const continueUrl = origin
+    ? `${origin}${continuePath.startsWith('/') ? continuePath : `/${continuePath}`}`
+    : customRes.continueUrl;
+
+  if (continueUrl && /^https?:\/\//i.test(continueUrl)) {
+    try {
+      await sendPasswordResetEmail(auth, email, {
+        url: continueUrl,
+        handleCodeInApp: false,
+      });
+      return { usedCustomDomain: false };
+    } catch (err: any) {
+      if (err?.code !== 'auth/unauthorized-continue-uri') {
+        throw err;
+      }
+      // Domain not yet allowlisted in Firebase Auth Authorized Domains: retry without continueUrl
+    }
+  }
+
+  await sendPasswordResetEmail(auth, email);
+  return { usedCustomDomain: false };
+}
